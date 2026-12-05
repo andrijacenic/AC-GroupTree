@@ -3,13 +3,11 @@ import { createApi } from "./api";
 import { createSidebarStore } from "./store";
 import Header from "./components/Header";
 import TreeView from "./components/TreeView";
-import SearchResults from "./components/SearchResults";
 import Inspector from "./components/Inspector";
-import { CloseIcon, InfoIcon, PlusIcon } from "./components/Icons";
+import { CloseIcon, InfoIcon } from "./components/Icons";
 
 export default function App() {
   const store = createSidebarStore(createApi());
-  let searchInput: HTMLInputElement | undefined;
   let appElement: HTMLDivElement | undefined;
   let stopListening = () => {};
 
@@ -46,26 +44,11 @@ export default function App() {
 
   function handleKeyDown(event: KeyboardEvent): void {
     const interactiveTarget = isInteractiveTarget(event.target);
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
-      event.preventDefault();
-      searchInput?.focus();
-      searchInput?.select();
-      return;
-    }
     if (event.key === "Escape") {
-      if (store.searchQuery()) {
-        store.clearSearch();
-      } else {
-        store.select(null);
-      }
+      store.select(null);
       return;
     }
     if (interactiveTarget) return;
-    if (event.key === "/") {
-      event.preventDefault();
-      searchInput?.focus();
-      return;
-    }
     if (event.key === "ArrowDown") {
       event.preventDefault();
       store.selectRelative(1);
@@ -117,12 +100,7 @@ export default function App() {
       tabIndex={-1}
       onKeyDown={(event) => handleKeyDown(event)}
     >
-      <Header
-        store={store}
-        setSearchInput={(element) => {
-          searchInput = element;
-        }}
-      />
+      <Header store={store} />
 
       <Show when={store.error()}>
         <div class="tn-toast" role="alert">
@@ -150,12 +128,7 @@ export default function App() {
             </div>
           }
         >
-          <Show
-            when={store.searchQuery().trim()}
-            fallback={<TreeView store={store} />}
-          >
-            <SearchResults store={store} />
-          </Show>
+          <TreeView store={store} />
         </Show>
       </main>
 
@@ -186,15 +159,6 @@ export default function App() {
             <InfoIcon size={13} />
           </button>
         </Show>
-        <button
-          type="button"
-          class="tn-icon-button"
-          aria-label="Create a new tab"
-          title="New tab"
-          onClick={() => void store.createTab()}
-        >
-          <PlusIcon size={13} />
-        </button>
       </footer>
     </div>
   );

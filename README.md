@@ -32,7 +32,7 @@ Current code:
 
 - `src/core/`: framework-agnostic tree, projection, reconciliation, tags, search, and persistence.
 - `src/background/`: Firefox event handling, native group sync, state machine, and command protocol.
-- `src/sidebar/`: SolidJS recursive tree, tag inspector, and search surface.
+- `src/sidebar/`: SolidJS recursive tree and tag inspector.
 - `src/options/`: SolidJS settings page.
 - `tests/`: unit and integration tests backed by an in-memory Firefox API fake.
 - `userChrome/` and `scripts/`: vertical-tabs replacement setup.
@@ -47,7 +47,7 @@ browser chrome.
 AC-GroupTree therefore has two surfaces:
 
 - Native Firefox groups: flat, top-level only.
-- The AC-GroupTree sidebar: the full recursive tree, tags, and search.
+- The AC-GroupTree sidebar: the full recursive tree and tags.
 
 The sidebar replaces Firefox's native vertical tab strip. It requires a one-time
 `userChrome.css` block, because an extension cannot hide browser chrome itself.
@@ -95,13 +95,17 @@ For daily use in your own profile:
    "Open tab strip" button.
 5. Click a tab row once to switch to it. Drag rows onto a group to nest them.
    Click a group row to collapse or expand it. The info button in the footer
-   opens group and tab details.
-6. Press `Ctrl+Alt+F` (`Command+Alt+F` on macOS) to open quick search. It
-   searches every open tab across windows in a temporary tab: type to filter,
-   use `↑`/`↓`, press `Enter` to switch, or `Esc` to close. Each result shows
-   its tab favicon, with a page icon when the tab has none. Change the binding
-   from the options page's **Change shortcuts** button or Firefox's extension
-   shortcut settings.
+   opens group and tab details. The header also has new tab and new group
+   buttons, plus a close button at the far right. Firefox's native sidebar
+   headers are hidden while AC-GroupTree is open. Click the app icon to open
+   the GitHub repository.
+6. Click the search button in the sidebar header, or press `Ctrl+Alt+F`
+   (`Command+Alt+F` on macOS), to open quick search. It searches every open tab
+   across windows in a temporary tab: type to filter, use `↑`/`↓`, press
+   `Enter` to switch, or `Esc` to close. Each result shows its tab favicon,
+   with a page icon when the tab has none. Change the binding from the options
+   page's **Change shortcuts** button or Firefox's extension shortcut
+   settings.
 
 Right-click a tab for two quick actions. **Add to group** opens a searchable
 list of groups. **Add to new group** wraps the tab in a new group, opens the
@@ -138,7 +142,7 @@ To undo the userChrome change, remove the block between the
 - URL tags follow the same URL across tabs and windows.
 - Group tags are included in search by default.
 - Search indexes titles, URLs, hostnames, tags, and group paths with MiniSearch.
-- Search can be limited to the current window or expanded to all windows.
+- Quick search covers every open tab across all windows.
 
 ## Stack
 
@@ -180,7 +184,7 @@ screenshots in [docs/assets](docs/assets).
 - `npm run test:e2e` installs the packaged extension into a temporary Firefox
   162 Developer Edition profile with Selenium, opens Alpha, Beta, and Gamma
   tabs, starts in Firefox vertical-tabs mode, checks that a single click
-  activates a tab, creates a new tab from the plus button,
+  activates a tab, creates a new tab from the header button,
   adds tabs to groups through the right-click menu, loads the real sidebar
   panel, creates a native Firefox group, runs a search, adds a tag, and verifies
   the state persisted to `storage.local`. It also checks that both native menu

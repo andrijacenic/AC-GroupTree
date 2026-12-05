@@ -345,6 +345,9 @@ export class ACGroupTreeController {
           return await this.commandUpdateSettings(args);
         case "search":
           return await this.commandSearch(args);
+        case "search:open":
+          await this.openSearch();
+          return { ok: true };
         case "search:close": {
           const tabId = this.searchTabId;
           this.searchTabId = null;

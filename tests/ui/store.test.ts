@@ -4,7 +4,7 @@ import { createSidebarStore } from "@/sidebar/store";
 import type { SidebarApi } from "@/sidebar/api";
 import { createInitialState } from "@/core/persistence";
 import { cloneWindowTree } from "@/core/tree";
-import type { SearchResult, WindowTree } from "@/core/types";
+import type { WindowTree } from "@/core/types";
 import type { PublicState } from "@/shared/messages";
 import { emptyTree, withGroup, withTab } from "../core/helpers";
 
@@ -47,8 +47,10 @@ function createFakeApi(initialState: PublicState): {
   api: SidebarApi;
   emitState: (next: PublicState) => void;
   sent: Array<{ command: string; args: Record<string, unknown> }>;
+  sidebarClosed: () => boolean;
 } {
   let current = initialState;
+  let sidebarClosed = false;
   const listeners = new Set<(state: PublicState) => void>();
   const sent: Array<{ command: string; args: Record<string, unknown> }> = [];
   const api = {
@@ -75,6 +77,9 @@ function createFakeApi(initialState: PublicState): {
       return { ok: true, publicState: current };
     },
     currentWindowId: async () => 1,
+    closeSidebar: async () => {
+      sidebarClosed = true;
+    },
     getState: async () => ({ ok: true, publicState: current }),
     subscribe: (listener: (state: PublicState) => void) => {
       listeners.add(listener);
@@ -89,6 +94,7 @@ function createFakeApi(initialState: PublicState): {
       for (const listener of listeners) listener(next);
     },
     sent,
+    sidebarClosed: () => sidebarClosed,
   };
 }
 
@@ -104,6 +110,7 @@ function createTestStore(initialState: PublicState) {
     store,
     sent: fake.sent,
     emitState: fake.emitState,
+    sidebarClosed: fake.sidebarClosed,
     cleanup: () => {
       stop();
       dispose();
@@ -139,31 +146,37 @@ describe("sidebar store reveal", () => {
       cleanup();
     }
   });
+});
 
-  it("reveals and selects a tab chosen from search", async () => {
+describe("sidebar quick search", () => {
+  it("opens quick search through the background", async () => {
     const { initialState } = hiddenTabFixture();
-    const { store, cleanup } = createTestStore(initialState);
+    const { store, sent, cleanup } = createTestStore(initialState);
     try {
       await vi.waitFor(() => expect(store.tree()).not.toBeNull());
-      store.setSearchQuery("hidden");
-      await vi.waitFor(() => expect(store.searchQuery()).toBe("hidden"));
 
-      const result = {
-        doc: {
-          id: "t1",
-          kind: "tab",
-          title: "Hidden tab",
-          tabId: 2,
-        },
-        score: 1,
-      } as SearchResult;
-      store.activateSearchResult(result);
+      store.openQuickSearch();
 
       await vi.waitFor(() => {
-        expect(store.rows().map((row) => row.node.id)).toContain("t1");
-        expect(store.selectedId()).toBe("t1");
-        expect(store.scrollTarget()).toEqual({ nodeId: "t1", focus: true });
-        expect(store.searchQuery()).toBe("");
+        expect(
+          sent.some((entry) => entry.command === "search:open"),
+        ).toBe(true);
+      });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("closes the sidebar directly", async () => {
+    const { initialState } = hiddenTabFixture();
+    const { store, sidebarClosed, cleanup } = createTestStore(initialState);
+    try {
+      await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+
+      store.closeSidebar();
+
+      await vi.waitFor(() => {
+        expect(sidebarClosed()).toBe(true);
       });
     } finally {
       cleanup();

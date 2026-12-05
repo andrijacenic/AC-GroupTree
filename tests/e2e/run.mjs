@@ -371,6 +371,186 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     assert(result.checks.sidebarRows >= 3, "Sidebar did not render the test tabs");
     checkpoint(result, "sidebar-rows", result.checks.sidebarRows);
 
+    result.checks.sidebarHeader = await waitFor(
+      driver,
+      `const icon = document.querySelector(".tn-brand-icon");
+      const appLink = document.querySelector(".tn-brand-link");
+      const search = document.querySelector(".tn-search-button");
+      const newTab = document.querySelector(".tn-header .tn-new-tab-button");
+      const plus = document.querySelector('button[aria-label="Create a new group"]');
+      const settings = document.querySelector('button[aria-label="Open AC-GroupTree options"]');
+      const close = document.querySelector('button[aria-label="Close sidebar"]');
+      if (
+        !icon ||
+        !icon.complete ||
+        icon.naturalWidth === 0 ||
+        !appLink ||
+        !search ||
+        !newTab ||
+        !plus ||
+        !settings ||
+        !close
+      ) {
+        return false;
+      }
+      const follows = (first, second) =>
+        Boolean(
+          first.compareDocumentPosition(second) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      const searchRect = search.getBoundingClientRect();
+      const newTabRect = newTab.getBoundingClientRect();
+      const plusRect = plus.getBoundingClientRect();
+      const closeRect = close.getBoundingClientRect();
+      return {
+        icon: icon.naturalWidth > 0,
+        appLinkHref:
+          appLink.getAttribute("href") ===
+          "https://github.com/andrijacenic/AC-GroupTree",
+        appLinkTarget: appLink.getAttribute("target") === "_blank",
+        brandLabelRemoved: !document.querySelector(".tn-brand-name"),
+        search: true,
+        newTabInHeader: Boolean(newTab.closest(".tn-header")),
+        footerNewTabRemoved: !document.querySelector(
+          ".tn-status-bar .tn-new-tab-button",
+        ),
+        iconsDiffer:
+          newTab.querySelector("svg")?.innerHTML !==
+          plus.querySelector("svg")?.innerHTML,
+        markBeforeSearch: follows(icon, search),
+        searchBeforePlus: follows(search, plus),
+        newTabBeforeGroup: follows(newTab, plus),
+        closeAfterSettings: follows(settings, close),
+        closeSameRow:
+          Math.abs(
+            closeRect.top +
+              closeRect.height / 2 -
+              (plusRect.top + plusRect.height / 2),
+          ) < 1,
+        searchLeftOfPlus: searchRect.right < plusRect.left,
+        newTabSameRow:
+          Math.abs(
+            newTabRect.top +
+              newTabRect.height / 2 -
+              (plusRect.top + plusRect.height / 2),
+          ) < 1,
+        sameRow:
+          Math.abs(
+            searchRect.top +
+              searchRect.height / 2 -
+              (plusRect.top + plusRect.height / 2),
+          ) < 1,
+      };`,
+      5000,
+    );
+    assert(
+      result.checks.sidebarHeader.icon &&
+        result.checks.sidebarHeader.appLinkHref &&
+        result.checks.sidebarHeader.appLinkTarget &&
+        result.checks.sidebarHeader.brandLabelRemoved &&
+        result.checks.sidebarHeader.markBeforeSearch &&
+        result.checks.sidebarHeader.searchBeforePlus &&
+        result.checks.sidebarHeader.searchLeftOfPlus &&
+        result.checks.sidebarHeader.sameRow &&
+        result.checks.sidebarHeader.newTabInHeader &&
+        result.checks.sidebarHeader.footerNewTabRemoved &&
+        result.checks.sidebarHeader.iconsDiffer &&
+        result.checks.sidebarHeader.newTabBeforeGroup &&
+        result.checks.sidebarHeader.newTabSameRow &&
+        result.checks.sidebarHeader.closeAfterSettings &&
+        result.checks.sidebarHeader.closeSameRow,
+      `Sidebar header controls are missing or misplaced: ${JSON.stringify(result.checks.sidebarHeader)}`,
+    );
+    checkpoint(result, "sidebar-header", result.checks.sidebarHeader);
+
+    await driver.setContext("chrome");
+    const tabsBeforeRepo = await driver.executeScript(
+      `return gBrowser.tabs.length;`,
+    );
+    await driver.setContext("content");
+    result.checks.repoClick = await driver.executeScript(`
+      const link = document.querySelector(".tn-brand-link");
+      link?.click();
+      return { clicked: !!link };
+    `);
+    assert(result.checks.repoClick.clicked, "Could not click the app icon link");
+    await driver.setContext("chrome");
+    result.checks.repoOpened = await waitFor(
+      driver,
+      `if (gBrowser.tabs.length !== ${tabsBeforeRepo + 1}) return false;
+      const url = gBrowser.selectedTab.linkedBrowser.currentURI.spec;
+      if (!url.includes("github.com/andrijacenic/AC-GroupTree")) return false;
+      return {
+        tabs: gBrowser.tabs.length,
+        url,
+      };`,
+      10000,
+    );
+    assert(
+      result.checks.repoOpened.tabs === tabsBeforeRepo + 1 &&
+        result.checks.repoOpened.url.includes(
+          "github.com/andrijacenic/AC-GroupTree",
+        ),
+      `App icon did not open the repository: ${JSON.stringify(result.checks.repoOpened)}`,
+    );
+    checkpoint(result, "app-icon-repository", result.checks.repoOpened);
+    await driver.executeScript(`
+      const sidebar = [...gBrowser.tabs].find((tab) =>
+        tab.linkedBrowser.currentURI.spec.includes("/sidebar.html"),
+      );
+      if (sidebar && gBrowser.selectedTab !== sidebar) {
+        gBrowser.removeCurrentTab();
+      }
+      if (sidebar) gBrowser.selectedTab = sidebar;
+    `);
+    await driver.setContext("content");
+    await waitFor(
+      driver,
+      `return document.querySelectorAll(".tn-row").length >= 3;`,
+      5000,
+    );
+
+    result.checks.sidebarSearchClick = await driver.executeScript(`
+      const button = document.querySelector(".tn-search-button");
+      button?.click();
+      return { clicked: !!button };
+    `);
+    assert(
+      result.checks.sidebarSearchClick.clicked,
+      "Could not click the sidebar search button",
+    );
+    await driver.setContext("chrome");
+    result.checks.sidebarSearchOpened = await waitFor(
+      driver,
+      `const url = gBrowser.selectedTab.linkedBrowser.currentURI.spec;
+      return url.includes("/search.html") ? { url } : false;`,
+      5000,
+    );
+    assert(
+      result.checks.sidebarSearchOpened.url.includes("/search.html"),
+      `Sidebar search button did not open quick search: ${JSON.stringify(result.checks.sidebarSearchOpened)}`,
+    );
+    checkpoint(
+      result,
+      "sidebar-search-open",
+      result.checks.sidebarSearchOpened,
+    );
+    await driver.executeScript(`
+      const sidebarTab = [...gBrowser.tabs].find((tab) =>
+        tab.linkedBrowser.currentURI.spec.includes("/sidebar.html"),
+      );
+      if (gBrowser.selectedTab.linkedBrowser.currentURI.spec.includes("/search.html")) {
+        gBrowser.removeCurrentTab();
+      }
+      if (sidebarTab) gBrowser.selectedTab = sidebarTab;
+    `);
+    await driver.setContext("content");
+    await waitFor(
+      driver,
+      `return document.querySelectorAll(".tn-row").length >= 3;`,
+      5000,
+    );
+
     result.checks.sidebarText = await driver.executeScript(
       `return document.body.innerText;`,
     );
@@ -570,11 +750,18 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     await driver.setContext("content");
     result.checks.createTab = await driver.executeScript(`
       const rows = document.querySelectorAll(".tn-tab-row").length;
-      const button = document.querySelector('button[aria-label="Create a new tab"]');
+      const button = document.querySelector(".tn-header .tn-new-tab-button");
       button?.click();
-      return { clicked: !!button, rows };
+      return {
+        clicked: !!button,
+        rows,
+        inHeader: Boolean(button?.closest(".tn-header")),
+      };
     `);
-    assert(result.checks.createTab.clicked, "Could not find the new-tab button");
+    assert(
+      result.checks.createTab.clicked && result.checks.createTab.inHeader,
+      "Could not find the header new-tab button",
+    );
     await driver.sleep(700);
     await driver.setContext("chrome");
     result.checks.createTabAfter = await driver.executeScript(`
@@ -666,44 +853,14 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       "Sidebar did not show the new group",
     );
 
-    result.checks.search = await driver.executeScript(`
-      return (async () => {
-        const doc = document;
-        const win = window;
-        const input = doc.querySelector(".tn-search-input");
-        const setter = Object.getOwnPropertyDescriptor(
-          win.HTMLInputElement.prototype,
-          "value",
-        ).set;
-        setter.call(input, "Beta");
-        input.dispatchEvent(new win.Event("input", { bubbles: true }));
-        await new Promise((resolve) => setTimeout(resolve, 700));
-        return {
-          query: input.value,
-          rows: doc.querySelectorAll(".tn-result-row").length,
-          text: doc.querySelector(".tn-search-results")?.innerText ?? "",
-        };
-      })();
-    `);
-    assert(result.checks.search.rows >= 1, "Search did not return a result");
-    assert(
-      result.checks.search.text.includes("Beta"),
-      "Search result text did not include Beta",
-    );
-    checkpoint(result, "search-verified");
-
     result.checks.tag = await driver.executeScript(`
       return (async () => {
         const doc = document;
         const win = window;
-        const search = doc.querySelector(".tn-search-input");
         const setter = Object.getOwnPropertyDescriptor(
           win.HTMLInputElement.prototype,
           "value",
         ).set;
-        setter.call(search, "");
-        search.dispatchEvent(new win.Event("input", { bubbles: true }));
-        await new Promise((resolve) => setTimeout(resolve, 300));
         const tabRow = doc.querySelector(".tn-tab-row");
         tabRow.click();
         await new Promise((resolve) => setTimeout(resolve, 200));
@@ -725,38 +882,6 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     assert(result.checks.tag.ok, `Tag UI failed: ${JSON.stringify(result.checks.tag)}`);
     assert(result.checks.tag.list.includes("e2e"), "Added tag did not appear in the inspector");
     checkpoint(result, "tag-verified");
-
-    result.checks.atTagSearch = await driver.executeScript(`
-      return (async () => {
-        const doc = document;
-        const win = window;
-        const search = doc.querySelector(".tn-search-input");
-        const setter = Object.getOwnPropertyDescriptor(
-          win.HTMLInputElement.prototype,
-          "value",
-        ).set;
-        setter.call(search, "@e2e");
-        search.dispatchEvent(new win.Event("input", { bubbles: true }));
-        await new Promise((resolve) => setTimeout(resolve, 800));
-        const result = {
-          query: search.value,
-          rows: doc.querySelectorAll(".tn-result-row").length,
-          tagText: [...doc.querySelectorAll(".tn-result-row .tn-tag-chip")]
-            .map((chip) => chip.textContent?.trim())
-            .join(" "),
-        };
-        setter.call(search, "");
-        search.dispatchEvent(new win.Event("input", { bubbles: true }));
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        return result;
-      })();
-    `);
-    assert(
-      result.checks.atTagSearch.rows >= 1 &&
-        result.checks.atTagSearch.tagText.includes("@e2e"),
-      `@tag search failed: ${JSON.stringify(result.checks.atTagSearch)}`,
-    );
-    checkpoint(result, "at-tag-search", result.checks.atTagSearch);
 
     result.checks.persisted = await driver.executeScript(`
       return (async () => {
@@ -942,12 +1067,61 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         result.checks.sidebarPanel.url.includes("sidebar.html"),
       "The real Firefox sidebar panel did not load the AC-GroupTree document",
     );
+    result.checks.sidebarCloseBefore = await driver.executeScript(`
+      const box = document.getElementById("sidebar-box");
+      const sidebar = [...gBrowser.tabs].find((tab) =>
+        tab.linkedBrowser.currentURI.spec.includes("/sidebar.html"),
+      );
+      if (sidebar) gBrowser.selectedTab = sidebar;
+      return {
+        currentID: window.SidebarController.currentID,
+        width: box?.getBoundingClientRect().width ?? 0,
+        checked: box?.getAttribute("checked") ?? null,
+        display: box ? getComputedStyle(box).display : null,
+        selectedSidebarTab: !!sidebar,
+      };
+    `);
+    assert(
+      result.checks.sidebarCloseBefore.selectedSidebarTab,
+      "Could not select the sidebar page tab for the close test",
+    );
+    await driver.setContext("content");
+    const sidebarCloseButton = await driver.findElement(
+      By.css('button[aria-label="Close sidebar"]'),
+    );
+    await sidebarCloseButton.click();
+    result.checks.sidebarCloseClick = { clicked: true };
+    await driver.setContext("chrome");
+    result.checks.sidebarClosePanel = await waitFor(
+      driver,
+      `const box = document.getElementById("sidebar-box");
+      const after = {
+        currentID: window.SidebarController.currentID,
+        width: box?.getBoundingClientRect().width ?? 0,
+        hidden: box?.hidden ?? null,
+        checked: box?.getAttribute("checked") ?? null,
+        display: box ? getComputedStyle(box).display : null,
+      };
+      return after.hidden ? after : false;`,
+      5000,
+    );
+    checkpoint(result, "sidebar-close", result.checks.sidebarClosePanel);
+    assert(
+      result.checks.sidebarClosePanel.hidden === true &&
+        result.checks.sidebarClosePanel.width === 0 &&
+        result.checks.sidebarClosePanel.display === "none",
+      `Close button did not close the sidebar: ${JSON.stringify(result.checks.sidebarClosePanel)}`,
+    );
     result.checks.verticalTabsOpen = await driver.executeScript(`
       return (async () => {
         await window.SidebarController.show(${JSON.stringify(EXT_COMMAND)});
         await new Promise((resolve) => setTimeout(resolve, 700));
         const container = document.getElementById("sidebar-container");
         const box = document.getElementById("sidebar-box");
+        const nativeHeader = document.getElementById("sidebar-header");
+        const nativePanelHeader = document.getElementById(
+          "sidebar-panel-header",
+        );
         const strip = document.getElementById("vertical-tabs");
         const splitter = document.getElementById("sidebar-splitter");
         const splitterRect = splitter?.getBoundingClientRect();
@@ -957,6 +1131,12 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
             ? getComputedStyle(container).display
             : null,
           boxWidth: box ? box.getBoundingClientRect().width : null,
+          nativeHeaderDisplay: nativeHeader
+            ? getComputedStyle(nativeHeader).display
+            : "missing",
+          nativePanelHeaderDisplay: nativePanelHeader
+            ? getComputedStyle(nativePanelHeader).display
+            : "missing",
           splitterRect: splitterRect
             ? {
                 x: splitterRect.x,
@@ -974,8 +1154,10 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       verticalOpen.verticalVisible &&
         verticalOpen.containerDisplay === "none" &&
         Math.round(verticalOpen.boxWidth) === 200 &&
+        verticalOpen.nativeHeaderDisplay === "none" &&
+        verticalOpen.nativePanelHeaderDisplay === "none" &&
         verticalOpen.splitterRect,
-      `Vertical tabs did not start compact: ${JSON.stringify(verticalOpen)}`,
+      `Vertical tabs did not start compact or the native header stayed visible: ${JSON.stringify(verticalOpen)}`,
     );
 
     const dragStartX = Math.round(

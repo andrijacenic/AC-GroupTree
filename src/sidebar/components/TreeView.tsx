@@ -13,7 +13,7 @@ import {
   MutedIcon,
   PageIcon,
   PinIcon,
-  PlusIcon,
+  NewTabIcon,
   SpeakerIcon,
   UnloadedIcon,
 } from "./Icons";
@@ -131,18 +131,12 @@ export default function TreeView(props: TreeViewProps) {
         <span class="tn-row-tags">
           <For each={visible()}>
             {(tag) => (
-              <button
-                type="button"
+              <span
                 class="tn-tag-chip"
                 style={`--tn-tag-color:${tagColorFor(tag)}`}
-                title={`Filter by @${tag}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  store.setSearchQuery(`@${tag}`);
-                }}
               >
                 {tag}
-              </button>
+              </span>
             )}
           </For>
           <Show when={overflow() > 0}>
@@ -416,7 +410,7 @@ export default function TreeView(props: TreeViewProps) {
                 class="tn-button tn-button-primary"
                 onClick={() => void store.createTab()}
               >
-                <PlusIcon size={12} /> New tab
+                <NewTabIcon size={12} /> New tab
               </button>
               <button
                 type="button"

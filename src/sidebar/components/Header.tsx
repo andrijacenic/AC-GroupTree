@@ -1,15 +1,16 @@
-import { Show } from "solid-js";
 import type { SidebarStore } from "../store";
 import {
   CloseIcon,
+  NewTabIcon,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
 } from "./Icons";
 
+const REPOSITORY_URL = "https://github.com/andrijacenic/AC-GroupTree";
+
 interface HeaderProps {
   store: SidebarStore;
-  setSearchInput: (element: HTMLInputElement | undefined) => void;
 }
 
 export default function Header(props: HeaderProps) {
@@ -18,7 +19,40 @@ export default function Header(props: HeaderProps) {
   return (
     <header class="tn-header">
       <div class="tn-header-top">
-        <span class="tn-brand">AC-GroupTree</span>
+        <a
+          class="tn-brand-link"
+          href={REPOSITORY_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open AC-GroupTree on GitHub"
+          title="AC-GroupTree on GitHub"
+        >
+          <img
+            class="tn-brand-icon"
+            src="/icons/icon.svg"
+            alt=""
+            aria-hidden="true"
+          />
+        </a>
+        <button
+          type="button"
+          class="tn-icon-button tn-search-button"
+          aria-label="Open quick search"
+          title="Quick search"
+          onClick={() => store.openQuickSearch()}
+        >
+          <SearchIcon />
+        </button>
+        <span class="tn-header-spacer" />
+        <button
+          type="button"
+          class="tn-icon-button tn-new-tab-button"
+          aria-label="Create a new tab"
+          title="New tab"
+          onClick={() => void store.createTab()}
+        >
+          <NewTabIcon />
+        </button>
         <button
           type="button"
           class="tn-icon-button"
@@ -37,54 +71,14 @@ export default function Header(props: HeaderProps) {
         >
           <SettingsIcon />
         </button>
-      </div>
-
-      <div class="tn-search-row">
-        <span class="tn-search-icon" aria-hidden="true">
-          <SearchIcon />
-        </span>
-        <input
-          ref={(element) => props.setSearchInput(element)}
-          class="tn-search-input"
-          type="search"
-          placeholder="Search tabs, groups, tags"
-          aria-label="Search tabs, groups, and tags"
-          value={store.searchQuery()}
-          onInput={(event) => store.setSearchQuery(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              store.clearSearch();
-            }
-            if (event.key === "Enter" && store.activateFirstSearchResult()) {
-              event.preventDefault();
-            }
-          }}
-        />
-        <Show when={store.searchQuery()}>
-          <button
-            type="button"
-            class="tn-icon-button tn-clear-search"
-            aria-label="Clear search"
-            title="Clear search"
-            onClick={() => store.clearSearch()}
-          >
-            <CloseIcon size={12} />
-          </button>
-        </Show>
         <button
           type="button"
-          class="tn-scope-toggle"
-          aria-pressed={store.searchScope() === "all-windows"}
-          aria-label={
-            store.searchScope() === "window"
-              ? "Search scope: this window. Switch to all windows."
-              : "Search scope: all windows. Switch to this window."
-          }
-          title="Toggle search scope"
-          onClick={() => store.toggleSearchScope()}
+          class="tn-icon-button tn-sidebar-close"
+          aria-label="Close sidebar"
+          title="Close sidebar"
+          onClick={() => store.closeSidebar()}
         >
-          {store.searchScope() === "window" ? "This window" : "All windows"}
+          <CloseIcon />
         </button>
       </div>
     </header>

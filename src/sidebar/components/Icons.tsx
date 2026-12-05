@@ -35,6 +35,15 @@ export function PlusIcon(props: IconProps) {
   );
 }
 
+export function NewTabIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M7.8 5H4.5A1.5 1.5 0 0 0 3 6.5V11.5A1.5 1.5 0 0 0 4.5 13H8.5A1.5 1.5 0 0 0 10 11.5V8.2" />
+      <path d="M12 1.75v4.5M9.75 4h4.5" />
+    </svg>
+  );
+}
+
 export function SettingsIcon(props: IconProps) {
   return (
     <svg {...baseProps(props)}>

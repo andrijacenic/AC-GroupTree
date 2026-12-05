@@ -4,7 +4,6 @@ import type {
   GroupColor,
   GroupNode,
   NodeId,
-  SearchResult,
   TabNode,
   TagScope,
   TreeNode,
@@ -20,7 +19,6 @@ import { normalizeUrl } from "@/core/tags";
 import type {
   CommandName,
   PublicState,
-  SearchCommandResult,
   Settings,
   WindowKey,
 } from "@/shared/messages";
@@ -32,8 +30,6 @@ import {
   flattenVisibleTree,
   type TreeRow,
 } from "./tree-flatten";
-
-export type SearchScope = "window" | "all-windows";
 
 export interface SidebarStats {
   tabs: number;
@@ -58,21 +54,11 @@ function extractNodeId(data: unknown): NodeId | null {
   return null;
 }
 
-function scopeFromSettings(settings: Settings | undefined): SearchScope {
-  return settings?.search.scope === "all-windows" ? "all-windows" : "window";
-}
-
 export function createSidebarStore(api: SidebarApi) {
   const [publicState, setPublicState] = createSignal<PublicState | null>(null);
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal<string | null>(null);
   const [selectedId, setSelectedId] = createSignal<NodeId | null>(null);
-  const [searchQuery, setSearchQuerySignal] = createSignal("");
-  const [searchScope, setSearchScopeSignal] = createSignal<SearchScope>(
-    scopeFromSettings(DEFAULT_SETTINGS),
-  );
-  const [searchResults, setSearchResults] = createSignal<SearchResult[]>([]);
-  const [searchLoading, setSearchLoading] = createSignal(false);
   const [scrollTarget, setScrollTarget] = createSignal<{
     nodeId: NodeId;
     focus: boolean;
@@ -135,7 +121,6 @@ export function createSidebarStore(api: SidebarApi) {
   });
 
   function applyPublicState(next: PublicState): void {
-    const previous = publicState();
     setPublicState(next);
     setError(null);
     setLoading(false);
@@ -144,9 +129,6 @@ export function createSidebarStore(api: SidebarApi) {
       const nextTree = next.state.windows[next.windowKey];
       return nextTree?.nodes[current] ? current : null;
     });
-    if (!previous) {
-      setSearchScopeSignal(scopeFromSettings(next.state.settings));
-    }
   }
 
   async function refresh(): Promise<void> {
@@ -376,46 +358,14 @@ export function createSidebarStore(api: SidebarApi) {
     void runCommand("options:open", {});
   }
 
-  function setSearchQuery(query: string): void {
-    setSearchQuerySignal(query);
+  function openQuickSearch(): void {
+    void runCommand("search:open", {});
   }
 
-  function clearSearch(): void {
-    setSearchQuerySignal("");
-    setSearchResults([]);
-    setSearchLoading(false);
-  }
-
-  function activateSearchResult(result: SearchResult): void {
-    const doc = result.doc;
-    if (doc.kind === "tab") {
-      setSelectedId(doc.id);
-      if (doc.tabId !== null) activateTab(doc.tabId);
-      void revealNode(doc.id, {
-        clearSearch: true,
-        select: true,
-        focus: true,
-      });
-      return;
-    }
-    void revealGroup(doc.id);
-  }
-
-  function activateFirstSearchResult(): boolean {
-    const first = searchResults()[0];
-    if (!first) return false;
-    activateSearchResult(first);
-    return true;
-  }
-
-  function setSearchScope(scope: SearchScope): void {
-    setSearchScopeSignal(scope);
-  }
-
-  function toggleSearchScope(): void {
-    setSearchScopeSignal((current) =>
-      current === "window" ? "all-windows" : "window",
-    );
+  function closeSidebar(): void {
+    void api.closeSidebar().catch((error) => {
+      setError(error instanceof Error ? error.message : String(error));
+    });
   }
 
   function dismissError(): void {
@@ -500,12 +450,10 @@ export function createSidebarStore(api: SidebarApi) {
   async function revealNode(
     nodeId: NodeId,
     options: {
-      clearSearch?: boolean;
       select?: boolean;
       focus?: boolean;
     } = {},
   ): Promise<void> {
-    if (options.clearSearch) clearSearch();
     const current = tree();
     if (!current || !current.nodes[nodeId]) return;
 
@@ -534,7 +482,6 @@ export function createSidebarStore(api: SidebarApi) {
     const current = tree();
     if (!current || !isGroup(current.nodes[groupId])) return;
     await revealNode(groupId, {
-      clearSearch: true,
       select: true,
       focus: true,
     });
@@ -558,41 +505,6 @@ export function createSidebarStore(api: SidebarApi) {
     }
   });
 
-  // Search is intentionally driven by the background so ranking, filters, and
-  // tag inheritance stay in one place.
-  let searchSequence = 0;
-  createEffect(() => {
-    const query = searchQuery().trim();
-    const scope = searchScope();
-    if (!query) {
-      searchSequence += 1;
-      setSearchResults([]);
-      setSearchLoading(false);
-      return;
-    }
-    const sequence = ++searchSequence;
-    setSearchLoading(true);
-    void api
-      .send<SearchCommandResult | SearchResult[]>("search", { query, scope })
-      .then((result) => {
-        if (sequence !== searchSequence) return;
-        setSearchLoading(false);
-        if (!result.ok) {
-          setSearchResults([]);
-          setError(result.error);
-          return;
-        }
-        if (result.publicState) applyPublicState(result.publicState);
-        const data = result.data;
-        const results = Array.isArray(data)
-          ? data
-          : data && Array.isArray(data.results)
-            ? data.results
-            : [];
-        setSearchResults(results);
-      });
-  });
-
   return {
     api,
     publicState,
@@ -608,10 +520,6 @@ export function createSidebarStore(api: SidebarApi) {
     stats,
     selectedId,
     selectedNode,
-    searchQuery,
-    searchScope,
-    searchResults,
-    searchLoading,
     scrollTarget,
     detailsOpen,
     pendingRenameId,
@@ -633,12 +541,8 @@ export function createSidebarStore(api: SidebarApi) {
     addTag,
     removeTag,
     openOptions,
-    setSearchQuery,
-    activateSearchResult,
-    activateFirstSearchResult,
-    clearSearch,
-    setSearchScope,
-    toggleSearchScope,
+    openQuickSearch,
+    closeSidebar,
     dismissError,
     toggleDetails,
     clearPendingRename,

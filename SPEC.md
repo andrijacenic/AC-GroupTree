@@ -201,9 +201,10 @@ tags, and search on top of that list.
 
 Tab-strip mode is the product surface:
 
-- `appearance.tabStripMode` compacts the sidebar, hides the brand row, hides tab counts, and activates a tab on a single click.
+- `appearance.tabStripMode` compacts the sidebar, hides tab counts, and activates a tab on a single click.
 - The sidebar remains a normal Firefox sidebar document. Firefox's sidebar frame cannot be removed by an extension.
 - `userChrome/ac-grouptree.css` hides the native vertical strip while AC-GroupTree is open and opens AC-GroupTree at 200px. The width is user-resizable. A profile preference enables userChrome styles.
+- The same stylesheet hides Firefox's native sidebar headers for the AC-GroupTree panel.
 - When Firefox uses horizontal tabs, the same block hides the AC-GroupTree panel and leaves the native horizontal tab bar visible.
 - `npm run install:userchrome` appends the block safely, backs up an existing `userChrome.css`, and sets the preference in `user.js`.
 - The native tab groups still exist in Firefox's group model. Only the native tab surface is replaced visually.
@@ -576,8 +577,6 @@ src/
 │   │   ├── TreeView.tsx
 │   │   ├── GroupRow.tsx
 │   │   ├── TabRow.tsx
-│   │   ├── SearchBar.tsx
-│   │   ├── SearchResults.tsx
 │   │   ├── TagEditor.tsx
 │   │   ├── TagChip.tsx
 │   │   ├── DragLayer.tsx
@@ -1073,7 +1072,7 @@ Ties are broken by group path, then title, using `Intl.Collator`.
 - Results are limited to 200 items and virtualized.
 - Enter activates the selected tab or expands the selected group.
 - Shift+Enter opens the selected tab in a new window. Alt+Enter opens it in a new tab. These are provisional shortcuts and should be checked against Firefox conventions.
-- `Escape` clears the query and returns focus to the tree.
+- `Escape` closes quick search.
 
 #### 9.10.5 Indexing
 
@@ -1083,7 +1082,7 @@ Use MiniSearch or an equivalent in-memory index.
 - Update incrementally on node add, update, remove, tag change, group rename, and tab title or URL change.
 - Rebuild fully if an invariant violation is detected.
 - Search is debounced by 60ms.
-- The index lives in the background page. Sidebar search sends a query message and receives results.
+- The index lives in the background page. Quick search sends a query message and receives results.
 - For very large datasets, add a Web Worker later. Not required for v1.
 
 ### 9.11 Undo and redo
@@ -1218,7 +1217,7 @@ This rule is deterministic and tested. The UI notes that nested reordering is be
 
 - Tag chips appear on tab and group rows.
 - Hovering a chip shows the tag name and scope.
-- Clicking a chip runs a search for that tag.
+- Tag chips are display-only in the sidebar. Use `@tag` in quick search.
 - The tag editor is a popover with an input, autocomplete, and a list of current tags.
 - Press Enter to add the typed tag. Press Backspace in an empty input to remove the last tag.
 - A "Apply to all tabs with this URL" checkbox appears for tabs.
@@ -1226,17 +1225,21 @@ This rule is deterministic and tested. The UI notes that nested reordering is be
 - Inherited tags are outlined. Direct tags are filled.
 - Tag colours are deterministic or user-set.
 
-### 10.9 Search UI
+### 10.9 Search and header UI
 
-- Search input is sticky at the top of the sidebar.
-- `Ctrl/Cmd+F` focuses search. `Escape` clears it.
-- `/` also focuses search when the tree has focus.
-- Results replace the tree while the query is non-empty.
-- A result row shows type icon, title, breadcrumb, matching tags, and a highlighted match.
-- Arrow keys move the selection. Enter activates. Tab moves focus to the result actions.
-- A footer shows "N results" and the active scope: "This window" or "All windows".
-- A filter button exposes scope, type, and tag filters.
-- Search history is optional and off by default.
+- The sidebar header includes the app icon, a search button, a new tab button,
+  a new group button, a settings button, and a close button.
+- The app icon links to the AC-GroupTree GitHub repository in a new tab.
+- The close button closes the Firefox sidebar.
+- The new tab icon is a rounded rectangle with an open top-right corner and a
+  larger plus in that gap. The rectangle and plus have visible spacing between
+  their strokes. The new group icon is a plain plus.
+- The search button or `Ctrl+Alt+F` opens quick search in a temporary tab.
+- The sidebar does not contain a search field. It remains a dedicated tree.
+- Quick search covers every open tab across all windows.
+- A result row shows a favicon, title, breadcrumb, matching `@tag` chips, and a highlighted match.
+- Arrow keys move the selection. Enter activates. Escape closes the tab.
+- A footer shows the result count.
 
 ### 10.10 Keyboard map
 
@@ -1252,11 +1255,11 @@ This rule is deterministic and tested. The UI notes that nested reordering is be
 | `Ctrl/Cmd+Click` | Toggle selection |
 | `F2` | Rename group |
 | `Delete` | Close selected tabs or delete selected empty group |
-| `Ctrl/Cmd+F` or `/` | Focus search |
-| `Escape` | Clear search or cancel drag |
+| `Escape` | Clear selection or cancel drag |
 | `Ctrl/Cmd+Z` | Undo |
 | `Ctrl/Cmd+Shift+Z` | Redo |
 | `Ctrl/Cmd+Shift+N` | New group from selection, provisional |
+| `Ctrl+Alt+F` | Open quick search |
 | `Alt+Shift+T` | Open AC-GroupTree sidebar, provisional global command |
 
 Global commands are registered through the `commands` API and can be changed in Firefox's extension shortcut settings.
@@ -1313,7 +1316,7 @@ First-run panel content:
 1. One-sentence explanation: "AC-GroupTree adds folders, tags, and search on top of Firefox tab groups."
 2. The native strip limitation: "Firefox can only show one level of groups in its tab strip. Nested groups live here in the sidebar."
 3. Import existing native groups automatically.
-4. A short keyboard hint: "Press Ctrl+F to search, drag a tab onto a group to nest it."
+4. A short keyboard hint: "Press Ctrl+Alt+F for quick search, drag a tab onto a group to nest it."
 5. A link to settings.
 6. A "Don't show again" checkbox.
 
@@ -1329,14 +1332,12 @@ The sidebar footer shows:
 - Number of groups.
 - Number of selected items.
 - Native sync state: "Synced", "Syncing", "Sync paused", or "Offline".
-- A new tab button.
-- A new group button.
+- A details toggle in tab-strip mode.
 
 ### 10.14 Empty states
 
 - No tabs: "No tabs in this window." with a new tab button.
 - No groups: "Create a group to start organizing." with a new group button.
-- No search results: "No matches for `query`." with a clear button and a hint about filter syntax.
 - Empty group: "This group is empty. Drag tabs here or use the plus button."
 
 ---
@@ -1568,7 +1569,7 @@ Custom group iconography should not copy Firefox's proprietary SVG assets. Use s
 | FR-S3 | Rank and fuzzy match results. |
 | FR-S4 | Navigate results with the keyboard. |
 | FR-S5 | Activate or open a result. |
-| FR-S6 | Search the current window by default, with an all-windows toggle. |
+| FR-S6 | Quick search covers all windows. |
 | FR-S7 | Show breadcrumbs and highlighted matches. |
 | FR-S8 | Handle empty queries and no-result queries. |
 | FR-S9 | Search history off by default. |
@@ -1809,7 +1810,7 @@ Open items carried into M2:
 - Group and tab rows.
 - Collapse and expand.
 - Activate and close.
-- Search bar and results.
+- Quick search tab and results.
 - Tag chips and tag editor.
 - Theme tokens and light/dark.
 - Empty states and onboarding.

@@ -22,6 +22,9 @@ export interface SidebarBrowser {
   windows: {
     getCurrent(): Promise<{ id: number }>;
   };
+  sidebarAction?: {
+    close(): Promise<void>;
+  };
   menus?: {
     overrideContext(options: {
       showDefaults?: boolean;
@@ -154,6 +157,15 @@ export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
     }
   }
 
+  function closeSidebar(): Promise<void> {
+    if (!browser?.sidebarAction) {
+      return Promise.reject(
+        new Error("AC-GroupTree cannot close the Firefox sidebar here."),
+      );
+    }
+    return browser.sidebarAction.close();
+  }
+
   async function getState(
     windowId?: number | null,
   ): Promise<CommandOutcome<never>> {
@@ -196,6 +208,7 @@ export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
     menus,
     send,
     currentWindowId,
+    closeSidebar,
     getState,
     subscribe,
     subscribeMenuActions,

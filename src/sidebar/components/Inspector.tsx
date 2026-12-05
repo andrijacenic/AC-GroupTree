@@ -12,7 +12,7 @@ import { getHostname, tagColor } from "@/core/tags";
 import type { SidebarStore } from "../store";
 import {
   CloseIcon,
-  PlusIcon,
+  NewTabIcon,
   TagIcon,
   TrashIcon,
 } from "./Icons";
@@ -148,7 +148,7 @@ export default function Inspector(props: InspectorProps) {
             class="tn-button"
             onClick={() => void store.createTab(group.id)}
           >
-            <PlusIcon size={12} /> New tab in group
+            <NewTabIcon size={12} /> New tab in group
           </button>
         </div>
 
@@ -199,7 +199,7 @@ export default function Inspector(props: InspectorProps) {
               class="tn-button"
               onClick={() => void store.createTab(tab.parentId)}
             >
-              <PlusIcon size={12} /> New tab in group
+              <NewTabIcon size={12} /> New tab in group
             </button>
           </Show>
         </div>

@@ -24,6 +24,14 @@
   display: none !important;
 }
 
+/* AC-GroupTree provides its own header and close control. */
+#sidebar-box[sidebarcommand="acgrouptree_andrijacenic_local-sidebar-action"]
+  #sidebar-header,
+#sidebar-box[sidebarcommand="acgrouptree_andrijacenic_local-sidebar-action"]
+  #sidebar-panel-header {
+  display: none !important;
+}
+
 /* Open at a compact 200px by default, but leave Firefox's splitter in charge.
  * The default width only applies until Firefox records a user-chosen width.
  * A fixed width or flex basis here would lock the splitter. */

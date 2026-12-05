@@ -95,6 +95,20 @@ describe("ACGroupTreeController", () => {
     });
   });
 
+  it("opens quick search from the sidebar command", async () => {
+    const { api, controller } = await initializedFixture();
+    const response = await command(controller, "search:open");
+    expect(response.ok).toBe(true);
+
+    await vi.waitFor(async () => {
+      const searchTabs = (await api.tabs.query({})).filter(
+        (tab) => tab.url === "moz-extension://fake/search.html",
+      );
+      expect(searchTabs).toHaveLength(1);
+      expect(searchTabs[0]?.active).toBe(true);
+    });
+  });
+
   it("reuses the existing quick search tab", async () => {
     const { api, controller } = await initializedFixture();
     api.commands.onCommand.emit("search-tabs");

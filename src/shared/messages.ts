@@ -29,6 +29,7 @@ export type CommandName =
   | "tag:delete"
   | "settings:update"
   | "search"
+  | "search:open"
   | "search:close"
   | "menu:context"
   | "options:open";

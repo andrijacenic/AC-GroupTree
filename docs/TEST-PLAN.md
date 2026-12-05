@@ -379,8 +379,13 @@ Components are rendered with a fake port client that supplies a deterministic sn
 | C-TREE-006 | Empty group | Empty state row. |
 | C-TREE-007 | 1,000 rows | Only visible rows plus overscan are in the DOM. |
 | C-TREE-008 | Tag chips overflow | At most two chips plus `+N`. |
-| C-TREE-009 | Narrow sidebar | Tag chips and URL hidden. |
+| C-TREE-009 | Narrow sidebar | URL hidden, tag chips stay visible. |
 | C-TREE-010 | Wide sidebar | URL and full chips shown. |
+| C-TREE-011 | Header actions | App icon, search, new tab, new group, settings, and close share one row. |
+| C-TREE-012 | New tab icon | Rounded open rectangle with a larger plus in the top-right gap, clear of the rectangle strokes. |
+| C-TREE-013 | Click the app icon | GitHub repository opens in a new tab. |
+| C-TREE-014 | Click the close button | Firefox sidebar closes. |
+| C-TREE-015 | Native sidebar headers | Firefox's classic and revamped sidebar headers are hidden while AC-GroupTree is open. |
 
 ### 6.2 Group and tab actions
 
@@ -396,6 +401,7 @@ Components are rendered with a fake port client that supplies a deterministic sn
 | C-ACT-008 | Click close on a tab | `tab.close` command sent. |
 | C-ACT-009 | Click new group | `group.create` command sent. |
 | C-ACT-010 | Click new subgroup | `group.create` with parent ID sent. |
+| C-ACT-011 | Click header new tab | `tab.create` command sent. |
 
 ### 6.3 Drag reducer
 
@@ -414,20 +420,21 @@ Components are rendered with a fake port client that supplies a deterministic sn
 | C-DND-011 | Drop on root area | Move to root. |
 | C-DND-012 | Escape during drag | Drag cancelled, no command. |
 
-### 6.4 Search UI
+### 6.4 Quick search UI
 
 | ID | Case | Expected |
 | --- | --- | --- |
-| C-SEARCH-001 | Type a query | Results replace the tree. |
-| C-SEARCH-002 | No results | Empty state with clear action. |
+| C-SEARCH-001 | Press `Ctrl+Alt+F` | Search tab opens with a focused input. |
+| C-SEARCH-002 | No results | Empty state for the current query. |
 | C-SEARCH-003 | Arrow down | Selection moves to the next result. |
-| C-SEARCH-004 | Enter on a tab result | `tab.activate` command sent. |
-| C-SEARCH-005 | Enter on a group result | Group expands in the tree. |
-| C-SEARCH-006 | Escape | Query cleared, tree restored. |
-| C-SEARCH-007 | `@tag` suggestion | Autocomplete list shows matching tags. |
-| C-SEARCH-008 | Scope toggle | Command includes `all-windows`. |
-| C-SEARCH-009 | Highlight | Matching text is wrapped in `<mark>`. |
+| C-SEARCH-004 | Enter on a tab result | Tab activates and the search tab closes. |
+| C-SEARCH-005 | Escape | Search tab closes. |
+| C-SEARCH-006 | `@tag` query | Matching tagged tabs are returned. |
+| C-SEARCH-007 | All windows | Tabs from other windows are included. |
+| C-SEARCH-008 | Result icons | Every row has a favicon or page fallback. |
+| C-SEARCH-009 | Result tags | Matching `@tag` chips are shown. |
 | C-SEARCH-010 | 200 results | Virtualized, no layout explosion. |
+| C-SEARCH-011 | Click the sidebar search button | Search tab opens with a focused input. |
 
 ### 6.5 Tag editor
 
@@ -754,9 +761,10 @@ Expected:
 
 - `#vertical-tabs` has the `visible` attribute.
 - `#sidebar-container` has `display: none` while AC-GroupTree is open.
+- Firefox's native sidebar headers are hidden for AC-GroupTree.
 - The AC-GroupTree sidebar opens at 200px wide and can be resized.
 - The sidebar has the `tn-tabstrip` class.
-- The brand row and tab counts are hidden.
+- The brand label is absent and tab counts are hidden.
 - A single click activates the corresponding native tab.
 - The details panel stays closed until the info button is pressed.
 - The sidebar opens once at install through `open_at_install`.
@@ -967,8 +975,7 @@ Expected:
 - [ ] Search with a typo.
 - [ ] Search all windows.
 - [ ] Activate a result.
-- [ ] Expand a group result.
-- [ ] Clear search with Escape.
+- [ ] Close quick search with Escape.
 - [ ] No results state.
 - [ ] 1,000-tab search responsiveness.
 
@@ -1043,7 +1050,7 @@ The fixture generator is a pure function and is checked in as a seed plus a scri
 - `axe-core` in component tests for the sidebar and options page.
 - No critical or serious violations.
 - Color contrast checks for all group colours in light and dark themes.
-- Focus order checks for tree, search, and tag editor.
+- Focus order checks for tree, quick search, and tag editor.
 - ARIA role and property checks for the tree.
 
 ### 10.2 Manual checks
