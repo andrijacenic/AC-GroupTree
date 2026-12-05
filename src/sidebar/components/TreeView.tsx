@@ -1,7 +1,6 @@
 import { For, Show, createSignal } from "solid-js";
 import type { GroupNode, TabNode, TreeNode } from "@/core/types";
-import { tagColor } from "@/core/tags";
-import { getHostname } from "@/core/tags";
+import { getHostname, tagColor } from "@/core/tags";
 import type { SidebarStore } from "../store";
 import {
   ChevronIcon,

@@ -100,6 +100,23 @@ describe("syncWindowToNative", () => {
     expect(other.groupId).toBe(-1);
   });
 
+  it("does not move mixed grouped and ungrouped tabs during group creation", async () => {
+    const { api, window, tab3 } = simpleWindow();
+    const moved: number[] = [];
+    api.tabs.onMoved.addListener((tabId) => {
+      moved.push(tabId);
+    });
+    const snapshot = await takeNativeSnapshot(api, window.id);
+    let tree = hydrateTreeFromNative("w1", snapshot).tree;
+    const group = createGroup(tree, { id: "g1", title: "Read" });
+    tree = group.tree;
+    const tab3Node = findTabByTabId(tree, tab3.id);
+    if (!tab3Node) throw new Error("missing tab");
+    tree = moveNodeToParent(tree, tab3Node.id, "g1", 0);
+    await syncWindowToNative(api, tree, window.id, syncOptions());
+    expect(moved).toEqual([]);
+  });
+
   it("updates native group title, color, and collapse", async () => {
     const { api, window, tab1 } = simpleWindow();
     const group = api.addGroup({

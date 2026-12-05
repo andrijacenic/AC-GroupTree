@@ -921,6 +921,15 @@ button.tn-tag-chip:hover {
   gap: 5px;
 }
 
+.tn-nested-note {
+  display: flex;
+  align-items: center;
+  padding: 4px 2px;
+  color: var(--tn-text-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
 .tn-delete-group {
   align-self: flex-start;
 }

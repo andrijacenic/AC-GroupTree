@@ -46,7 +46,7 @@ export default function Inspector(props: InspectorProps) {
       if (!window.confirm(warning)) return;
       if (
         count > 0 &&
-        count >= threshold &&
+        count > threshold &&
         !window.confirm(
           `“${group.title}” contains ${count} tabs. Permanently close all of them?`,
         )
@@ -108,14 +108,23 @@ export default function Inspector(props: InspectorProps) {
           >
             {group.collapsed ? "Expand group" : "Collapse group"}
           </button>
-          <button
-            type="button"
-            class="tn-button"
-            aria-pressed={group.detached}
-            onClick={() => store.setGroupDetached(group.id, !group.detached)}
+          <Show
+            when={group.parentId === null}
+            fallback={
+              <span class="tn-nested-note">
+                Nested groups live only in TabNest.
+              </span>
+            }
           >
-            {group.detached ? "Attach native sync" : "Detach native sync"}
-          </button>
+            <button
+              type="button"
+              class="tn-button"
+              aria-pressed={group.detached}
+              onClick={() => store.setGroupDetached(group.id, !group.detached)}
+            >
+              {group.detached ? "Attach native sync" : "Detach native sync"}
+            </button>
+          </Show>
           <button
             type="button"
             class="tn-button"
@@ -191,9 +200,7 @@ export default function Inspector(props: InspectorProps) {
               : "tab",
           );
           setDraft("");
-        },
-        { defer: true },
-      ),
+      }),
     );
 
     const tags = () => {

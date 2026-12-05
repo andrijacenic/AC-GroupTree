@@ -37,7 +37,13 @@ function highlight(text: string, query: string) {
 export default function SearchResults(props: SearchResultsProps) {
   const store = props.store;
   const groupResults = createMemo(() =>
-    store.searchResults().filter((result) => result.doc.kind === "group"),
+    store
+      .searchResults()
+      .filter(
+        (result) =>
+          result.doc.kind === "group" &&
+          result.doc.windowKey === store.windowKey(),
+      ),
   );
   const tabResults = createMemo(() =>
     store.searchResults().filter((result) => result.doc.kind === "tab"),

@@ -72,11 +72,26 @@ The M0 spike was run on Firefox 161 release and Firefox 162 Beta on 2026-12-05. 
 
 The evidence is in [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md), with screenshots in [docs/assets](docs/assets).
 
+## Verification
+
+- `npm run verify` passes: TypeScript 7 typecheck, 123 unit and integration
+  tests across 12 files, and a production Vite build.
+- `npm run test:e2e` installs the packaged extension into a temporary Firefox
+  162 Developer Edition profile with Selenium, opens Alpha, Beta, and Gamma
+  tabs, loads the real sidebar panel, creates a native Firefox group, runs a
+  search, adds a tag, and verifies the state persisted to `storage.local`.
+- `web-ext lint` reports no errors or notices. The only warning is Solid's
+  runtime assigning to `innerHTML`, which is a false positive for this build.
+
+The end-to-end test uses Selenium rather than Playwright because Playwright's
+extension support is Chromium-based. The native checks need Firefox chrome
+context access to `gBrowser`, native tab groups, and `SidebarController`.
+
 ## Next step
 
-Finish the sidebar, run `npm run verify`, load the built extension in Firefox,
-and validate drag and drop, native projection, vertical tabs, tags, and search
-against a live profile. See [SPEC.md section 15](SPEC.md#15-milestones).
+Manual QA remains for real drag and drop, native vertical tabs beside the
+TabNest panel, theme fidelity, and keyboard and screen-reader flows. See
+[SPEC.md section 15](SPEC.md#15-milestones).
 
 ## Local prerequisites
 

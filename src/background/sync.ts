@@ -176,29 +176,10 @@ export async function applySyncPlan(
     }
   }
 
-  const pinned = new Set(
-    snapshot.tabs.filter((tab) => tab.pinned).map((tab) => tab.id),
-  );
-  const unpinnedOrder = plan.desiredOrder.filter((tabId) => !pinned.has(tabId));
-  const currentOrder = snapshot.tabs
-    .filter((tab) => !tab.pinned)
-    .sort((a, b) => a.index - b.index)
-    .map((tab) => tab.id);
-  const orderChanged =
-    unpinnedOrder.length !== currentOrder.length ||
-    unpinnedOrder.some((tabId, index) => tabId !== currentOrder[index]);
-  if (unpinnedOrder.length > 0 && orderChanged) {
-    try {
-      await api.tabs.move(unpinnedOrder, {
-        index: plan.desiredOrder.length - unpinnedOrder.length,
-        windowId: snapshot.windowId,
-      });
-    } catch (error) {
-      warnings.push(
-        `Could not reorder native tabs: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  }
+  // Firefox keeps native groups contiguous. Moving a mixed array of grouped and
+  // ungrouped tabs can make Firefox absorb the ungrouped tabs into the group,
+  // so native membership is authoritative and ordering is reconciled from
+  // Firefox after each sync. The sidebar tree still preserves the desired order.
 
   return { createdGroups, warnings };
 }

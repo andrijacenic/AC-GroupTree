@@ -1,0 +1,373 @@
+import { Builder } from "selenium-webdriver";
+import firefox from "selenium-webdriver/firefox.js";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+process.env.MOZ_REMOTE_ALLOW_SYSTEM_ACCESS = "1";
+
+const ROOT = path.resolve(".");
+const ARTIFACTS = path.join(ROOT, "artifacts");
+const PROFILE = path.join(ARTIFACTS, "e2e-profile");
+const XPI = path.join(ARTIFACTS, "tabnest-e2e.xpi");
+const EXT_ID = "tabnest@andrijacenic.local";
+const EXT_COMMAND = `${EXT_ID.replace(/[@.]/g, "_")}-sidebar-action`;
+const GECKO =
+  process.env.GECKODRIVER ??
+  path.join(
+    process.env.JCODE_SCRATCH_DIR ?? "/home/andrijacenic/.jcode/scratch",
+    "tabnest-spike",
+    "geckodriver",
+  );
+const FIREFOX =
+  process.env.FIREFOX_BIN ??
+  (fs.existsSync(
+    path.join(
+      process.env.JCODE_SCRATCH_DIR ?? "/home/andrijacenic/.jcode/scratch",
+      "tabnest-spike",
+      "firefox",
+      "firefox",
+    ),
+  )
+    ? path.join(
+        process.env.JCODE_SCRATCH_DIR ?? "/home/andrijacenic/.jcode/scratch",
+        "tabnest-spike",
+        "firefox",
+        "firefox",
+      )
+    : "/usr/lib/firefox/firefox");
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+async function waitFor(driver, script, timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  let last;
+  while (Date.now() < deadline) {
+    last = await driver.executeScript(script);
+    if (last) return last;
+    await driver.sleep(150);
+  }
+  throw new Error(`Timed out waiting for: ${script.slice(0, 80)} (last ${JSON.stringify(last)})`);
+}
+
+function checkpoint(result, name, detail) {
+  result.checkpoints.push({
+    name,
+    detail,
+    at: new Date().toISOString(),
+  });
+}
+
+const result = {
+  startedAt: new Date().toISOString(),
+  firefox: FIREFOX,
+  extensionId: EXT_ID,
+  checks: {},
+  checkpoints: [],
+};
+
+try {
+  fs.mkdirSync(ARTIFACTS, { recursive: true });
+  execFileSync("npm", ["run", "package"], {
+    cwd: ROOT,
+    stdio: "inherit",
+    env: process.env,
+  });
+  const zipPath = path.join(ARTIFACTS, "tabnest-0.1.0.zip");
+  assert(fs.existsSync(zipPath), "web-ext did not produce tabnest-0.1.0.zip");
+  fs.copyFileSync(zipPath, XPI);
+
+  fs.rmSync(PROFILE, { recursive: true, force: true });
+  fs.mkdirSync(PROFILE, { recursive: true });
+  fs.writeFileSync(
+    path.join(PROFILE, "user.js"),
+    `
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.startup.page", 0);
+user_pref("browser.startup.homepage", "about:blank");
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
+user_pref("xpinstall.signatures.required", false);
+user_pref("extensions.autoDisableScopes", 0);
+user_pref("sidebar.revamp", true);
+user_pref("sidebar.verticalTabs", false);
+user_pref("browser.nova.enabled", true);
+user_pref("browser.tabs.warnOnClose", false);
+`,
+  );
+
+  const options = new firefox.Options()
+    .setBinary(FIREFOX)
+    .addArguments("-headless")
+    .addArguments("-profile", PROFILE)
+    .setPreference("browser.shell.checkDefaultBrowser", false)
+    .setPreference("browser.startup.page", 0)
+    .setPreference("browser.startup.homepage", "about:blank")
+    .setPreference("xpinstall.signatures.required", false)
+    .setPreference("extensions.autoDisableScopes", 0)
+    .setPreference("sidebar.revamp", true)
+    .setPreference("sidebar.verticalTabs", false)
+    .setPreference("browser.nova.enabled", true);
+
+  const driver = await new Builder()
+    .forBrowser("firefox")
+    .setFirefoxOptions(options)
+    .setFirefoxService(new firefox.ServiceBuilder(GECKO))
+    .build();
+
+  try {
+    await driver.setContext("chrome");
+    await driver.installAddon(XPI, true);
+    await driver.sleep(1200);
+    checkpoint(result, "installed");
+
+    result.checks.extensionPolicy = await waitFor(
+      driver,
+      `return !!WebExtensionPolicy.getByID(${JSON.stringify(EXT_ID)});`,
+    );
+    result.baseURL = await driver.executeScript(
+      `return WebExtensionPolicy.getByID(${JSON.stringify(EXT_ID)}).extension.baseURL;`,
+    );
+    checkpoint(result, "extension-policy", result.baseURL);
+
+    const titles = [
+      ["Alpha", "first test tab"],
+      ["Beta", "second test tab"],
+      ["Gamma", "third test tab"],
+    ];
+    await driver.setContext("content");
+    for (let index = 0; index < titles.length; index += 1) {
+      const [title, body] = titles[index];
+      if (index > 0) await driver.switchTo().newWindow("tab");
+      await driver.get("about:blank");
+      await driver.executeScript(
+        "document.title = arguments[0]; document.body.textContent = arguments[1];",
+        title,
+        body,
+      );
+    }
+    await driver.setContext("chrome");
+    checkpoint(result, "data-tabs-created");
+    await driver.sleep(800);
+
+    result.checks.nativeTabs = await driver.executeScript(`
+      return [...gBrowser.tabs].map((tab) => ({
+        label: tab.label,
+        url: tab.linkedBrowser.currentURI.spec,
+      }));
+    `);
+    assert(
+      result.checks.nativeTabs.some((tab) => tab.label === "Alpha") &&
+        result.checks.nativeTabs.some((tab) => tab.label === "Beta") &&
+        result.checks.nativeTabs.some((tab) => tab.label === "Gamma"),
+      "Firefox did not open the three data: test tabs",
+    );
+    checkpoint(result, "data-tabs-verified");
+
+    await driver.setContext("content");
+    await driver.switchTo().newWindow("tab");
+    await driver.get(result.baseURL + "sidebar.html");
+    checkpoint(result, "sidebar-page-opened", result.baseURL + "sidebar.html");
+    result.checks.sidebarRows = await waitFor(
+      driver,
+      `return document.querySelectorAll(".tn-row").length || 0;`,
+      10000,
+    );
+    assert(result.checks.sidebarRows >= 3, "Sidebar did not render the test tabs");
+    checkpoint(result, "sidebar-rows", result.checks.sidebarRows);
+
+    result.checks.sidebarText = await driver.executeScript(
+      `return document.body.innerText;`,
+    );
+    assert(
+      result.checks.sidebarText.includes("Alpha") &&
+        result.checks.sidebarText.includes("Beta") &&
+        result.checks.sidebarText.includes("Gamma"),
+      "Sidebar text is missing one of the test tabs",
+    );
+
+    result.checks.groupCommand = await driver.executeScript(`
+      return (async () => {
+        const stateResponse = await window.browser.runtime.sendMessage({
+          type: "tabnest:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!stateResponse.ok) return { ok: false, error: stateResponse.error };
+        const publicState = stateResponse.publicState;
+        const tree = publicState.state.windows[publicState.windowKey];
+        const tabs = Object.values(tree.nodes)
+          .filter((node) => node.kind === "tab")
+          .sort((a, b) => a.tabId - b.tabId);
+        const created = await window.browser.runtime.sendMessage({
+          type: "tabnest:command",
+          command: "group:create",
+          args: {
+            windowKey: publicState.windowKey,
+            title: "Work",
+            tabIds: tabs.slice(0, 2).map((tab) => tab.id),
+          },
+        });
+        return { ok: created.ok, publicState, created };
+      })();
+    `);
+    assert(result.checks.groupCommand.ok, `Group create failed: ${JSON.stringify(result.checks.groupCommand)}`);
+    checkpoint(result, "group-command");
+    await driver.sleep(1200);
+
+    await driver.setContext("chrome");
+    result.checks.nativeGroupState = await driver.executeScript(`
+      return [...gBrowser.tabs].map((tab) => ({
+        label: tab.label,
+        groupId: tab.group ? tab.group.id : null,
+        groupLabel: tab.group ? tab.group.label : null,
+      }));
+    `);
+    assert(
+      result.checks.nativeGroupState.some(
+        (tab) => tab.groupLabel === "Work" && tab.groupId !== null,
+      ),
+      "Native Firefox group was not created",
+    );
+    checkpoint(result, "native-group-verified");
+    await driver.setContext("content");
+    result.checks.sidebarTextAfterGroup = await driver.executeScript(
+      `return document.body.innerText;`,
+    );
+    assert(
+      result.checks.sidebarTextAfterGroup.includes("Work"),
+      "Sidebar did not show the new group",
+    );
+
+    result.checks.search = await driver.executeScript(`
+      return (async () => {
+        const doc = document;
+        const win = window;
+        const input = doc.querySelector(".tn-search-input");
+        const setter = Object.getOwnPropertyDescriptor(
+          win.HTMLInputElement.prototype,
+          "value",
+        ).set;
+        setter.call(input, "Beta");
+        input.dispatchEvent(new win.Event("input", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        return {
+          query: input.value,
+          rows: doc.querySelectorAll(".tn-result-row").length,
+          text: doc.querySelector(".tn-search-results")?.innerText ?? "",
+        };
+      })();
+    `);
+    assert(result.checks.search.rows >= 1, "Search did not return a result");
+    assert(
+      result.checks.search.text.includes("Beta"),
+      "Search result text did not include Beta",
+    );
+    checkpoint(result, "search-verified");
+
+    result.checks.tag = await driver.executeScript(`
+      return (async () => {
+        const doc = document;
+        const win = window;
+        const search = doc.querySelector(".tn-search-input");
+        const setter = Object.getOwnPropertyDescriptor(
+          win.HTMLInputElement.prototype,
+          "value",
+        ).set;
+        setter.call(search, "");
+        search.dispatchEvent(new win.Event("input", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const tabRow = doc.querySelector(".tn-tab-row");
+        tabRow.click();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        const input = doc.querySelector(".tn-tag-form input");
+        if (!input) return { ok: false, error: "tag input missing" };
+        setter.call(input, "e2e");
+        input.dispatchEvent(new win.Event("input", { bubbles: true }));
+        doc.querySelector('.tn-tag-form button[type="submit"]').click();
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        return {
+          ok: true,
+          list: doc.querySelector(".tn-tag-list")?.innerText ?? "",
+        };
+      })();
+    `);
+    assert(result.checks.tag.ok, `Tag UI failed: ${JSON.stringify(result.checks.tag)}`);
+    assert(result.checks.tag.list.includes("e2e"), "Added tag did not appear in the inspector");
+    checkpoint(result, "tag-verified");
+
+    result.checks.persisted = await driver.executeScript(`
+      return (async () => {
+        const stored = await window.browser.storage.local.get("tabnest.state.v1");
+        const raw = stored["tabnest.state.v1"];
+        return {
+          present: typeof raw === "string",
+          hasGroup: typeof raw === "string" && raw.includes("Work"),
+          hasTag: typeof raw === "string" && raw.includes("e2e"),
+        };
+      })();
+    `);
+    assert(result.checks.persisted.present, "State was not persisted");
+    assert(result.checks.persisted.hasGroup, "Group was not persisted");
+    assert(result.checks.persisted.hasTag, "Tag was not persisted");
+    checkpoint(result, "persistence-verified");
+
+    await driver.setContext("chrome");
+    result.checks.sidebarPanel = await driver.executeScript(`
+      return (async () => {
+        try {
+          await window.SidebarController.show(${JSON.stringify(EXT_COMMAND)});
+          await new Promise((resolve) => setTimeout(resolve, 700));
+          const outer = window.SidebarController.browser;
+          const panel =
+            outer?.contentDocument?.getElementById("webext-panels-browser") ??
+            outer?.contentDocument?.querySelector("browser");
+          return {
+            ok: true,
+            currentID: window.SidebarController.currentID,
+            url: panel?.currentURI?.spec ?? outer?.currentURI?.spec ?? null,
+            wrapperUrl: outer?.currentURI?.spec ?? null,
+            rows: 0,
+          };
+        } catch (error) {
+          return { ok: false, error: String(error && error.stack || error) };
+        }
+      })();
+    `);
+    checkpoint(result, "sidebar-panel", result.checks.sidebarPanel);
+    assert(
+      result.checks.sidebarPanel.ok &&
+        result.checks.sidebarPanel.url.includes("sidebar.html"),
+      "The real Firefox sidebar panel did not load the TabNest document",
+    );
+
+    result.ok = true;
+  } catch (error) {
+    result.innerError = String(error && error.stack ? error.stack : error);
+    throw error;
+  } finally {
+    try {
+      await driver.quit();
+    } catch (quitError) {
+      if (!result.innerError) {
+        result.innerError = String(
+          quitError && quitError.stack ? quitError.stack : quitError,
+        );
+      }
+    }
+  }
+} catch (error) {
+  result.ok = false;
+  result.error = String(error && error.stack ? error.stack : error);
+  process.exitCode = 1;
+} finally {
+  result.finishedAt = new Date().toISOString();
+  fs.writeFileSync(
+    path.join(ARTIFACTS, "e2e-result.json"),
+    JSON.stringify(result, null, 2),
+  );
+  console.log(JSON.stringify(result, null, 2));
+}
