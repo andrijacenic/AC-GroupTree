@@ -1,0 +1,339 @@
+import { For, Show, createSignal } from "solid-js";
+import type { GroupNode, TabNode, TreeNode } from "@/core/types";
+import { tagColor } from "@/core/tags";
+import { getHostname } from "@/core/tags";
+import type { SidebarStore } from "../store";
+import {
+  ChevronIcon,
+  CloseIcon,
+  MutedIcon,
+  PageIcon,
+  PinIcon,
+  PlusIcon,
+  SpeakerIcon,
+  UnloadedIcon,
+} from "./Icons";
+
+type DropPosition = "before" | "after" | "into";
+type RowDragEvent = DragEvent & { currentTarget: HTMLDivElement };
+
+interface TreeViewProps {
+  store: SidebarStore;
+}
+
+function dropPositionFor(event: RowDragEvent, node: TreeNode): DropPosition {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const ratio = rect.height
+    ? (event.clientY - rect.top) / rect.height
+    : 0.5;
+  if (node.kind === "group") {
+    if (ratio < 0.28) return "before";
+    if (ratio > 0.72) return "after";
+    return "into";
+  }
+  return ratio < 0.5 ? "before" : "after";
+}
+
+export default function TreeView(props: TreeViewProps) {
+  const store = props.store;
+  let dragId: string | null = null;
+  const [overId, setOverId] = createSignal<string | null>(null);
+  const [dropPosition, setDropPosition] = createSignal<DropPosition>("before");
+
+  function tagColorFor(tag: string): string {
+    return store.tagRegistry()[tag]?.color ?? tagColor(tag);
+  }
+
+  function handleDragStart(event: RowDragEvent, node: TreeNode): void {
+    dragId = node.id;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", node.id);
+    }
+  }
+
+  function handleDragOver(event: RowDragEvent, node: TreeNode): void {
+    event.preventDefault();
+    if (!dragId) return;
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    if (overId() !== node.id) setOverId(node.id);
+    setDropPosition(dropPositionFor(event, node));
+  }
+
+  function handleDragLeave(event: RowDragEvent, node: TreeNode): void {
+    const related = event.relatedTarget as Node | null;
+    if (related && event.currentTarget.contains(related)) return;
+    if (overId() === node.id) setOverId(null);
+  }
+
+  function handleDrop(event: RowDragEvent, node: TreeNode): void {
+    event.preventDefault();
+    const source =
+      dragId ??
+      event.dataTransfer?.getData("text/plain") ??
+      null;
+    const position = dropPositionFor(event, node);
+    resetDrag();
+    if (!source || source === node.id) return;
+    if (position === "into" && node.kind !== "group") return;
+    store.moveNode(source, node.id, position);
+  }
+
+  function resetDrag(): void {
+    dragId = null;
+    setOverId(null);
+    setDropPosition("before");
+  }
+
+  function TagChips(props: { tags: string[]; limit: number }) {
+    const visible = () => props.tags.slice(0, props.limit);
+    const overflow = () => props.tags.length - visible().length;
+    return (
+      <Show when={store.settings().appearance.showTagChips && props.tags.length > 0}>
+        <span class="tn-row-tags">
+          <For each={visible()}>
+            {(tag) => (
+              <button
+                type="button"
+                class="tn-tag-chip"
+                style={`--tn-tag-color:${tagColorFor(tag)}`}
+                title={`Filter by #${tag}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  store.setSearchQuery(`#${tag}`);
+                }}
+              >
+                {tag}
+              </button>
+            )}
+          </For>
+          <Show when={overflow() > 0}>
+            <span class="tn-tag-more">+{overflow()}</span>
+          </Show>
+        </span>
+      </Show>
+    );
+  }
+
+  function GroupRow(props: { group: GroupNode; depth: number }) {
+    const group = props.group;
+    const count = () => store.descendantTabCount(group.id);
+    const rowStyle = () =>
+      `--tn-depth:${props.depth};--tn-row-color:var(--tn-group-${group.color})`;
+
+    return (
+      <div
+        id={`tn-node-${group.id}`}
+        class="tn-row tn-group-row"
+        classList={{
+          "tn-selected": store.selectedId() === group.id,
+          "tn-drop-before":
+            overId() === group.id && dropPosition() === "before",
+          "tn-drop-after":
+            overId() === group.id && dropPosition() === "after",
+          "tn-drop-into": overId() === group.id && dropPosition() === "into",
+        }}
+        style={rowStyle()}
+        role="treeitem"
+        aria-level={props.depth + 1}
+        aria-selected={store.selectedId() === group.id}
+        aria-expanded={!group.collapsed}
+        tabIndex={store.selectedId() === group.id ? 0 : -1}
+        draggable={true}
+        onClick={(event) => {
+          store.select(group.id);
+          event.currentTarget.focus();
+        }}
+        onDblClick={() => store.toggleGroup(group)}
+        onDragStart={(event) => handleDragStart(event, group)}
+        onDragOver={(event) => handleDragOver(event, group)}
+        onDragLeave={(event) => handleDragLeave(event, group)}
+        onDrop={(event) => handleDrop(event, group)}
+        onDragEnd={resetDrag}
+      >
+        <button
+          type="button"
+          class="tn-chevron"
+          aria-label={
+            group.collapsed
+              ? `Expand ${group.title}`
+              : `Collapse ${group.title}`
+          }
+          aria-expanded={!group.collapsed}
+          onClick={(event) => {
+            event.stopPropagation();
+            store.toggleGroup(group);
+          }}
+        >
+          <ChevronIcon size={14} />
+        </button>
+        <span class="tn-group-pill">
+          <span class="tn-group-dot" aria-hidden="true" />
+          <span class="tn-group-title">{group.title}</span>
+          <span class="tn-count" aria-label={`${count()} tabs`}>
+            {count()}
+          </span>
+        </span>
+        <TagChips tags={group.tags} limit={2} />
+      </div>
+    );
+  }
+
+  function TabRow(props: { tab: TabNode; depth: number }) {
+    const tab = props.tab;
+    const host = () => getHostname(tab.url) || tab.url;
+    const active = () => store.activeTabId() === tab.tabId;
+
+    return (
+      <div
+        id={`tn-node-${tab.id}`}
+        class="tn-row tn-tab-row"
+        classList={{
+          "tn-selected": store.selectedId() === tab.id,
+          "tn-active": active(),
+          "tn-pinned": tab.pinned,
+          "tn-unloaded": tab.discarded,
+          "tn-drop-before":
+            overId() === tab.id && dropPosition() === "before",
+          "tn-drop-after":
+            overId() === tab.id && dropPosition() === "after",
+        }}
+        style={`--tn-depth:${props.depth}`}
+        role="treeitem"
+        aria-level={props.depth + 1}
+        aria-selected={store.selectedId() === tab.id}
+        aria-current={active() ? "page" : undefined}
+        tabIndex={store.selectedId() === tab.id ? 0 : -1}
+        title={tab.url || tab.title}
+        draggable={true}
+        onClick={(event) => {
+          store.select(tab.id);
+          event.currentTarget.focus();
+        }}
+        onDblClick={() => store.activateTab(tab.tabId)}
+        onDragStart={(event) => handleDragStart(event, tab)}
+        onDragOver={(event) => handleDragOver(event, tab)}
+        onDragLeave={(event) => handleDragLeave(event, tab)}
+        onDrop={(event) => handleDrop(event, tab)}
+        onDragEnd={resetDrag}
+      >
+        <Show when={store.settings().appearance.showFavicons}>
+          <Show
+            when={tab.favIconUrl}
+            fallback={
+              <span class="tn-favicon-fallback" aria-hidden="true">
+                <PageIcon size={14} />
+              </span>
+            }
+          >
+            <img
+              class="tn-favicon"
+              src={tab.favIconUrl}
+              alt=""
+              loading="lazy"
+              onError={(event) => {
+                event.currentTarget.style.visibility = "hidden";
+              }}
+            />
+          </Show>
+        </Show>
+        <span class="tn-title-wrap">
+          <span class="tn-row-title">{tab.title || host() || "Untitled"}</span>
+          <Show when={store.settings().appearance.showUrls && tab.url}>
+            <span class="tn-url">{host()}</span>
+          </Show>
+        </span>
+        <TagChips tags={tab.tags} limit={2} />
+        <span class="tn-badges">
+          <Show when={tab.pinned}>
+            <span class="tn-badge" title="Pinned" aria-label="Pinned">
+              <PinIcon size={12} />
+            </span>
+          </Show>
+          <Show when={tab.discarded}>
+            <span class="tn-badge" title="Unloaded" aria-label="Unloaded">
+              <UnloadedIcon size={12} />
+            </span>
+          </Show>
+          <Show when={tab.muted}>
+            <span class="tn-badge" title="Muted" aria-label="Muted">
+              <MutedIcon size={12} />
+            </span>
+          </Show>
+          <Show when={tab.audible && !tab.muted}>
+            <span
+              class="tn-badge"
+              title="Playing audio"
+              aria-label="Playing audio"
+            >
+              <SpeakerIcon size={12} />
+            </span>
+          </Show>
+          <Show when={!tab.pinned}>
+            <button
+              type="button"
+              class="tn-close-tab"
+              aria-label={`Close ${tab.title || "tab"}`}
+              title="Close tab"
+              onClick={(event) => {
+                event.stopPropagation();
+                store.closeTab(tab);
+              }}
+            >
+              <CloseIcon size={11} />
+            </button>
+          </Show>
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div class="tn-tree" role="tree" aria-label="Tab tree" tabIndex={0}>
+      <Show
+        when={store.rows().length > 0}
+        fallback={
+          <div class="tn-empty">
+            <h2>No tabs in this window</h2>
+            <p>
+              Open a tab, or create a group to start organizing. Drag tabs
+              onto a group to nest them.
+            </p>
+            <div class="tn-empty-actions">
+              <button
+                type="button"
+                class="tn-button tn-button-primary"
+                onClick={() => void store.createTab()}
+              >
+                <PlusIcon size={12} /> New tab
+              </button>
+              <button
+                type="button"
+                class="tn-button"
+                onClick={() => void store.createGroup()}
+              >
+                New group
+              </button>
+            </div>
+          </div>
+        }
+      >
+        <For each={store.rows()}>
+          {(row) =>
+            row.node.kind === "group" ? (
+              <GroupRow group={row.node} depth={row.depth} />
+            ) : (
+              <TabRow tab={row.node} depth={row.depth} />
+            )
+          }
+        </For>
+        <Show when={store.stats().groups === 0 && store.stats().tabs > 0}>
+          <p class="tn-tree-hint">
+            Create a group to start organizing. Drag a tab onto a group to nest
+            it, or drop above or below a row to reorder.
+          </p>
+        </Show>
+      </Show>
+    </div>
+  );
+}
