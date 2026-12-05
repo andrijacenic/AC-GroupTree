@@ -368,6 +368,113 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       result.checks.sidebarTabStrip.enabled,
       "Sidebar did not enter tab-strip mode",
     );
+    result.checks.revealSetup = await driver.executeScript(`
+      return (async () => {
+        const response = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!response.ok) return { ok: false, error: response.error };
+        const state = response.publicState;
+        const tree = state.state.windows[state.windowKey];
+        const nodes = Object.values(tree.nodes);
+        const alpha = nodes.find(
+          (node) => node.kind === "tab" && node.title === "Alpha",
+        );
+        const beta = nodes.find(
+          (node) => node.kind === "tab" && node.title === "Beta",
+        );
+        if (!alpha || !beta) {
+          return { ok: false, error: "Missing Alpha or Beta" };
+        }
+        const created = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "group:create",
+          args: {
+            windowKey: state.windowKey,
+            title: "Reveal test",
+            color: "blue",
+            tabIds: [beta.id],
+          },
+        });
+        if (!created.ok) return { ok: false, error: created.error };
+        const collapsed = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "group:collapse",
+          args: {
+            windowKey: state.windowKey,
+            groupId: created.data.groupId,
+            collapsed: true,
+          },
+        });
+        return {
+          ok: collapsed.ok,
+          alphaTabId: alpha.tabId,
+          betaTabId: beta.tabId,
+        };
+      })();
+    `);
+    assert(
+      result.checks.revealSetup.ok,
+      `Could not set up the reveal test: ${JSON.stringify(result.checks.revealSetup)}`,
+    );
+    await waitFor(
+      driver,
+      `const group = [...document.querySelectorAll(".tn-group-row")]
+        .find((row) => row.innerText.includes("Reveal test"));
+      const beta = [...document.querySelectorAll(".tn-tab-row")]
+        .find((row) => row.innerText.includes("Beta"));
+      return !beta && group?.getAttribute("aria-expanded") === "false";`,
+      5000,
+    );
+    result.checks.revealActivation = await driver.executeScript(`
+      return (async () => {
+        const activate = async (tabId) => {
+          const response = await window.browser.runtime.sendMessage({
+            type: "acgrouptree:command",
+            command: "tab:activate",
+            args: { tabId },
+          });
+          await new Promise((resolve) => setTimeout(resolve, 700));
+          return response.ok;
+        };
+        const alpha = await activate(${JSON.stringify(result.checks.revealSetup.alphaTabId)});
+        const beta = await activate(${JSON.stringify(result.checks.revealSetup.betaTabId)});
+        return { alpha, beta };
+      })();
+    `);
+    assert(
+      result.checks.revealActivation.alpha &&
+        result.checks.revealActivation.beta,
+      `Could not activate the reveal tabs: ${JSON.stringify(result.checks.revealActivation)}`,
+    );
+    await driver.setContext("chrome");
+    await driver.executeScript(`
+      const sidebar = [...gBrowser.tabs].find((tab) =>
+        tab.linkedBrowser.currentURI.spec.includes("/sidebar.html"),
+      );
+      if (sidebar) gBrowser.selectedTab = sidebar;
+    `);
+    await driver
+      .switchTo()
+      .window((await driver.getAllWindowHandles())[0]);
+    await driver.setContext("content");
+    result.checks.revealExpanded = await waitFor(
+      driver,
+      `const group = [...document.querySelectorAll(".tn-group-row")]
+        .find((row) => row.innerText.includes("Reveal test"));
+      const beta = [...document.querySelectorAll(".tn-tab-row")]
+        .find((row) => row.innerText.includes("Beta"));
+      return group?.getAttribute("aria-expanded") === "true" && !!beta;`,
+      5000,
+    );
+    assert(
+      result.checks.revealExpanded,
+      "The sidebar did not expand the group containing the active tab",
+    );
+    checkpoint(result, "tree-reveal", result.checks.revealSetup);
+
     result.checks.activateOnClick = await driver.executeScript(`
       const row = [...document.querySelectorAll(".tn-tab-row")]
         .find((candidate) => candidate.innerText.includes("Beta"));
