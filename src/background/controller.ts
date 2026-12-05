@@ -682,7 +682,6 @@ export class TabNestController {
     windowKey: WindowKey,
   ): Promise<CommandResponse> {
     this.schedulePersist();
-    await this.syncAfterTreeChange(windowKey);
     const publicState = await this.buildPublicStateForKey(windowKey);
     await this.broadcast(publicState);
     return { ok: true, publicState };
@@ -810,8 +809,14 @@ export class TabNestController {
     const activeTabs = await this.api.tabs
       .query({ windowId, active: true })
       .catch(() => []);
+    const state = cloneState(this.state);
+    if (!state.windows[windowKey]?.isPrivate) {
+      for (const [key, tree] of Object.entries(state.windows)) {
+        if (tree.isPrivate) delete state.windows[key];
+      }
+    }
     return {
-      state: cloneState(this.state),
+      state,
       windowKey,
       windowId,
       activeTabId: activeTabs[0]?.id ?? null,

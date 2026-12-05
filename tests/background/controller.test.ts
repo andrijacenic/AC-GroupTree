@@ -239,4 +239,29 @@ describe("TabNestController", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(controller.getState().windows[state.windowKey]).toBeUndefined();
   });
+
+  it("keeps private windows in memory only and out of normal-window state", async () => {
+    const { api, controller } = await initializedFixture();
+    api.addWindow({ id: 2, incognito: true });
+    api.addTab({ windowId: 2, title: "Secret", url: "https://secret.test" });
+    await controller.refreshWindow(2, { broadcast: false });
+
+    const normal = await publicState(controller);
+    expect(
+      Object.values(normal.state.windows).some((tree) => tree.isPrivate),
+    ).toBe(false);
+
+    const stored = await api.storage.local.get("tabnest.state.v1");
+    expect(String(stored["tabnest.state.v1"])).not.toContain("secret.test");
+
+    const search = await command(controller, "search", {
+      windowKey: normal.windowKey,
+      query: "Secret",
+      scope: "all-windows",
+    });
+    expect(search.ok).toBe(true);
+    if (!search.ok) throw new Error("failed");
+    const data = search.data as SearchCommandResult;
+    expect(data.results).toEqual([]);
+  });
 });
