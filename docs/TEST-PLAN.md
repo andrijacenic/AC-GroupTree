@@ -6,7 +6,7 @@
 | Date | 2026-12-05 |
 | Applies to | TabNest v0.1 |
 | Test runner | Vitest |
-| Component testing | React Testing Library + happy-dom |
+| Component testing | `@solidjs/testing-library` + happy-dom |
 | Property testing | fast-check |
 | End-to-end | Selenium WebDriver for Firefox + geckodriver |
 | Extension build | Vite + `web-ext` |
@@ -35,7 +35,7 @@ This plan is the detailed companion to section 17 of [SPEC.md](../SPEC.md). It c
 | --- | --- | --- | --- |
 | Unit | Pure functions in `src/core` | Milliseconds | Every save and CI |
 | Property | Random trees and operations | Seconds | CI and nightly |
-| Component | React components with fake state | Hundreds of milliseconds | Every save and CI |
+| Component | SolidJS components with fake state | Hundreds of milliseconds | Every save and CI |
 | Integration | Real Firefox, real extension | Tens of seconds | CI and release |
 | Manual | Visual, theme, screen reader, edge cases | Minutes | Release and Firefox changes |
 
@@ -1303,7 +1303,7 @@ describe("tree invariants", () => {
 ### 15.4 Component test
 
 ```tsx
-import { render, screen } from "@testing-library/react";
+import { render, screen } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { TreeView } from "../../src/sidebar/components/TreeView";

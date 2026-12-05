@@ -6,7 +6,10 @@ TabNest extends Firefox's native tab groups into a folder tree. A group can cont
 
 ## Status
 
-**Specification phase. The M0 live spike is complete. No product code yet.**
+**M1 implementation in progress.** The core tree engine, native projection and
+reconciliation, tags, search, persistence, the background controller, and the
+options page exist. The SolidJS sidebar is being finished and the extension has
+not yet been loaded in Firefox as a complete product.
 
 The current deliverables are:
 
@@ -14,6 +17,14 @@ The current deliverables are:
 - [docs/FEASIBILITY.md](docs/FEASIBILITY.md): Firefox API research and the M0 spike checklist.
 - [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md): live Firefox results for the riskiest assumptions.
 - [docs/TEST-PLAN.md](docs/TEST-PLAN.md): unit, property, component, end-to-end, manual, performance, and accessibility test plan.
+
+Current code:
+
+- `src/core/`: framework-agnostic tree, projection, reconciliation, tags, search, and persistence.
+- `src/background/`: Firefox event handling, native group sync, state machine, and command protocol.
+- `src/sidebar/`: SolidJS recursive tree, tag inspector, and search surface.
+- `src/options/`: SolidJS settings page.
+- `tests/`: unit and integration tests backed by an in-memory Firefox API fake.
 
 ## The core constraint
 
@@ -44,8 +55,8 @@ If no answer is given, the recommended default is used.
 ## Proposed stack
 
 - Manifest V3, Firefox 161+. Tested on 161.0 release and 162.0b5 Developer Edition.
-- React + TypeScript + Vite.
-- Vitest + Testing Library + fast-check.
+- SolidJS + TypeScript 7 + Vite.
+- Vitest + `@solidjs/testing-library` + fast-check.
 - Selenium WebDriver + geckodriver for real-Firefox tests.
 - `web-ext` for development builds and packaging.
 - Plain CSS with design tokens rather than a utility framework.
@@ -63,11 +74,14 @@ The evidence is in [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md), with screensh
 
 ## Next step
 
-Turn the spike into the M1 core domain model: tree operations, projection, tags, search, persistence, and property tests. See [SPEC.md section 15](SPEC.md#15-milestones).
+Finish the sidebar, run `npm run verify`, load the built extension in Firefox,
+and validate drag and drop, native projection, vertical tabs, tags, and search
+against a live profile. See [SPEC.md section 15](SPEC.md#15-milestones).
 
 ## Local prerequisites
 
-The development machine currently has Firefox 161 but no Node.js. The spike and implementation need:
+The development machine currently has Firefox 161 and a local Node 22 runtime in
+the spike scratch directory. The project needs:
 
 - Node.js 22 LTS or later.
 - npm 10 or later.
@@ -81,9 +95,18 @@ The development machine currently has Firefox 161 but no Node.js. The spike and 
 .
 ├── README.md
 ├── SPEC.md
+├── public/
+│   ├── manifest.json
+│   └── icons/
+├── src/
+│   ├── background/
+│   ├── browser/
+│   ├── core/
+│   ├── options/
+│   ├── shared/
+│   └── sidebar/
+├── tests/
 └── docs/
-    ├── FEASIBILITY.md
-    └── TEST-PLAN.md
 ```
 
 The planned source layout is in [SPEC.md section 9.3](SPEC.md#93-module-layout).

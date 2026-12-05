@@ -29,7 +29,7 @@ These are the decisions that shape the product. The recommended defaults are use
 | D7 | Private browsing | Tree works in memory. Nothing from private windows is written to `storage.local`. | Avoids accidental persistence of private browsing data. |
 | D8 | Native group deleted outside TabNest | Keep the extension group as a virtual folder with a "not in tab strip" badge. | Prevents silent loss of nested structure. |
 | D9 | Distribution | Local unsigned development build through `web-ext`, optional AMO signing for daily use. | Personal-use extension, no store review required. |
-| D10 | Framework | React + TypeScript + Vite, Vitest, Testing Library, fast-check, Selenium for end-to-end tests. | Familiar, well supported, and testable. |
+| D10 | Framework | SolidJS + TypeScript 7 + Vite, Vitest, `@solidjs/testing-library`, fast-check, Selenium for end-to-end tests. | Fine-grained reactivity suits a dense sidebar, the runtime is small, and the stack stays fully typed and testable. |
 
 The top five questions for the product owner are collected in [section 14](#14-open-questions).
 
@@ -1685,10 +1685,10 @@ Will the extension be used only locally, or signed for daily use?
 
 ### Q11. Framework
 
-Is React + TypeScript acceptable?
+Is SolidJS + TypeScript 7 acceptable?
 
-- **Recommended:** yes. It has the best support for drag and drop, virtualization, and component testing.
-- Alternative: Preact for a smaller bundle, or Svelte for less runtime.
+- **Recommended:** yes. Solid's fine-grained reactivity fits a frequently updating tab tree, and the UI has no virtual DOM overhead.
+- Alternative: Preact for a smaller bundle, or Svelte for less runtime. Both would require rewriting the UI layer.
 
 ### Q12. Native group collapse
 
@@ -1852,12 +1852,12 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
 | Layer | Tool |
 | --- | --- |
 | Test runner | Vitest |
-| Component testing | React Testing Library + happy-dom |
+| Component testing | `@solidjs/testing-library` + happy-dom |
 | Property testing | fast-check |
 | Browser automation | Selenium WebDriver for Firefox + geckodriver |
 | Extension build and install | `web-ext` |
 | Lint | ESLint + `web-ext lint` |
-| Types | TypeScript `tsc --noEmit` |
+| Types | TypeScript 7 `tsc --noEmit` |
 | Coverage | `@vitest/coverage-v8` |
 | CI | GitHub Actions with Firefox, geckodriver, and xvfb |
 
