@@ -668,6 +668,42 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         result.checks.sidebarPanel.url.includes("sidebar.html"),
       "The real Firefox sidebar panel did not load the TabNest document",
     );
+    result.checks.verticalTabs = await driver.executeScript(`
+      return (async () => {
+        Services.prefs.setBoolPref("sidebar.verticalTabs", true);
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        await window.SidebarController.show(${JSON.stringify(EXT_COMMAND)});
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        const container = document.getElementById("sidebar-container");
+        const box = document.getElementById("sidebar-box");
+        const strip = document.getElementById("vertical-tabs");
+        const open = {
+          verticalVisible: strip?.hasAttribute("visible") ?? false,
+          containerDisplay: container
+            ? getComputedStyle(container).display
+            : null,
+          boxWidth: box ? box.getBoundingClientRect().width : null,
+        };
+        window.SidebarController.hide();
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        return {
+          open,
+          closed: {
+            containerDisplay: container
+              ? getComputedStyle(container).display
+              : null,
+          },
+        };
+      })();
+    `);
+    assert(
+      result.checks.verticalTabs.open.verticalVisible &&
+        result.checks.verticalTabs.open.containerDisplay === "none" &&
+        Math.round(result.checks.verticalTabs.open.boxWidth) === 200 &&
+        result.checks.verticalTabs.closed.containerDisplay !== "none",
+      `Vertical tabs did not hide or narrow correctly: ${JSON.stringify(result.checks.verticalTabs)}`,
+    );
+    checkpoint(result, "vertical-tabs", result.checks.verticalTabs);
 
     result.ok = true;
   } catch (error) {

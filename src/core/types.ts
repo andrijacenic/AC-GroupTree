@@ -93,6 +93,7 @@ export interface Settings {
     theme: "auto" | "light" | "dark";
     density: "compact" | "comfortable" | "spacious";
     tabStripMode: boolean;
+    hideNativeTabs: boolean;
     showFavicons: boolean;
     showUrls: boolean;
     showTagChips: boolean;
@@ -238,6 +239,7 @@ export const DEFAULT_SETTINGS: Settings = {
     theme: "auto",
     density: "comfortable",
     tabStripMode: true,
+    hideNativeTabs: true,
     showFavicons: true,
     showUrls: false,
     showTagChips: true,

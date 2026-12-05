@@ -694,7 +694,10 @@ Verdict: not recommended.
 
 ### 9.4 Use `userChrome.css` to hide the native tab strip
 
-Power users can hide the horizontal tab strip with `userChrome.css`.
+Power users can hide the horizontal tab strip with `userChrome.css`. The same
+block used by TabNest also detects `#vertical-tabs[visible]`, hides
+`#sidebar-container` while the TabNest sidebar is open, and narrows the TabNest
+panel to 200px in vertical-tabs mode. Closing TabNest restores the native list.
 
 Pros:
 
@@ -717,7 +720,9 @@ The architecture in `SPEC.md` is feasible with these constraints:
 
 1. Recursive groups live in extension state and render in the sidebar.
 2. Native groups represent the top level only.
-3. Native vertical tabs and the TabNest sidebar coexist side by side.
+3. Native vertical tabs and the TabNest sidebar coexist side by side by
+   default. The optional userChrome block replaces the native strip while
+   TabNest is open and restores it when TabNest closes.
 4. Persistence depends on the sessions API, with fingerprint fallback.
 5. Native group IDs must be remapped after restart.
 6. Native drag inside a top-level group is ambiguous for nested subgroups, so the sidebar is the authoritative editing surface.

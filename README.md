@@ -46,15 +46,19 @@ vertical tab strip. The second layout is the Zen-style experience. It requires
 hiding Firefox's native tab bar with a one-time `userChrome.css` block, because
 an extension cannot hide browser chrome itself.
 
-When Firefox's own vertical tabs are enabled, they remain a separate native
-surface. TabNest does not replace that surface from inside the extension API.
+The block handles both native layouts. While TabNest is open it hides the
+horizontal tab bar and Firefox's vertical tab strip. In vertical-tabs mode the
+TabNest panel also narrows to 200px so it replaces the native strip without
+leaving a large empty sidebar. Closing TabNest restores the native list.
 
 ## Use it as a vertical tab strip
 
 For a one-command trial, run `npm run start:tabstrip`. It builds the extension,
 creates `artifacts/tabstrip-profile` with the tab-bar hiding CSS already
 installed, and launches Firefox with TabNest loaded. The profile is reused
-between runs.
+between runs. Set `VERTICAL_TABS=1` to launch with Firefox's vertical tabs
+enabled and try the 200px replacement layout. Set `NATIVE_TABS=show` to keep
+the native tab list visible.
 
 For daily use in your own profile:
 
@@ -63,12 +67,13 @@ For daily use in your own profile:
    session.
    A persistent unsigned build requires Firefox Developer Edition, Nightly, or
    a signed package. Release Firefox rejects unsigned persistent installs.
-2. Run `npm run install:userchrome`. It appends a marked block to the default
-   Firefox profile's `chrome/userChrome.css`, backs up an existing file, and
-   enables `toolkit.legacyUserProfileCustomizations.stylesheets` in `user.js`.
-   Use `npm run install:userchrome -- --profile /path/to/profile` for a
-   different profile, or `-- --dry-run` to preview.
-3. Restart Firefox. The native horizontal tab bar is now hidden.
+2. Run `npm run install:userchrome`. It appends or replaces a marked block in
+   the default Firefox profile's `chrome/userChrome.css`, backs up an existing
+   file, and enables
+   `toolkit.legacyUserProfileCustomizations.stylesheets` in `user.js`.
+   Use `-- --profile /path/to/profile` for a different profile, `-- --dry-run`
+   to preview, or `-- --native-tabs=show` to keep native tabs visible.
+3. Restart Firefox. The native tab bar is hidden while TabNest is open.
 4. The sidebar opens when the extension is first installed. After that, open it
    from the toolbar button, with `Alt+Shift+T`, or from the options page's
    "Open tab strip" button.
@@ -82,12 +87,15 @@ details panel, and focuses the group name field so it can be named immediately.
 The first menu is native Firefox UI opened through `menus.overrideContext`, so
 it renders outside the sidebar instead of being clipped by its width.
 
-If you do not want to hide the native tab bar, skip step 2. TabNest still works
-as a recursive organizer beside the native tabs.
+If you do not want to hide the native tab bar, choose **Native tabs** in the
+TabNest options and turn off **Hide Firefox's native tabs while TabNest is
+open**, then apply the downloaded or copied userChrome block. The command-line
+equivalent is `npm run install:userchrome -- --native-tabs=show`. TabNest still
+works as a recursive organizer beside the native tabs.
 
 To undo the userChrome change, remove the block between the `TabNest vertical
-tab strip` comments from `chrome/userChrome.css` and remove the matching
-`user.js` line.
+tab strip START` and `END` comments from `chrome/userChrome.css` and remove the
+matching `user.js` line.
 
 ## Native group behaviour
 
@@ -126,9 +134,10 @@ It validated the architecture and corrected one assumption:
 1. `sessions.setTabValue` survives a full browser restart with session restore.
 2. `tabs.onUpdated` exposes group changes, but not always for every tab. A full
    snapshot diff is still required.
-3. Native vertical tabs and the TabNest sidebar are separate surfaces. They can
-   be visible side by side, but TabNest cannot replace the native strip through
-   the extension API alone.
+3. Native vertical tabs and the TabNest sidebar are separate surfaces. TabNest
+   cannot replace the native strip through the extension API alone, but the
+   userChrome block can hide the native surface and narrow TabNest while it is
+   open.
 4. Persistent unsigned install works on Firefox Developer Edition through the
    AddonManager. Release Firefox rejects it.
 5. A `userChrome.css` rule can collapse `#TabsToolbar` to zero height. That is
@@ -139,7 +148,7 @@ screenshots in [docs/assets](docs/assets).
 
 ## Verification
 
-- `npm run verify` passes: TypeScript 7 typecheck, 130 unit and integration
+- `npm run verify` passes: TypeScript 7 typecheck, 131 unit and integration
   tests across 12 files, and a production Vite build.
 - `npm run test:e2e` installs the packaged extension into a temporary Firefox
   162 Developer Edition profile with Selenium, opens Alpha, Beta, and Gamma
@@ -150,6 +159,9 @@ screenshots in [docs/assets](docs/assets).
   the state persisted to `storage.local`. It also checks that both native menu
   actions are visible, that **Add to new group** focuses the naming field, and
   that **Add to group** opens the picker with the right-clicked tab's siblings.
+  Finally it enables Firefox's vertical tabs, confirms the native strip is
+  hidden and TabNest is 200px wide, then closes TabNest and confirms the native
+  strip returns.
 - `web-ext lint` reports no errors or notices. The only warning is Solid's
   runtime assigning to `innerHTML`, which is a false positive for this build.
 

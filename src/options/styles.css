@@ -180,6 +180,37 @@ button.secondary {
   font-size: 13px;
 }
 
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.css-preview {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.css-preview summary {
+  cursor: pointer;
+}
+
+.css-preview pre {
+  max-height: 320px;
+  margin: 10px 0 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  padding: 12px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre;
+}
+
 .loading {
   color: var(--muted);
 }

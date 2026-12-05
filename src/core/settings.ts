@@ -73,6 +73,10 @@ export function normalizeSettings(input: unknown): Settings {
         appearance.tabStripMode,
         defaults.appearance.tabStripMode,
       ),
+      hideNativeTabs: pickBoolean(
+        appearance.hideNativeTabs,
+        defaults.appearance.hideNativeTabs,
+      ),
       showFavicons: pickBoolean(appearance.showFavicons, defaults.appearance.showFavicons),
       showUrls: pickBoolean(appearance.showUrls, defaults.appearance.showUrls),
       showTagChips: pickBoolean(appearance.showTagChips, defaults.appearance.showTagChips),

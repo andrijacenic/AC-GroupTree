@@ -5,7 +5,9 @@
  *
  * The profile lives under artifacts/tabstrip-profile and is safe to delete.
  * The extension is installed temporarily by web-ext, so it disappears when
- * Firefox closes. Run `npm run build` first.
+ * Firefox closes. Run `npm run build` first. Set VERTICAL_TABS=1 to launch
+ * with Firefox's vertical tabs enabled, or NATIVE_TABS=show to keep native
+ * tabs visible.
  */
 
 import { spawn } from "node:child_process";
@@ -15,8 +17,14 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROFILE = path.join(ROOT, "artifacts", "tabstrip-profile");
-const CSS_SOURCE = path.join(ROOT, "userChrome", "tabnest.css");
+const SHOW_NATIVE_TABS = process.env.NATIVE_TABS === "show";
+const CSS_SOURCE = path.join(
+  ROOT,
+  "userChrome",
+  SHOW_NATIVE_TABS ? "tabnest-show-native-tabs.css" : "tabnest.css",
+);
 const FIREFOX = process.env.FIREFOX_BIN ?? "/usr/bin/firefox";
+const VERTICAL_TABS = process.env.VERTICAL_TABS === "1";
 
 fs.mkdirSync(path.join(PROFILE, "chrome"), { recursive: true });
 fs.copyFileSync(CSS_SOURCE, path.join(PROFILE, "chrome", "userChrome.css"));
@@ -28,7 +36,7 @@ fs.writeFileSync(
     'user_pref("browser.startup.page", 0);',
     'user_pref("browser.startup.homepage", "about:blank");',
     'user_pref("sidebar.revamp", true);',
-    'user_pref("sidebar.verticalTabs", false);',
+    `user_pref("sidebar.verticalTabs", ${VERTICAL_TABS});`,
     'user_pref("browser.tabs.warnOnClose", false);',
     "",
   ].join("\n"),

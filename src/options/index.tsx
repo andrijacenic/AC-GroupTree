@@ -7,6 +7,8 @@ import {
   type Settings,
 } from "@/core/types";
 import type { CommandResponse } from "@/shared/messages";
+import hideNativeTabsCss from "../../userChrome/tabnest.css?raw";
+import showNativeTabsCss from "../../userChrome/tabnest-show-native-tabs.css?raw";
 import "./styles.css";
 
 const api = getBrowserApi();
@@ -30,6 +32,7 @@ function OptionsApp() {
   const [settings, setSettings] = createSignal<Settings | null>(null);
   const [status, setStatus] = createSignal("");
   const [saving, setSaving] = createSignal(false);
+  const [chromeCssStatus, setChromeCssStatus] = createSignal("");
 
   onMount(() => {
     void (async () => {
@@ -92,6 +95,44 @@ function OptionsApp() {
   function reset(): void {
     setSettings(normalizeSettings(cloneDefaults()));
     setStatus("Defaults restored. Press Save to apply.");
+  }
+
+  function selectedChromeCss(current: Settings): string {
+    return current.appearance.hideNativeTabs
+      ? hideNativeTabsCss
+      : showNativeTabsCss;
+  }
+
+  async function copyChromeCss(): Promise<void> {
+    const current = settings();
+    if (!current) return;
+    try {
+      await navigator.clipboard.writeText(selectedChromeCss(current));
+      setChromeCssStatus(
+        "Copied. Replace the TabNest block in chrome/userChrome.css, then restart Firefox.",
+      );
+    } catch {
+      setChromeCssStatus("Could not copy. Use Download instead.");
+    }
+  }
+
+  function downloadChromeCss(): void {
+    const current = settings();
+    if (!current) return;
+    const blob = new Blob([selectedChromeCss(current)], {
+      type: "text/css",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "tabnest-userChrome-block.css";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setChromeCssStatus(
+      "Downloaded. Replace the TabNest block in chrome/userChrome.css, then restart Firefox.",
+    );
   }
 
   return (
@@ -220,6 +261,55 @@ function OptionsApp() {
                   updateSection("appearance", { showTagChips: value })
                 }
               />
+            </section>
+
+            <section class="card">
+              <h2>Native tabs</h2>
+              <p class="hint">
+                Firefox does not let extensions change browser chrome
+                directly. This setting updates the TabNest userChrome block.
+                Copy or download it, replace the block between the TabNest
+                START and END comments in{" "}
+                <code>chrome/userChrome.css</code>, and restart Firefox.
+              </p>
+              <Toggle
+                label="Hide Firefox's native tabs while TabNest is open"
+                checked={current().appearance.hideNativeTabs}
+                onChange={(value) =>
+                  updateSection("appearance", { hideNativeTabs: value })
+                }
+              />
+              <p class="hint">
+                In vertical-tabs mode TabNest narrows to 200px while it is
+                open. Closing TabNest restores the native tab list. You can
+                also apply this on the command line:{" "}
+                <code>{`npm run install:userchrome -- --native-tabs=${
+                  current().appearance.hideNativeTabs ? "hide" : "show"
+                }`}</code>
+              </p>
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="secondary"
+                  onClick={() => void copyChromeCss()}
+                >
+                  Copy userChrome block
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  onClick={downloadChromeCss}
+                >
+                  Download userChrome block
+                </button>
+              </div>
+              <Show when={chromeCssStatus()}>
+                <p class="hint">{chromeCssStatus()}</p>
+              </Show>
+              <details class="css-preview">
+                <summary>Preview userChrome block</summary>
+                <pre>{selectedChromeCss(current())}</pre>
+              </details>
             </section>
 
             <section class="card">

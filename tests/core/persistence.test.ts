@@ -109,6 +109,7 @@ describe("persistence", () => {
     expect(settings.appearance.theme).toBe("dark");
     expect(settings.appearance.density).toBe("comfortable");
     expect(settings.appearance.tabStripMode).toBe(true);
+    expect(settings.appearance.hideNativeTabs).toBe(true);
     expect(settings.behavior.maxGroupDepth).toBe(8);
     expect(settings.search.resultLimit).toBe(20);
     expect(validateSettings(settings)).toEqual([]);
@@ -127,6 +128,17 @@ describe("persistence", () => {
     expect(
       normalizeSettings({ appearance: { tabStripMode: "yes" } }).appearance
         .tabStripMode,
+    ).toBe(true);
+  });
+
+  it("normalizes the native-tabs setting as a boolean", () => {
+    expect(
+      normalizeSettings({ appearance: { hideNativeTabs: false } }).appearance
+        .hideNativeTabs,
+    ).toBe(false);
+    expect(
+      normalizeSettings({ appearance: { hideNativeTabs: "no" } }).appearance
+        .hideNativeTabs,
     ).toBe(true);
   });
 

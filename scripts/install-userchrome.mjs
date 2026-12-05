@@ -5,11 +5,12 @@
  * Usage:
  *   npm run install:userchrome
  *   npm run install:userchrome -- --profile /path/to/profile
+ *   npm run install:userchrome -- --native-tabs=show
  *   npm run install:userchrome -- --dry-run
  *
- * The script never replaces an existing userChrome.css. It appends a marked
- * block, backs the file up first, and enables the required preference in
- * user.js. Restart Firefox after it runs.
+ * The script appends or replaces a marked TabNest block, backs the file up
+ * first, and enables the required preference in user.js. Restart Firefox
+ * after it runs.
  */
 
 import fs from "node:fs";
@@ -18,14 +19,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const CSS_SOURCE = path.join(ROOT, "userChrome", "tabnest.css");
+const CSS_SOURCES = {
+  hide: path.join(ROOT, "userChrome", "tabnest.css"),
+  show: path.join(ROOT, "userChrome", "tabnest-show-native-tabs.css"),
+};
 const CSS_MARKER = "TabNest vertical tab strip";
+const CSS_START_MARKER = "=== TabNest vertical tab strip START ===";
+const CSS_END_MARKER = "=== TabNest vertical tab strip END ===";
 const PREF_MARKER = "TabNest vertical tab strip";
 const PREF_LINE =
   'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);';
 
 function parseArgs(argv) {
-  const result = { dryRun: false, profile: null };
+  const result = { dryRun: false, profile: null, nativeTabs: "hide" };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--dry-run") {
@@ -35,6 +41,15 @@ function parseArgs(argv) {
       if (!value) throw new Error("--profile requires a directory");
       result.profile = path.resolve(value);
       index += 1;
+    } else if (arg === "--native-tabs" || arg.startsWith("--native-tabs=")) {
+      const value = arg.startsWith("--native-tabs=")
+        ? arg.slice("--native-tabs=".length)
+        : argv[index + 1];
+      if (value !== "hide" && value !== "show") {
+        throw new Error("--native-tabs must be hide or show");
+      }
+      result.nativeTabs = value;
+      if (arg === "--native-tabs") index += 1;
     } else if (arg === "--help" || arg === "-h") {
       result.help = true;
     } else {
@@ -123,13 +138,37 @@ function validateProfile(profile) {
   }
 }
 
-function install(profile, dryRun) {
+function replaceCssBlock(existing, source) {
+  const start = existing.indexOf(CSS_START_MARKER);
+  const end = existing.indexOf(CSS_END_MARKER);
+  if (start !== -1 && end > start) {
+    const commentStart = existing.lastIndexOf("/*", start);
+    const commentEnd = existing.indexOf("*/", end);
+    const from = commentStart === -1 ? start : commentStart;
+    const to =
+      commentEnd === -1 ? end + CSS_END_MARKER.length : commentEnd + 2;
+    return `${existing.slice(0, from)}${source}${existing.slice(to)}`;
+  }
+
+  // Older installs used the marker without START/END lines. The old block was
+  // appended at the end of the file, so replace from its comment to EOF.
+  const legacyMarker = existing.lastIndexOf(CSS_MARKER);
+  if (legacyMarker !== -1) {
+    const commentStart = existing.lastIndexOf("/*", legacyMarker);
+    const from = commentStart === -1 ? legacyMarker : commentStart;
+    return `${existing.slice(0, from)}${source}`;
+  }
+  return null;
+}
+
+function install(profile, dryRun, nativeTabs) {
   validateProfile(profile);
-  const source = fs.readFileSync(CSS_SOURCE, "utf8");
+  const source = fs.readFileSync(CSS_SOURCES[nativeTabs], "utf8");
   const chromeDir = path.join(profile, "chrome");
   const cssPath = path.join(chromeDir, "userChrome.css");
   let cssChanged = false;
   let backupPath = null;
+  let replaced = false;
 
   if (!fs.existsSync(cssPath)) {
     cssChanged = true;
@@ -139,7 +178,8 @@ function install(profile, dryRun) {
     }
   } else {
     const existing = fs.readFileSync(cssPath, "utf8");
-    if (!existing.includes(CSS_MARKER)) {
+    const next = replaceCssBlock(existing, source);
+    if (next === null) {
       cssChanged = true;
       backupPath = `${cssPath}.tabnest-backup-${Date.now()}`;
       if (!dryRun) {
@@ -149,6 +189,14 @@ function install(profile, dryRun) {
           `${existing.trimEnd()}\n\n${source}`,
           "utf8",
         );
+      }
+    } else if (next !== existing) {
+      cssChanged = true;
+      replaced = true;
+      backupPath = `${cssPath}.tabnest-backup-${Date.now()}`;
+      if (!dryRun) {
+        fs.copyFileSync(cssPath, backupPath);
+        fs.writeFileSync(cssPath, next, "utf8");
       }
     }
   }
@@ -170,23 +218,35 @@ function install(profile, dryRun) {
     );
   }
 
-  return { profile, cssPath, cssChanged, backupPath, prefChanged };
+  return {
+    profile,
+    cssPath,
+    cssChanged,
+    backupPath,
+    prefChanged,
+    replaced,
+    nativeTabs,
+  };
 }
 
 try {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
     console.log(
-      "Usage: npm run install:userchrome [-- --profile <dir>] [--dry-run]",
+      "Usage: npm run install:userchrome [-- --profile <dir>] [--native-tabs=hide|show] [--dry-run]",
     );
     process.exit(0);
   }
   const profile = args.profile ?? findDefaultProfile();
-  const result = install(profile, args.dryRun);
+  const result = install(profile, args.dryRun, args.nativeTabs);
   const prefix = args.dryRun ? "Would install" : "Installed";
-  console.log(`${prefix} TabNest tab-bar hiding for ${result.profile}`);
+  console.log(
+    `${prefix} TabNest tab-bar block (${result.nativeTabs} native tabs) for ${result.profile}`,
+  );
   if (!result.cssChanged) {
     console.log("userChrome.css already contains the TabNest block.");
+  } else if (result.replaced) {
+    console.log("Replaced the existing TabNest block.");
   } else if (result.backupPath) {
     console.log(`Backed up existing userChrome.css to ${result.backupPath}`);
   }
@@ -196,7 +256,7 @@ try {
   if (args.dryRun) {
     console.log("Dry run only. Re-run without --dry-run to write files.");
   } else {
-    console.log("Restart Firefox to hide the native tab bar.");
+    console.log("Restart Firefox to apply the userChrome change.");
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));

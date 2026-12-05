@@ -1,13 +1,36 @@
+/* === TabNest vertical tab strip START === */
 /*
  * TabNest vertical tab strip.
  *
- * Hides Firefox's native horizontal tab bar so the TabNest sidebar becomes the
- * only tab list. This file belongs in <profile>/chrome/userChrome.css and
- * requires toolkit.legacyUserProfileCustomizations.stylesheets = true.
+ * Hides Firefox's native tab list while the TabNest sidebar is open, so
+ * TabNest is the only tab list in view. Closing TabNest brings the native
+ * list back. Native tab groups still exist; only the tab-strip surface is
+ * hidden.
  *
- * The native tab groups still exist. Only their tab-bar surface is hidden.
+ * This block belongs in <profile>/chrome/userChrome.css and requires
+ * toolkit.legacyUserProfileCustomizations.stylesheets = true.
  */
 
-#TabsToolbar {
+/* Firefox horizontal tabs. */
+:root:has(#sidebar-box[sidebarcommand="tabnest_andrijacenic_local-sidebar-action"][checked])
+  #TabsToolbar {
   visibility: collapse !important;
 }
+
+/* Firefox vertical tabs. In vertical-tabs mode #sidebar-container holds the
+ * native tab strip, so hide that surface while TabNest is open. */
+:root:has(#sidebar-box[sidebarcommand="tabnest_andrijacenic_local-sidebar-action"][checked])
+  #sidebar-container:has(#vertical-tabs[visible]) {
+  display: none !important;
+}
+
+/* Replace the native vertical strip with a compact TabNest panel. Firefox
+ * enforces a 200px minimum width for sidebar panels. */
+:root:has(#vertical-tabs[visible])
+  #sidebar-box[sidebarcommand="tabnest_andrijacenic_local-sidebar-action"][checked] {
+  width: 200px !important;
+  min-width: 200px !important;
+  max-width: 200px !important;
+  flex: 0 0 200px !important;
+}
+/* === TabNest vertical tab strip END === */
