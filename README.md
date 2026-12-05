@@ -167,8 +167,11 @@ screenshots in [docs/assets](docs/assets).
 
 ## Verification
 
-- `npm run verify` passes: TypeScript 7 typecheck, 131 unit and integration
-  tests across 12 files, and a production Vite build.
+- `npm run verify` passes: TypeScript 7 typecheck, 140 unit and integration
+  tests across 14 files, and a production Vite build.
+- GitHub Actions runs `npm run verify` and `npm run test:e2e` on every push to
+  `main` and every pull request. The E2E job installs Firefox and geckodriver
+  before running the Selenium suite. Require both jobs in branch protection.
 - `npm run test:e2e` installs the packaged extension into a temporary Firefox
   162 Developer Edition profile with Selenium, opens Alpha, Beta, and Gamma
   tabs, starts in Firefox vertical-tabs mode, checks that a single click
