@@ -1,0 +1,385 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_RECONCILE_OPTIONS,
+  hydrateTreeFromNative,
+  reconcileTree,
+} from "@/core/native";
+import {
+  createGroup,
+  findTabByTabId,
+  getChildren,
+  indexOfNode,
+  moveNodeToParent,
+} from "@/core/tree";
+import { isGroup } from "@/core/types";
+import type { GroupNode, WindowTree } from "@/core/types";
+import { nativeGroup, nativeTab, snapshot, emptyTree, withGroup, withTab } from "./helpers";
+
+function groupByNativeId(tree: WindowTree, nativeId: number): GroupNode {
+  const group = Object.values(tree.nodes).find(
+    (node): node is GroupNode =>
+      isGroup(node) && node.nativeGroupId === nativeId,
+  );
+  if (!group) throw new Error(`No group for native id ${nativeId}`);
+  return group;
+}
+
+function tabNodeId(tree: WindowTree, tabId: number): string {
+  const tab = findTabByTabId(tree, tabId);
+  if (!tab) throw new Error(`No tab for native id ${tabId}`);
+  return tab.id;
+}
+
+describe("hydrateTreeFromNative", () => {
+  it("builds a tree from native tabs and groups", () => {
+    const native = snapshot(
+      [
+        nativeTab(1, { index: 0, pinned: true, title: "Pinned" }),
+        nativeTab(2, { index: 1, groupId: 10, title: "Docs" }),
+        nativeTab(3, { index: 2, groupId: 10, title: "Papers" }),
+        nativeTab(4, { index: 3, title: "Loose" }),
+      ],
+      [nativeGroup(10, { title: "Work", color: "green", collapsed: true })],
+    );
+    const result = hydrateTreeFromNative("w1", native);
+    expect(result.changed).toBe(true);
+    expect(result.tree.root).toHaveLength(3);
+    const group = groupByNativeId(result.tree, 10);
+    expect(group.title).toBe("Work");
+    expect(group.color).toBe("green");
+    expect(group.collapsed).toBe(true);
+    expect(group.children.map((id) => result.tree.nodes[id].kind)).toEqual([
+      "tab",
+      "tab",
+    ]);
+    const pinned = findTabByTabId(result.tree, 1);
+    expect(pinned?.parentId).toBeNull();
+    expect(pinned?.pinned).toBe(true);
+    expect(result.tree.root[0]).toBe(pinned?.id);
+  });
+
+  it("forces pinned tabs out of native groups", () => {
+    const native = snapshot(
+      [
+        nativeTab(1, { index: 0, pinned: true, groupId: 10 }),
+        nativeTab(2, { index: 1, groupId: 10 }),
+      ],
+      [nativeGroup(10)],
+    );
+    const result = hydrateTreeFromNative("w1", native);
+    const pinned = findTabByTabId(result.tree, 1);
+    const group = groupByNativeId(result.tree, 10);
+    expect(pinned?.parentId).toBeNull();
+    expect(group.children).toHaveLength(1);
+    expect(findTabByTabId(result.tree, 2)?.parentId).toBe(group.id);
+  });
+
+  it("uses a fallback title for untitled native groups", () => {
+    const native = snapshot(
+      [nativeTab(1, { index: 0, groupId: 10 })],
+      [nativeGroup(10, { title: "   " })],
+    );
+    const result = hydrateTreeFromNative("w1", native);
+    expect(groupByNativeId(result.tree, 10).title).toBe("Group");
+  });
+
+  it("preserves split-view pairs", () => {
+    const native = snapshot([
+      nativeTab(1, { index: 0, splitViewId: 7 }),
+      nativeTab(2, { index: 1, splitViewId: 7 }),
+      nativeTab(3, { index: 2 }),
+    ]);
+    const result = hydrateTreeFromNative("w1", native);
+    const first = tabNodeId(result.tree, 1);
+    const second = tabNodeId(result.tree, 2);
+    expect(indexOfNode(result.tree, second)).toBe(
+      indexOfNode(result.tree, first) + 1,
+    );
+  });
+});
+
+describe("reconcileTree", () => {
+  it("adds new native tabs to their group", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot([nativeTab(1, { index: 0, groupId: 10 })], [nativeGroup(10)]),
+    );
+    const result = reconcileTree(
+      initial.tree,
+      snapshot(
+        [
+          nativeTab(1, { index: 0, groupId: 10 }),
+          nativeTab(2, { index: 1, groupId: 10 }),
+        ],
+        [nativeGroup(10)],
+      ),
+    );
+    expect(result.changed).toBe(true);
+    expect(result.addedTabIds).toHaveLength(1);
+    const group = groupByNativeId(result.tree, 10);
+    expect(getChildren(result.tree, group.id)).toHaveLength(2);
+  });
+
+  it("removes tabs that no longer exist", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot([nativeTab(1), nativeTab(2)]),
+    );
+    const result = reconcileTree(initial.tree, snapshot([nativeTab(1)]));
+    expect(result.removedTabIds).toHaveLength(1);
+    expect(findTabByTabId(result.tree, 2)).toBeUndefined();
+  });
+
+  it("syncs native group title, color, and collapse", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot(
+        [nativeTab(1, { index: 0, groupId: 10 })],
+        [nativeGroup(10, { title: "Before", color: "blue" })],
+      ),
+    );
+    const result = reconcileTree(
+      initial.tree,
+      snapshot(
+        [nativeTab(1, { index: 0, groupId: 10 })],
+        [nativeGroup(10, { title: "After", color: "red", collapsed: true })],
+      ),
+    );
+    const group = groupByNativeId(result.tree, 10);
+    expect(group.title).toBe("After");
+    expect(group.color).toBe("red");
+    expect(group.collapsed).toBe(true);
+  });
+
+  it("can leave native title and collapse untouched", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot(
+        [nativeTab(1, { index: 0, groupId: 10 })],
+        [nativeGroup(10, { title: "Before", color: "blue" })],
+      ),
+    );
+    const result = reconcileTree(
+      initial.tree,
+      snapshot(
+        [nativeTab(1, { index: 0, groupId: 10 })],
+        [nativeGroup(10, { title: "After", color: "red", collapsed: true })],
+      ),
+      {
+        ...DEFAULT_RECONCILE_OPTIONS,
+        syncNativeTitles: false,
+        syncNativeCollapse: false,
+      },
+    );
+    const group = groupByNativeId(result.tree, 10);
+    expect(group.title).toBe("Before");
+    expect(group.color).toBe("red");
+    expect(group.collapsed).toBe(false);
+  });
+
+  it("keeps nested TabNest structure when tabs stay in the same native group", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot(
+        [
+          nativeTab(1, { index: 0, groupId: 10 }),
+          nativeTab(2, { index: 1, groupId: 10 }),
+        ],
+        [nativeGroup(10)],
+      ),
+    );
+    const parent = groupByNativeId(initial.tree, 10);
+    const nested = createGroup(initial.tree, {
+      id: "nested",
+      title: "Nested",
+      parentId: parent.id,
+    });
+    const childTabId = tabNodeId(nested.tree, 2);
+    const nestedTree = moveNodeToParent(
+      nested.tree,
+      childTabId,
+      "nested",
+      0,
+    );
+    const result = reconcileTree(
+      nestedTree,
+      snapshot(
+        [
+          nativeTab(1, { index: 0, groupId: 10 }),
+          nativeTab(2, { index: 1, groupId: 10 }),
+        ],
+        [nativeGroup(10)],
+      ),
+    );
+    expect(findTabByTabId(result.tree, 2)?.parentId).toBe("nested");
+    expect(groupByNativeId(result.tree, 10).children).toContain("nested");
+  });
+
+  it("moves a tab when it changes native groups", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot(
+        [
+          nativeTab(1, { index: 0, groupId: 10 }),
+          nativeTab(2, { index: 1, groupId: 10 }),
+          nativeTab(3, { index: 2, groupId: 11 }),
+        ],
+        [nativeGroup(10), nativeGroup(11)],
+      ),
+    );
+    const result = reconcileTree(
+      initial.tree,
+      snapshot(
+        [
+          nativeTab(1, { index: 0, groupId: 11 }),
+          nativeTab(2, { index: 1, groupId: 10 }),
+          nativeTab(3, { index: 2, groupId: 11 }),
+        ],
+        [nativeGroup(10), nativeGroup(11)],
+      ),
+    );
+    expect(findTabByTabId(result.tree, 1)?.parentId).toBe(
+      groupByNativeId(result.tree, 11).id,
+    );
+  });
+
+  it("moves a natively ungrouped tab back to the root", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot(
+        [nativeTab(1, { index: 0, groupId: 10 })],
+        [nativeGroup(10)],
+      ),
+    );
+    const result = reconcileTree(
+      initial.tree,
+      snapshot(
+        [nativeTab(1, { index: 0, groupId: -1 })],
+        [nativeGroup(10)],
+      ),
+    );
+    expect(findTabByTabId(result.tree, 1)?.parentId).toBeNull();
+    expect(result.tree.root).toContain(tabNodeId(result.tree, 1));
+  });
+
+  it("keeps a group as virtual when its native group disappears", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot(
+        [nativeTab(1, { index: 0, groupId: 10 })],
+        [nativeGroup(10)],
+      ),
+    );
+    const result = reconcileTree(
+      initial.tree,
+      snapshot([nativeTab(1, { index: 0, groupId: -1 })]),
+    );
+    const group = Object.values(result.tree.nodes).find(
+      (node): node is GroupNode => isGroup(node),
+    );
+    expect(group).toBeDefined();
+    expect(group?.nativeGroupId).toBeNull();
+    expect(group?.detached).toBe(true);
+    expect(findTabByTabId(result.tree, 1)?.parentId).toBe(group?.id);
+    expect(result.warnings.join(" ")).toContain("kept a virtual");
+  });
+
+  it("adopts a virtual group instead of creating a duplicate", () => {
+    const g = withGroup(emptyTree(), { id: "g1", title: "Work" });
+    const t = withTab(g.tree, { id: "t1", tabId: 101, parentId: "g1" });
+    const result = reconcileTree(
+      t.tree,
+      snapshot(
+        [nativeTab(101, { index: 0, groupId: 10 })],
+        [nativeGroup(10, { title: "Work" })],
+      ),
+    );
+    expect(groupByNativeId(result.tree, 10).id).toBe("g1");
+    expect(
+      Object.values(result.tree.nodes).filter((node) => isGroup(node)),
+    ).toHaveLength(1);
+  });
+
+  it("creates a TabNest group for a new native group", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot([nativeTab(1), nativeTab(2)]),
+    );
+    const result = reconcileTree(
+      initial.tree,
+      snapshot(
+        [
+          nativeTab(1, { index: 0, groupId: 10 }),
+          nativeTab(2, { index: 1 }),
+        ],
+        [nativeGroup(10, { title: "New Group" })],
+      ),
+    );
+    const group = groupByNativeId(result.tree, 10);
+    expect(group.title).toBe("New Group");
+    expect(findTabByTabId(result.tree, 1)?.parentId).toBe(group.id);
+    expect(findTabByTabId(result.tree, 2)?.parentId).toBeNull();
+  });
+
+  it("keeps split-view tabs adjacent", () => {
+    const native = snapshot([
+      nativeTab(1, { index: 0, splitViewId: 5 }),
+      nativeTab(2, { index: 1, splitViewId: 5 }),
+      nativeTab(3, { index: 2 }),
+    ]);
+    const initial = hydrateTreeFromNative("w1", native);
+    const second = tabNodeId(initial.tree, 2);
+    const moved = moveNodeToParent(initial.tree, second, null, 3);
+    const result = reconcileTree(moved, native);
+    const firstNode = tabNodeId(result.tree, 1);
+    const secondNode = tabNodeId(result.tree, 2);
+    expect(indexOfNode(result.tree, secondNode)).toBe(
+      indexOfNode(result.tree, firstNode) + 1,
+    );
+  });
+
+  it("pulls pinned tabs out of groups", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot(
+        [nativeTab(1, { index: 0, groupId: 10 })],
+        [nativeGroup(10)],
+      ),
+    );
+    const result = reconcileTree(
+      initial.tree,
+      snapshot(
+        [nativeTab(1, { index: 0, pinned: true, groupId: 10 })],
+        [nativeGroup(10)],
+      ),
+    );
+    expect(findTabByTabId(result.tree, 1)?.parentId).toBeNull();
+  });
+
+  it("clears native identity on nested groups", () => {
+    const root = withGroup(emptyTree(), {
+      id: "root",
+      title: "Root",
+      nativeGroupId: 10,
+    });
+    const nested = withGroup(root.tree, {
+      id: "nested",
+      title: "Nested",
+      parentId: "root",
+      nativeGroupId: 11,
+    });
+    const result = reconcileTree(
+      nested.tree,
+      snapshot(
+        [],
+        [nativeGroup(10), nativeGroup(11)],
+      ),
+    );
+    expect(result.tree.nodes.nested).toMatchObject({
+      nativeGroupId: null,
+      detached: true,
+    });
+    expect(result.tree.nativeGroupMap[10]).toBe("root");
+    expect(result.tree.nativeGroupMap[11]).toBeUndefined();
+  });
+});

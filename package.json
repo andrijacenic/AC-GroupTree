@@ -1,0 +1,37 @@
+{
+  "name": "tabnest",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Recursive tab groups, tags, and search for Firefox.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "tsc --noEmit && vite build",
+    "build:test": "vite build --mode test",
+    "package": "npm run build && web-ext build --source-dir dist --artifacts-dir artifacts --overwrite-dest",
+    "start": "web-ext run --source-dir dist --firefox /usr/bin/firefox",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "node tests/e2e/run.mjs",
+    "verify": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "minisearch": "^7.2.0",
+    "solid-js": "^1.9.0"
+  },
+  "devDependencies": {
+    "@solidjs/testing-library": "^0.8.10",
+    "@testing-library/jest-dom": "^6.8.0",
+    "@testing-library/user-event": "^14.6.1",
+    "@vitest/coverage-v8": "^3.2.4",
+    "fast-check": "^4.3.0",
+    "happy-dom": "^19.0.2",
+    "typescript": "^7.0.2",
+    "vite": "^7.1.9",
+    "vite-plugin-solid": "^2.11.0",
+    "vitest": "^3.2.4",
+    "web-ext": "^8.10.0"
+  }
+}
