@@ -126,6 +126,55 @@ async function clickNativeMenuItem(driver, label) {
   `);
 }
 
+async function dragTreeRow(driver, sourceId, targetId, targetPosition) {
+  const started = await driver.executeScript(`
+    const source = document.getElementById("tn-node-" + ${JSON.stringify(sourceId)});
+    const target = document.getElementById("tn-node-" + ${JSON.stringify(targetId)});
+    if (!source || !target) {
+      return { ok: false, source: !!source, target: !!target };
+    }
+    const rect = target.getBoundingClientRect();
+    const y =
+      ${JSON.stringify(targetPosition)} === "top"
+        ? rect.top + 4
+        : ${JSON.stringify(targetPosition)} === "bottom"
+          ? rect.bottom - 4
+          : rect.top + rect.height / 2;
+    const dataTransfer = new DataTransfer();
+    const eventInit = {
+      bubbles: true,
+      cancelable: true,
+      clientX: rect.left + rect.width / 2,
+      clientY: y,
+      dataTransfer,
+    };
+    window.__acgrouptreeDrag = {
+      dataTransfer,
+      sourceId: ${JSON.stringify(sourceId)},
+      targetId: ${JSON.stringify(targetId)},
+      eventInit,
+    };
+    source.dispatchEvent(new DragEvent("dragstart", eventInit));
+    target.dispatchEvent(new DragEvent("dragover", eventInit));
+    return { ok: true };
+  `);
+  if (!started.ok) return started;
+  await driver.sleep(50);
+  const dropped = await driver.executeScript(`
+    const state = window.__acgrouptreeDrag;
+    if (!state) return { ok: false, error: "drag state missing" };
+    const source = document.getElementById("tn-node-" + state.sourceId);
+    const target = document.getElementById("tn-node-" + state.targetId);
+    if (!target) return { ok: false, error: "drop target missing" };
+    const dropClasses = target.className;
+    target.dispatchEvent(new DragEvent("drop", state.eventInit));
+    source?.dispatchEvent(new DragEvent("dragend", state.eventInit));
+    delete window.__acgrouptreeDrag;
+    return { ok: true, dropClasses };
+  `);
+  return { ...started, ...dropped };
+}
+
 const result = {
   startedAt: new Date().toISOString(),
   firefox: FIREFOX,
@@ -831,7 +880,8 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 
     await driver.setContext("chrome");
     result.checks.nativeGroupState = await driver.executeScript(`
-      return [...gBrowser.tabs].map((tab) => ({
+      return [...gBrowser.tabs].map((tab, index) => ({
+        index,
         label: tab.label,
         groupId: tab.group ? tab.group.id : null,
         groupLabel: tab.group ? tab.group.label : null,
@@ -851,6 +901,248 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     assert(
       result.checks.sidebarTextAfterGroup.includes("Work"),
       "Sidebar did not show the new group",
+    );
+
+    result.checks.dragSetup = await driver.executeScript(`
+      return (async () => {
+        const response = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!response.ok) return { ok: false, error: response.error };
+        const publicState = response.publicState;
+        const tree = publicState.state.windows[publicState.windowKey];
+        const work = Object.values(tree.nodes).find(
+          (node) => node.kind === "group" && node.title === "Work",
+        );
+        const moving = Object.values(tree.nodes).find(
+          (node) => node.kind === "tab" && node.title === "Gamma",
+        );
+        const targetTab = Object.values(tree.nodes).find(
+          (node) => node.kind === "tab" && node.title === "New Tab",
+        );
+        const target = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "group:create",
+          args: {
+            windowKey: publicState.windowKey,
+            title: "Drag Target",
+            tabIds: targetTab ? [targetTab.id] : [],
+          },
+        });
+        if (!work || !moving || !targetTab || !target.ok) {
+          return {
+            ok: false,
+            work: !!work,
+            moving: !!moving,
+            targetTab: !!targetTab,
+            target,
+          };
+        }
+        return {
+          ok: true,
+          windowKey: publicState.windowKey,
+          workId: work.id,
+          movingId: moving.id,
+          firstChildId: work.children[0],
+          workChildren: work.children.map((id) => ({
+            id,
+            title: tree.nodes[id]?.title,
+          })),
+          targetId: target.data.groupId,
+        };
+      })();
+    `);
+    assert(
+      result.checks.dragSetup.ok,
+      `Could not set up drag test: ${JSON.stringify(result.checks.dragSetup)}`,
+    );
+    await waitFor(
+      driver,
+      `return !!document.getElementById("tn-node-${result.checks.dragSetup.targetId}");`,
+      5000,
+    );
+    const readDragState = async (expression, description) =>
+      waitFor(
+        driver,
+        `return (async () => {
+          const response = await window.browser.runtime.sendMessage({
+            type: "acgrouptree:command",
+            command: "state:get",
+            args: {},
+          });
+          if (!response.ok) return false;
+          const publicState = response.publicState;
+          const tree = publicState.state.windows[publicState.windowKey];
+          return (${expression}) || false;
+        })();`,
+        5000,
+      ).catch((error) => {
+        throw new Error(`${description}: ${String(error)}`);
+      });
+    const readNativeTabGroups = async () =>
+      driver.executeScript(`
+        return (async () => {
+          const win = await window.browser.windows.getCurrent();
+          const tabs = await window.browser.tabs.query({ windowId: win.id });
+          const groups = await window.browser.tabGroups.query({
+            windowId: win.id,
+          });
+          const labels = new Map(groups.map((group) => [group.id, group.title]));
+          return tabs
+            .sort((a, b) => a.index - b.index)
+            .map((tab) => ({
+              label: tab.title,
+              group: tab.groupId === -1 ? null : labels.get(tab.groupId) ?? null,
+            }));
+        })();
+      `);
+
+    result.checks.dragIntoGroupClasses = await dragTreeRow(
+      driver,
+      result.checks.dragSetup.movingId,
+      result.checks.dragSetup.workId,
+      "center",
+    );
+    assert(
+      result.checks.dragIntoGroupClasses.ok &&
+        result.checks.dragIntoGroupClasses.dropClasses.includes(
+          "tn-drop-into",
+        ),
+      `Group drop target did not show the into indicator: ${JSON.stringify(result.checks.dragIntoGroupClasses)}`,
+    );
+    result.checks.dragIntoGroup = await readDragState(
+      `(() => {
+        const work = tree.nodes[${JSON.stringify(result.checks.dragSetup.workId)}];
+        const moving = tree.nodes[${JSON.stringify(result.checks.dragSetup.movingId)}];
+        return work?.children?.length === ${result.checks.dragSetup.workChildren.length + 1} &&
+          moving?.parentId === work.id
+          ? {
+              parentId: moving.parentId,
+              children: work.children.map((id) => ({
+                id,
+                title: tree.nodes[id]?.title,
+              })),
+            }
+          : null;
+      })()`,
+      "Dragging a tab into a group failed",
+    );
+    checkpoint(result, "drag-into-group", result.checks.dragIntoGroup);
+
+    result.checks.reorderTabClasses = await dragTreeRow(
+      driver,
+      result.checks.dragSetup.movingId,
+      result.checks.dragSetup.firstChildId,
+      "top",
+    );
+    assert(
+      result.checks.reorderTabClasses.dropClasses.includes("tn-drop-before"),
+      `Tab drop target did not show the before indicator: ${JSON.stringify(result.checks.reorderTabClasses)}`,
+    );
+    const readWorkChildren = async () =>
+      driver.executeScript(`
+        return (async () => {
+          const response = await window.browser.runtime.sendMessage({
+            type: "acgrouptree:command",
+            command: "state:get",
+            args: {},
+          });
+          if (!response.ok) return { error: response.error };
+          const publicState = response.publicState;
+          const tree = publicState.state.windows[publicState.windowKey];
+          const work = tree.nodes[${JSON.stringify(result.checks.dragSetup.workId)}];
+          return {
+            children: (work?.children ?? []).map((id) => ({
+              id,
+              title: tree.nodes[id]?.title,
+            })),
+          };
+        })();
+      `);
+    result.checks.reorderTabInGroup = await readWorkChildren();
+    for (
+      let attempt = 0;
+      attempt < 10 &&
+      result.checks.reorderTabInGroup.children?.[0]?.id !==
+        result.checks.dragSetup.movingId;
+      attempt += 1
+    ) {
+      await driver.sleep(300);
+      result.checks.reorderTabInGroup = await readWorkChildren();
+    }
+    assert(
+      result.checks.reorderTabInGroup.children?.[0]?.id ===
+        result.checks.dragSetup.movingId,
+      `Reordering a tab inside a group failed: ${JSON.stringify(result.checks.reorderTabInGroup)}`,
+    );
+    checkpoint(result, "reorder-tab-in-group", result.checks.reorderTabInGroup);
+    result.checks.nativeAfterTabReorder = await readNativeTabGroups();
+    assert(
+      result.checks.nativeAfterTabReorder
+        .filter((tab) => tab.group === "Work")
+        .map((tab) => tab.label)
+        .join(",") === "Gamma,Alpha,Beta",
+      `Native group order did not follow the sidebar: ${JSON.stringify(result.checks.nativeAfterTabReorder)}`,
+    );
+
+    result.checks.moveTabClasses = await dragTreeRow(
+      driver,
+      result.checks.dragSetup.movingId,
+      result.checks.dragSetup.targetId,
+      "bottom",
+    );
+    assert(
+      result.checks.moveTabClasses.dropClasses.includes("tn-drop-after"),
+      `Root drop target did not show the after indicator: ${JSON.stringify(result.checks.moveTabClasses)}`,
+    );
+    result.checks.moveTabToRoot = await readDragState(
+      `tree.nodes[${JSON.stringify(result.checks.dragSetup.movingId)}]?.parentId === null &&
+        tree.root.indexOf(${JSON.stringify(result.checks.dragSetup.movingId)}) >
+          tree.root.indexOf(${JSON.stringify(result.checks.dragSetup.targetId)})
+        ? { parentId: null, root: tree.root }
+        : null`,
+      "Dragging a tab out of a group failed",
+    );
+    checkpoint(result, "move-tab-to-root", result.checks.moveTabToRoot);
+    result.checks.nativeAfterMove = await readNativeTabGroups();
+    assert(
+      result.checks.nativeAfterMove.some(
+        (tab) => tab.label === "Gamma" && tab.group === null,
+      ),
+      `Gamma did not leave the native group: ${JSON.stringify(result.checks.nativeAfterMove)}`,
+    );
+
+    result.checks.reorderGroupClasses = await dragTreeRow(
+      driver,
+      result.checks.dragSetup.targetId,
+      result.checks.dragSetup.workId,
+      "top",
+    );
+    assert(
+      result.checks.reorderGroupClasses.dropClasses.includes("tn-drop-before"),
+      `Group reorder did not show the before indicator: ${JSON.stringify(result.checks.reorderGroupClasses)}`,
+    );
+    result.checks.reorderGroups = await readDragState(
+      `tree.root.indexOf(${JSON.stringify(result.checks.dragSetup.targetId)}) <
+        tree.root.indexOf(${JSON.stringify(result.checks.dragSetup.workId)})
+        ? { root: tree.root }
+        : null`,
+      "Reordering groups failed",
+    );
+    checkpoint(result, "reorder-groups", result.checks.reorderGroups);
+    result.checks.nativeAfterGroupReorder = await readNativeTabGroups();
+    const nativeGroupOrder = [
+      ...new Set(
+        result.checks.nativeAfterGroupReorder
+          .map((tab) => tab.group)
+          .filter((group) => group !== null),
+      ),
+    ];
+    assert(
+      nativeGroupOrder.join(",") === "Drag Target,Work",
+      `Native groups did not follow the sidebar: ${JSON.stringify(result.checks.nativeAfterGroupReorder)}`,
     );
 
     result.checks.tag = await driver.executeScript(`

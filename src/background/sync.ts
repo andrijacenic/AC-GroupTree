@@ -82,6 +82,128 @@ function groupTabsInSnapshot(
     .map((tab) => tab.id);
 }
 
+async function reorderNativeTabs(
+  api: BrowserApi,
+  desiredOrder: number[],
+  snapshot: NativeSnapshot,
+  warnings: string[],
+): Promise<void> {
+  const tabsById = new Map(snapshot.tabs.map((tab) => [tab.id, tab]));
+  const orderedIds = desiredOrder.filter((tabId) => tabsById.has(tabId));
+  const tracked = new Set(orderedIds);
+  for (const tab of [...snapshot.tabs].sort((a, b) => a.index - b.index)) {
+    if (!tracked.has(tab.id)) orderedIds.push(tab.id);
+  }
+
+  const groupBlocks: Array<{ groupId: number; tabIds: number[] }> = [];
+  for (const tabId of orderedIds) {
+    const groupId = tabsById.get(tabId)?.groupId ?? -1;
+    if (groupId === -1) continue;
+    const last = groupBlocks.at(-1);
+    if (last && last.groupId === groupId) {
+      last.tabIds.push(tabId);
+    } else {
+      groupBlocks.push({ groupId, tabIds: [tabId] });
+    }
+  }
+
+  const currentIds = [...snapshot.tabs]
+    .sort((a, b) => a.index - b.index)
+    .map((tab) => tab.id);
+  const refreshCurrentIds = async (): Promise<void> => {
+    const tabs = await api.tabs.query({ windowId: snapshot.windowId });
+    currentIds.length = 0;
+    currentIds.push(
+      ...tabs.sort((a, b) => a.index - b.index).map((tab) => tab.id),
+    );
+  };
+  const removeAndInsert = (tabIds: number[], index: number): void => {
+    const moving = new Set(tabIds);
+    for (let cursor = currentIds.length - 1; cursor >= 0; cursor -= 1) {
+      if (moving.has(currentIds[cursor])) currentIds.splice(cursor, 1);
+    }
+    currentIds.splice(index, 0, ...tabIds);
+  };
+
+  const moveTab = async (tabId: number, index: number): Promise<void> => {
+    await api.tabs.move(tabId, { index, windowId: snapshot.windowId });
+    removeAndInsert([tabId], index);
+  };
+  const groupStartIndex = (tabIds: number[]): number => {
+    let start = -1;
+    for (const tabId of tabIds) {
+      const index = currentIds.indexOf(tabId);
+      if (index >= 0 && (start < 0 || index < start)) start = index;
+    }
+    return start;
+  };
+
+  if (
+    currentIds.length === orderedIds.length &&
+    currentIds.every((tabId, index) => tabId === orderedIds[index])
+  ) {
+    return;
+  }
+
+  try {
+    // A loose tab dropped into a group's range is absorbed by Firefox. Groups
+    // can be moved safely with tabGroups.move, so park every group at the end
+    // before touching individual tabs.
+    for (const block of groupBlocks) {
+      if (block.tabIds.some((tabId) => !currentIds.includes(tabId))) continue;
+      const start = groupStartIndex(block.tabIds);
+      if (start !== currentIds.length - block.tabIds.length) {
+        await api.tabGroups.move(block.groupId, {
+          index: -1,
+          windowId: snapshot.windowId,
+        });
+        await refreshCurrentIds();
+      }
+    }
+
+    // With every group parked at the end, loose tabs form one contiguous run
+    // and can be reordered without ever crossing a group boundary.
+    const looseIds = orderedIds.filter(
+      (tabId) => (tabsById.get(tabId)?.groupId ?? -1) === -1,
+    );
+    for (let index = 0; index < looseIds.length; index += 1) {
+      const tabId = looseIds[index];
+      if (currentIds[index] !== tabId) await moveTab(tabId, index);
+    }
+
+    // Move each whole group from the end into its final gap between loose tabs.
+    for (const block of groupBlocks) {
+      if (block.tabIds.some((tabId) => !currentIds.includes(tabId))) continue;
+      const targetIndex = orderedIds.indexOf(block.tabIds[0]);
+      const alreadyPlaced = groupStartIndex(block.tabIds) === targetIndex;
+      if (!alreadyPlaced) {
+        await api.tabGroups.move(block.groupId, {
+          index: targetIndex,
+          windowId: snapshot.windowId,
+        });
+        await refreshCurrentIds();
+      }
+    }
+
+    // Finally restore the order inside each group. Each move stays inside the
+    // group's own contiguous range, so Firefox keeps the group membership.
+    await refreshCurrentIds();
+    for (const block of groupBlocks) {
+      const start = groupStartIndex(block.tabIds);
+      if (start < 0) continue;
+      for (let offset = 0; offset < block.tabIds.length; offset += 1) {
+        const tabId = block.tabIds[offset];
+        if (currentIds[start + offset] === tabId) continue;
+        await moveTab(tabId, start + offset);
+      }
+    }
+  } catch (error) {
+    warnings.push(
+      `Could not reorder native tabs: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
 export async function applySyncPlan(
   api: BrowserApi,
   plan: SyncPlan,
@@ -176,10 +298,15 @@ export async function applySyncPlan(
     }
   }
 
-  // Firefox keeps native groups contiguous. Moving a mixed array of grouped and
-  // ungrouped tabs can make Firefox absorb the ungrouped tabs into the group,
-  // so native membership is authoritative and ordering is reconciled from
-  // Firefox after each sync. The sidebar tree still preserves the desired order.
+  // Firefox keeps native groups contiguous. Reorder whole group blocks rather
+  // than mixing grouped and ungrouped tabs in one move, which can make Firefox
+  // absorb the ungrouped tabs into the group.
+  await reorderNativeTabs(
+    api,
+    plan.desiredOrder,
+    await takeNativeSnapshot(api, snapshot.windowId),
+    warnings,
+  );
 
   return { createdGroups, warnings };
 }

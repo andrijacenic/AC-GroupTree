@@ -175,6 +175,10 @@ export interface BrowserApi {
         collapsed?: boolean;
       },
     ): Promise<BrowserTabGroup>;
+    move(
+      groupId: number,
+      props: { index: number; windowId?: number },
+    ): Promise<BrowserTabGroup>;
   };
   sessions: {
     setTabValue(tabId: number, key: string, value: unknown): Promise<void>;

@@ -215,6 +215,92 @@ describe("reconcileTree", () => {
     expect(groupByNativeId(result.tree, 10).children).toContain("nested");
   });
 
+  it("preserves the position of an empty group", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot([nativeTab(1), nativeTab(2), nativeTab(3)]),
+    );
+    const empty = createGroup(initial.tree, {
+      id: "empty",
+      title: "Empty",
+    });
+    const moved = moveNodeToParent(empty.tree, "empty", null, 0);
+    const result = reconcileTree(
+      moved,
+      snapshot([nativeTab(1), nativeTab(2), nativeTab(3)]),
+    );
+    expect(result.tree.root[0]).toBe("empty");
+    expect(result.tree.root.slice(1)).toEqual([
+      tabNodeId(result.tree, 1),
+      tabNodeId(result.tree, 2),
+      tabNodeId(result.tree, 3),
+    ]);
+  });
+
+  it("keeps an empty group between native groups when reordered", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot(
+        [
+          nativeTab(1, { index: 0, groupId: 10 }),
+          nativeTab(2, { index: 1, groupId: 10 }),
+          nativeTab(3, { index: 2, groupId: 20 }),
+        ],
+        [nativeGroup(10), nativeGroup(20)],
+      ),
+    );
+    const first = groupByNativeId(initial.tree, 10);
+    const second = groupByNativeId(initial.tree, 20);
+    const empty = createGroup(initial.tree, {
+      id: "empty",
+      title: "Empty",
+    });
+    const between = moveNodeToParent(
+      empty.tree,
+      "empty",
+      null,
+      indexOfNode(empty.tree, second.id),
+    );
+    const result = reconcileTree(
+      between,
+      snapshot(
+        [
+          nativeTab(1, { index: 0, groupId: 10 }),
+          nativeTab(2, { index: 1, groupId: 10 }),
+          nativeTab(3, { index: 2, groupId: 20 }),
+        ],
+        [nativeGroup(10), nativeGroup(20)],
+      ),
+    );
+    expect(result.tree.root).toEqual([first.id, "empty", second.id]);
+  });
+
+  it("keeps pinned tabs ahead of an empty group", () => {
+    const initial = hydrateTreeFromNative(
+      "w1",
+      snapshot([
+        nativeTab(1, { index: 0, pinned: true }),
+        nativeTab(2, { index: 1 }),
+      ]),
+    );
+    const pinned = findTabByTabId(initial.tree, 1);
+    if (!pinned) throw new Error("missing pinned tab");
+    const empty = createGroup(initial.tree, {
+      id: "empty",
+      title: "Empty",
+    });
+    const moved = moveNodeToParent(empty.tree, "empty", null, 0);
+    const result = reconcileTree(
+      moved,
+      snapshot([
+        nativeTab(1, { index: 0, pinned: true }),
+        nativeTab(2, { index: 1 }),
+      ]),
+    );
+    expect(result.tree.root[0]).toBe(pinned.id);
+    expect(result.tree.root).toContain("empty");
+  });
+
   it("moves a tab when it changes native groups", () => {
     const initial = hydrateTreeFromNative(
       "w1",

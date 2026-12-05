@@ -217,6 +217,10 @@ export class ACGroupTreeController {
         ? reconcileTree(existing, snapshot, this.reconcileOptions())
         : hydrateTreeFromNative(windowKey, snapshot, window.incognito);
       let tree = result.tree;
+      if (this.state.windows[windowKey] !== existing) {
+        this.pendingWindows.add(windowId);
+        return;
+      }
       tree.windowId = windowId;
       tree.isPrivate = window.incognito;
       if (result.warnings.length > 0) {
@@ -228,7 +232,12 @@ export class ACGroupTreeController {
         windows: { ...this.state.windows, [windowKey]: tree },
       };
       if (this.state.settings.behavior.syncNativeGroups) {
-        tree = await this.projectAndReconcile(tree, windowId);
+        const synced = await this.projectAndReconcile(tree, windowId);
+        if (this.state.windows[windowKey] !== tree) {
+          this.pendingWindows.add(windowId);
+          return;
+        }
+        tree = synced;
         this.state.windows[windowKey] = tree;
       }
       if (options.persist !== false) this.schedulePersist();
@@ -743,7 +752,11 @@ export class ACGroupTreeController {
     if (!tree || tree.windowId < 0) return;
     if (!this.state.settings.behavior.syncNativeGroups) return;
     const next = await this.projectAndReconcile(tree, tree.windowId);
-    this.state.windows[windowKey] = next;
+    if (this.state.windows[windowKey] === tree) {
+      this.state.windows[windowKey] = next;
+    } else {
+      this.scheduleRefresh(tree.windowId, 0);
+    }
   }
 
   private requireTree(windowKey: WindowKey): WindowTree {

@@ -116,30 +116,75 @@ function firstNativeIndex(
   return result;
 }
 
+function nativeOrderKey(
+  tree: WindowTree,
+  nodeId: NodeId,
+  indexByTabId: Map<number, number>,
+): number | null {
+  const node = tree.nodes[nodeId];
+  if (!node) return null;
+  if (isTab(node)) {
+    return indexByTabId.get(node.tabId) ?? null;
+  }
+  if (getDescendantTabs(tree, node.id).length === 0) return null;
+  const index = firstNativeIndex(tree, nodeId, indexByTabId);
+  return Number.isFinite(index) ? index : null;
+}
+
+function sortDefinedInPlace(
+  ids: NodeId[],
+  key: (id: NodeId) => number | null,
+): NodeId[] {
+  const defined: Array<{ id: NodeId; index: number; key: number }> = [];
+  ids.forEach((id, index) => {
+    const value = key(id);
+    if (value !== null) defined.push({ id, index, key: value });
+  });
+  if (defined.length < 2) return [...ids];
+  const slots = defined.map((entry) => entry.index);
+  const sorted = [...defined].sort((a, b) => a.key - b.key);
+  const result = [...ids];
+  sorted.forEach((entry, slot) => {
+    result[slots[slot]] = entry.id;
+  });
+  return result;
+}
+
 function sortChildrenByNativeOrder(
   tree: WindowTree,
   indexByTabId: Map<number, number>,
 ): boolean {
   let changed = false;
-  const order = (a: NodeId, b: NodeId): number => {
-    const nodeA = tree.nodes[a];
-    const nodeB = tree.nodes[b];
-    const pinnedA = isTab(nodeA) && nodeA.pinned ? 0 : 1;
-    const pinnedB = isTab(nodeB) && nodeB.pinned ? 0 : 1;
-    if (pinnedA !== pinnedB) return pinnedA - pinnedB;
-    const indexA = firstNativeIndex(tree, a, indexByTabId);
-    const indexB = firstNativeIndex(tree, b, indexByTabId);
-    return indexA - indexB;
+  const key = (id: NodeId): number | null => {
+    const node = tree.nodes[id];
+    if (!node) return null;
+    const pinned = isTab(node) && node.pinned ? 0 : 1;
+    const native = nativeOrderKey(tree, id, indexByTabId);
+    if (native === null) return null;
+    return pinned * 1_000_000_000 + native;
   };
+  const sortChildren = (ids: NodeId[]): NodeId[] =>
+    sortDefinedInPlace(ids, key);
 
-  const sortedRoot = [...tree.root].sort(order);
+  const sortedRoot = sortChildren(tree.root);
+  const pinnedRoot = sortedRoot.filter((id) => {
+    const node = tree.nodes[id];
+    return isTab(node) && node.pinned;
+  });
+  pinnedRoot.push(
+    ...sortedRoot.filter((id) => {
+      const node = tree.nodes[id];
+      return !isTab(node) || !node.pinned;
+    }),
+  );
+  sortedRoot.splice(0, sortedRoot.length, ...pinnedRoot);
   if (sortedRoot.some((id, index) => id !== tree.root[index])) {
     tree.root = sortedRoot;
     changed = true;
   }
   for (const node of Object.values(tree.nodes)) {
     if (!isGroup(node) || node.children.length < 2) continue;
-    const sorted = [...node.children].sort(order);
+    const sorted = sortChildren(node.children);
     if (sorted.some((id, index) => id !== node.children[index])) {
       tree.nodes[node.id] = {
         ...node,

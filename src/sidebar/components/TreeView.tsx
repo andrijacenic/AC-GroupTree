@@ -50,6 +50,7 @@ export default function TreeView(props: TreeViewProps) {
   }
 
   function handleDragStart(event: RowDragEvent, node: TreeNode): void {
+    event.stopPropagation();
     dragId = node.id;
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = "move";
@@ -58,6 +59,7 @@ export default function TreeView(props: TreeViewProps) {
   }
 
   function handleDragOver(event: RowDragEvent, node: TreeNode): void {
+    event.stopPropagation();
     event.preventDefault();
     if (!dragId) return;
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
@@ -66,18 +68,21 @@ export default function TreeView(props: TreeViewProps) {
   }
 
   function handleDragLeave(event: RowDragEvent, node: TreeNode): void {
+    event.stopPropagation();
     const related = event.relatedTarget as Node | null;
     if (related && event.currentTarget.contains(related)) return;
     if (overId() === node.id) setOverId(null);
   }
 
   function handleDrop(event: RowDragEvent, node: TreeNode): void {
+    event.stopPropagation();
     event.preventDefault();
     const source =
       dragId ??
       event.dataTransfer?.getData("text/plain") ??
       null;
-    const position = dropPositionFor(event, node);
+    const position =
+      overId() === node.id ? dropPosition() : dropPositionFor(event, node);
     resetDrag();
     if (!source || source === node.id) return;
     if (position === "into" && node.kind !== "group") return;
@@ -233,7 +238,10 @@ export default function TreeView(props: TreeViewProps) {
         onDragOver={(event) => handleDragOver(event, group)}
         onDragLeave={(event) => handleDragLeave(event, group)}
         onDrop={(event) => handleDrop(event, group)}
-        onDragEnd={resetDrag}
+        onDragEnd={(event) => {
+          event.stopPropagation();
+          resetDrag();
+        }}
       >
         <TreeGuides
           depth={props.depth}
@@ -314,7 +322,10 @@ export default function TreeView(props: TreeViewProps) {
         onDragOver={(event) => handleDragOver(event, tab)}
         onDragLeave={(event) => handleDragLeave(event, tab)}
         onDrop={(event) => handleDrop(event, tab)}
-        onDragEnd={resetDrag}
+        onDragEnd={(event) => {
+          event.stopPropagation();
+          resetDrag();
+        }}
       >
         <TreeGuides
           depth={props.depth}

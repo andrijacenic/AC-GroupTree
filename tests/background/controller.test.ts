@@ -156,6 +156,103 @@ describe("ACGroupTreeController", () => {
     );
   });
 
+  it("does not let an in-flight refresh overwrite a newer mutation", async () => {
+    const { api, controller } = await initializedFixture();
+    const before = await publicState(controller);
+    const tab = Object.values(before.state.windows[before.windowKey].nodes).find(
+      (node) => isTab(node),
+    );
+    if (!tab) throw new Error("missing tab");
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let groupQueries = 0;
+    const originalQuery = api.tabGroups.query;
+    api.tabGroups.query = async (queryInfo) => {
+      groupQueries += 1;
+      if (groupQueries === 2) await gate;
+      return originalQuery(queryInfo);
+    };
+
+    const refresh = controller.refreshWindow(1, {
+      broadcast: false,
+      persist: false,
+    });
+    await vi.waitFor(() => {
+      expect(groupQueries).toBeGreaterThanOrEqual(2);
+    });
+
+    const tagged = await command(controller, "tag:add", {
+      windowKey: before.windowKey,
+      nodeId: tab.id,
+      tag: "race-safe",
+    });
+    expect(tagged.ok).toBe(true);
+    release();
+    await refresh;
+
+    await vi.waitFor(async () => {
+      const after = await publicState(controller);
+      const node = after.state.windows[after.windowKey].nodes[tab.id];
+      expect(node?.kind === "tab" ? node.tags : []).toContain("race-safe");
+    });
+  });
+
+  it("keeps a group created while a refresh is in flight", async () => {
+    const { api, controller } = await initializedFixture();
+    const before = await publicState(controller);
+    const tree = before.state.windows[before.windowKey];
+    const beta = findTabByTabId(tree, 2);
+    if (!beta) throw new Error("missing beta");
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let groupQueries = 0;
+    const originalQuery = api.tabGroups.query;
+    api.tabGroups.query = async (queryInfo) => {
+      groupQueries += 1;
+      if (groupQueries === 2) await gate;
+      return originalQuery(queryInfo);
+    };
+
+    const refresh = controller.refreshWindow(1, {
+      broadcast: false,
+      persist: false,
+    });
+    await vi.waitFor(() => {
+      expect(groupQueries).toBeGreaterThanOrEqual(2);
+    });
+    const created = await command(controller, "group:create", {
+      windowKey: before.windowKey,
+      title: "Reveal test",
+      tabIds: [beta.id],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok || !created.data) throw new Error("group create failed");
+    const groupId = (created.data as { groupId: string }).groupId;
+    const collapsed = await command(controller, "group:collapse", {
+      windowKey: before.windowKey,
+      groupId,
+      collapsed: true,
+    });
+    expect(collapsed.ok).toBe(true);
+    release();
+    await refresh;
+
+    await vi.waitFor(async () => {
+      const after = await publicState(controller);
+      const groups = Object.values(after.state.windows[after.windowKey].nodes)
+        .filter(isGroup)
+        .map((group) => group.title);
+      expect(groups).toContain("Reveal test");
+      expect((await api.tabs.get(2)).groupId).not.toBe(-1);
+    });
+  });
+
   it("closes quick search without changing the selected result", async () => {
     const { api, controller } = await initializedFixture();
     api.commands.onCommand.emit("search-tabs");

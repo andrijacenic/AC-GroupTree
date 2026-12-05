@@ -374,6 +374,32 @@ export class FakeBrowser implements BrowserApi {
       if (props.collapsed !== undefined) group.collapsed = props.collapsed;
       return cloneGroup(group);
     },
+    move: async (
+      groupId: number,
+      props: { index: number; windowId?: number },
+    ): Promise<BrowserTabGroup> => {
+      const group = this.groupsById.get(groupId);
+      if (!group) throw new Error(`Group ${groupId} not found`);
+      const windowId = props.windowId ?? group.windowId;
+      if (windowId !== group.windowId) {
+        throw new Error("Moving groups between windows is not supported");
+      }
+      const inWindow = this.tabsInWindow(windowId);
+      const moving = inWindow.filter((tab) => tab.groupId === groupId);
+      const remaining = inWindow.filter((tab) => tab.groupId !== groupId);
+      const index = Math.max(0, Math.min(props.index, remaining.length));
+      remaining.splice(index, 0, ...moving);
+      this.reindexWindow(windowId, remaining);
+      for (const tab of moving) {
+        const moved = this.requireTab(tab.id);
+        this.tabs.onMoved.emit(moved.id, {
+          fromIndex: tab.index,
+          toIndex: moved.index,
+          windowId,
+        });
+      }
+      return cloneGroup(group);
+    },
   };
 
   readonly sessions = {
