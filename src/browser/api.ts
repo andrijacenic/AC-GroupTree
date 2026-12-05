@@ -58,6 +58,10 @@ export interface BrowserApi {
     getLastFocused(options?: {
       windowTypes?: string[];
     }): Promise<BrowserWindow>;
+    update(
+      windowId: number,
+      props: { focused?: boolean },
+    ): Promise<BrowserWindow>;
     onCreated: BrowserEvent<(window: BrowserWindow) => void>;
     onRemoved: BrowserEvent<(windowId: number) => void>;
     onFocusChanged: BrowserEvent<(windowId: number) => void>;

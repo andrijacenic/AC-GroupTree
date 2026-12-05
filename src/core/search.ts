@@ -26,6 +26,7 @@ export interface SearchOptions {
   limit?: number;
   includeGroupTags?: boolean;
   includeUrlTags?: boolean;
+  includePrivate?: boolean;
 }
 
 export interface SearchIndexHandle {
@@ -102,6 +103,13 @@ export function buildSearchDocs(
   const activeTabId = options.activeTabId ?? null;
   for (const [windowKey, tree] of Object.entries(state.windows)) {
     if (scope === "window" && options.windowKey && windowKey !== options.windowKey) {
+      continue;
+    }
+    if (
+      tree.isPrivate &&
+      options.includePrivate !== true &&
+      windowKey !== options.windowKey
+    ) {
       continue;
     }
     for (const nodeId of Object.keys(tree.nodes)) {

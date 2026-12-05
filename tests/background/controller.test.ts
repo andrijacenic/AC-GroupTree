@@ -1,0 +1,242 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { FakeBrowser } from "@/browser/fake/FakeBrowser";
+import { TabNestController } from "@/background/controller";
+import { findTabByTabId } from "@/core/tree";
+import { isGroup } from "@/core/types";
+import type { PublicState, SearchCommandResult } from "@/shared/messages";
+
+async function command(
+  controller: TabNestController,
+  name: string,
+  args: Record<string, unknown> = {},
+) {
+  return controller.handleCommand({
+    type: "tabnest:command",
+    command: name,
+    args,
+  });
+}
+
+async function publicState(
+  controller: TabNestController,
+): Promise<PublicState> {
+  const response = await command(controller, "state:get", { windowId: 1 });
+  if (!response.ok || !response.publicState) {
+    throw new Error(response.ok ? "missing public state" : response.error);
+  }
+  return response.publicState;
+}
+
+function makeFixture() {
+  const api = new FakeBrowser();
+  api.addWindow({ id: 1, focused: true });
+  api.addTab({ windowId: 1, title: "Docs", url: "https://example.com/docs" });
+  api.addTab({ windowId: 1, title: "Mail", url: "https://mail.test" });
+  api.addTab({ windowId: 1, title: "News", url: "https://news.test" });
+  const controller = new TabNestController({
+    api,
+    refreshDelayMs: 1000,
+    persistDelayMs: 1000,
+  });
+  return { api, controller };
+}
+
+const controllers: TabNestController[] = [];
+
+afterEach(async () => {
+  while (controllers.length > 0) {
+    await controllers.pop()?.shutdown();
+  }
+});
+
+async function initializedFixture() {
+  const fixture = makeFixture();
+  await fixture.controller.initialize();
+  controllers.push(fixture.controller);
+  return fixture;
+}
+
+describe("TabNestController", () => {
+  it("hydrates open windows and persists state", async () => {
+    const { api, controller } = await initializedFixture();
+    const state = await publicState(controller);
+    expect(state.windowId).toBe(1);
+    expect(state.windowKey).toMatch(/^w-/);
+    const tree = state.state.windows[state.windowKey];
+    expect(tree.isPrivate).toBe(false);
+    expect(tree.root).toHaveLength(3);
+    const stored = await api.storage.local.get("tabnest.state.v1");
+    expect(typeof stored["tabnest.state.v1"]).toBe("string");
+  });
+
+  it("creates a group from selected tabs and projects it natively", async () => {
+    const { api, controller } = await initializedFixture();
+    const state = await publicState(controller);
+    const tree = state.state.windows[state.windowKey];
+    const tab1 = findTabByTabId(tree, 1);
+    const tab2 = findTabByTabId(tree, 2);
+    if (!tab1 || !tab2) throw new Error("missing tabs");
+    const response = await command(controller, "group:create", {
+      windowKey: state.windowKey,
+      title: "Work",
+      tabIds: [tab1.id, tab2.id],
+    });
+    expect(response.ok).toBe(true);
+    if (!response.ok || !response.publicState) throw new Error("failed");
+    const nextTree = response.publicState.state.windows[state.windowKey];
+    const group = Object.values(nextTree.nodes).find((node) => isGroup(node));
+    expect(group).toBeDefined();
+    expect(group?.children).toHaveLength(2);
+    expect(group?.nativeGroupId).not.toBeNull();
+    expect((await api.tabs.get(1)).groupId).not.toBe(-1);
+    expect((await api.tabs.get(2)).groupId).not.toBe(-1);
+    const nativeGroups = await api.tabGroups.query({ windowId: 1 });
+    expect(nativeGroups[0]?.title).toBe("Work");
+  });
+
+  it("renames a group and updates the native title", async () => {
+    const { api, controller } = await initializedFixture();
+    const state = await publicState(controller);
+    const tree = state.state.windows[state.windowKey];
+    const tab = findTabByTabId(tree, 1);
+    if (!tab) throw new Error("missing tab");
+    const created = await command(controller, "group:create", {
+      windowKey: state.windowKey,
+      title: "Before",
+      tabIds: [tab.id],
+    });
+    if (!created.ok || !created.publicState) throw new Error("failed");
+    const groupId = (created.data as { groupId: string }).groupId;
+    const renamed = await command(controller, "group:rename", {
+      windowKey: state.windowKey,
+      groupId,
+      title: "After",
+    });
+    expect(renamed.ok).toBe(true);
+    const nativeGroups = await api.tabGroups.query({ windowId: 1 });
+    expect(nativeGroups[0]?.title).toBe("After");
+  });
+
+  it("moves a tab into an existing group", async () => {
+    const { api, controller } = await initializedFixture();
+    const state = await publicState(controller);
+    const tree = state.state.windows[state.windowKey];
+    const tab = findTabByTabId(tree, 1);
+    if (!tab) throw new Error("missing tab");
+    const created = await command(controller, "group:create", {
+      windowKey: state.windowKey,
+      title: "Work",
+      tabIds: [tab.id],
+    });
+    if (!created.ok || !created.publicState) throw new Error("failed");
+    const groupId = (created.data as { groupId: string }).groupId;
+    const nextTree = created.publicState.state.windows[state.windowKey];
+    const tab3 = findTabByTabId(nextTree, 3);
+    if (!tab3) throw new Error("missing tab 3");
+    const moved = await command(controller, "node:move", {
+      windowKey: state.windowKey,
+      nodeId: tab3.id,
+      targetId: groupId,
+      position: "into",
+    });
+    expect(moved.ok).toBe(true);
+    expect((await api.tabs.get(3)).groupId).not.toBe(-1);
+  });
+
+  it("adds tags and finds them through search", async () => {
+    const { controller } = await initializedFixture();
+    const state = await publicState(controller);
+    const tree = state.state.windows[state.windowKey];
+    const tab = findTabByTabId(tree, 1);
+    if (!tab) throw new Error("missing tab");
+    const tagged = await command(controller, "tag:add", {
+      windowKey: state.windowKey,
+      nodeId: tab.id,
+      tag: "Read Later",
+    });
+    expect(tagged.ok).toBe(true);
+    if (!tagged.ok || !tagged.publicState) throw new Error("failed");
+    expect(
+      tagged.publicState.state.windows[state.windowKey].nodes[tab.id].tags,
+    ).toContain("read-later");
+
+    const search = await command(controller, "search", {
+      windowKey: state.windowKey,
+      query: "#read-later",
+      scope: "window",
+    });
+    expect(search.ok).toBe(true);
+    if (!search.ok) throw new Error("failed");
+    const data = search.data as SearchCommandResult;
+    expect(data.results.map((result) => result.doc.id)).toContain(tab.id);
+  });
+
+  it("activates and focuses a tab", async () => {
+    const { api, controller } = await initializedFixture();
+    const response = await command(controller, "tab:activate", { tabId: 2 });
+    expect(response.ok).toBe(true);
+    expect((await api.tabs.get(2)).active).toBe(true);
+    expect((await api.windows.get(1)).focused).toBe(true);
+  });
+
+  it("detaches a group and ungroups its native tabs", async () => {
+    const { api, controller } = await initializedFixture();
+    const state = await publicState(controller);
+    const tree = state.state.windows[state.windowKey];
+    const tab = findTabByTabId(tree, 1);
+    if (!tab) throw new Error("missing tab");
+    const created = await command(controller, "group:create", {
+      windowKey: state.windowKey,
+      title: "Work",
+      tabIds: [tab.id],
+    });
+    if (!created.ok || !created.publicState) throw new Error("failed");
+    const groupId = (created.data as { groupId: string }).groupId;
+    const detached = await command(controller, "group:setDetached", {
+      windowKey: state.windowKey,
+      groupId,
+      detached: true,
+    });
+    expect(detached.ok).toBe(true);
+    if (!detached.ok || !detached.publicState) throw new Error("failed");
+    const group = detached.publicState.state.windows[state.windowKey].nodes[
+      groupId
+    ];
+    expect(group).toMatchObject({ nativeGroupId: null, detached: true });
+    expect((await api.tabs.get(1)).groupId).toBe(-1);
+  });
+
+  it("restores persisted state across a controller restart", async () => {
+    const { api, controller } = await initializedFixture();
+    const state = await publicState(controller);
+    const tree = state.state.windows[state.windowKey];
+    const tab = findTabByTabId(tree, 1);
+    if (!tab) throw new Error("missing tab");
+    await command(controller, "tag:add", {
+      windowKey: state.windowKey,
+      nodeId: tab.id,
+      tag: "keep",
+    });
+    await controller.flush();
+    await controller.shutdown();
+    controllers.length = 0;
+
+    const next = new TabNestController({ api, refreshDelayMs: 1000 });
+    await next.initialize();
+    controllers.push(next);
+    const restored = await publicState(next);
+    expect(restored.windowKey).toBe(state.windowKey);
+    const restoredTree = restored.state.windows[restored.windowKey];
+    const restoredTab = findTabByTabId(restoredTree, 1);
+    expect(restoredTab?.tags).toContain("keep");
+    expect(restored.state.tagRegistry.keep).toBeDefined();
+  });
+
+  it("removes a closed window from state", async () => {
+    const { api, controller } = await initializedFixture();
+    const state = await publicState(controller);
+    api.removeWindow(1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(controller.getState().windows[state.windowKey]).toBeUndefined();
+  });
+});

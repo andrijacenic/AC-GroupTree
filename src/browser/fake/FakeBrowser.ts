@@ -106,6 +106,19 @@ export class FakeBrowser implements BrowserApi {
       if (!focused && !fallback) throw new Error("No windows");
       return cloneWindow((focused ?? fallback) as BrowserWindow);
     },
+    update: async (
+      windowId: number,
+      props: { focused?: boolean },
+    ): Promise<BrowserWindow> => {
+      const window = this.windowsById.get(windowId);
+      if (!window) throw new Error(`Window ${windowId} not found`);
+      if (props.focused) {
+        for (const other of this.windowsById.values()) other.focused = false;
+        window.focused = true;
+        this.windows.onFocusChanged.emit(windowId);
+      }
+      return cloneWindow(window);
+    },
     onCreated: new FakeEvent<(window: BrowserWindow) => void>(),
     onRemoved: new FakeEvent<(windowId: number) => void>(),
     onFocusChanged: new FakeEvent<(windowId: number) => void>(),

@@ -180,7 +180,14 @@ export async function applySyncPlan(
     snapshot.tabs.filter((tab) => tab.pinned).map((tab) => tab.id),
   );
   const unpinnedOrder = plan.desiredOrder.filter((tabId) => !pinned.has(tabId));
-  if (unpinnedOrder.length > 0) {
+  const currentOrder = snapshot.tabs
+    .filter((tab) => !tab.pinned)
+    .sort((a, b) => a.index - b.index)
+    .map((tab) => tab.id);
+  const orderChanged =
+    unpinnedOrder.length !== currentOrder.length ||
+    unpinnedOrder.some((tabId, index) => tabId !== currentOrder[index]);
+  if (unpinnedOrder.length > 0 && orderChanged) {
     try {
       await api.tabs.move(unpinnedOrder, {
         index: plan.desiredOrder.length - unpinnedOrder.length,
