@@ -3,7 +3,11 @@ import { FakeBrowser } from "@/browser/fake/FakeBrowser";
 import { TabNestController } from "@/background/controller";
 import { findTabByTabId } from "@/core/tree";
 import { isGroup } from "@/core/types";
-import type { PublicState, SearchCommandResult } from "@/shared/messages";
+import type {
+  MenuActionMessage,
+  PublicState,
+  SearchCommandResult,
+} from "@/shared/messages";
 
 async function command(
   controller: TabNestController,
@@ -76,6 +80,75 @@ describe("TabNestController", () => {
     expect(api.sidebarOpen).toBe(true);
     api.action.onClicked.emit({} as never);
     expect(api.sidebarOpen).toBe(false);
+  });
+
+  it("creates sidebar-scoped native tab menu items", async () => {
+    const { api } = await initializedFixture();
+    const addToGroup = api.menuItems.get("tabnest-add-to-group");
+    expect(addToGroup).toMatchObject({
+      title: "Add to group",
+      contexts: ["page"],
+      documentUrlPatterns: ["moz-extension://fake/sidebar.html*"],
+      viewTypes: ["sidebar", "tab", "popup"],
+      visible: false,
+    });
+    expect(api.menuItems.get("tabnest-add-to-new-group")).toMatchObject({
+      title: "Add to new group",
+      contexts: ["page"],
+      visible: false,
+    });
+  });
+
+  it("dispatches a native menu action to the sidebar", async () => {
+    const { api, controller } = await initializedFixture();
+    const state = await publicState(controller);
+    const tree = state.state.windows[state.windowKey];
+    const tabNode = findTabByTabId(tree, 1);
+    if (!tabNode) throw new Error("missing tab");
+    const tab = await api.tabs.get(1);
+    api.menus.onClicked.emit({ menuItemId: "tabnest-add-to-group" }, tab);
+    const message = await vi.waitFor(() => {
+      const found = api.sentMessages.find(
+        (candidate) =>
+          (candidate as { type?: unknown }).type === "tabnest:menu-action",
+      );
+      if (!found) throw new Error("menu action not dispatched yet");
+      return found as MenuActionMessage;
+    });
+    expect(message).toMatchObject({
+      action: "add-to-group",
+      windowKey: state.windowKey,
+      tabId: 1,
+      nodeId: tabNode.id,
+    });
+  });
+
+  it("targets the tab recorded by the sidebar menu context", async () => {
+    const { api, controller } = await initializedFixture();
+    const state = await publicState(controller);
+    const tree = state.state.windows[state.windowKey];
+    const tabNode = findTabByTabId(tree, 3);
+    if (!tabNode) throw new Error("missing tab");
+    const response = await command(controller, "menu:context", { tabId: 3 });
+    expect(response.ok).toBe(true);
+    api.menus.onClicked.emit(
+      { menuItemId: "tabnest-add-to-group" },
+      await api.tabs.get(1),
+    );
+    const message = await vi.waitFor(() => {
+      const found = api.sentMessages.find(
+        (candidate) =>
+          (candidate as { type?: unknown }).type === "tabnest:menu-action",
+      );
+      if (!found) throw new Error("menu action not dispatched yet");
+      return found as MenuActionMessage;
+    });
+    expect(message).toMatchObject({
+      action: "add-to-group",
+      windowKey: state.windowKey,
+      tabId: 3,
+      nodeId: tabNode.id,
+    });
   });
 
   it("lets Firefox choose the new-tab URL", async () => {

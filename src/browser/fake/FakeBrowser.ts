@@ -6,6 +6,7 @@ import type {
   BrowserTab,
   BrowserTabGroup,
   BrowserWindow,
+  MenuCreateProperties,
 } from "../api";
 
 type Listener = (...args: never[]) => unknown;
@@ -454,6 +455,7 @@ export class FakeBrowser implements BrowserApi {
 
   readonly runtime = {
     sendMessage: async (message: unknown): Promise<unknown> => {
+      this.sentMessages.push(message);
       for (const listener of this.messageListeners) {
         const response = listener(
           message,
@@ -481,6 +483,8 @@ export class FakeBrowser implements BrowserApi {
     },
   };
 
+  readonly sentMessages: unknown[] = [];
+
   readonly action = {
     onClicked: new FakeEvent<(tab: BrowserTab) => void>(),
   };
@@ -496,6 +500,47 @@ export class FakeBrowser implements BrowserApi {
       this.sidebarOpen = !this.sidebarOpen;
     },
   };
+
+  readonly menus = {
+    create: (properties: MenuCreateProperties): string => {
+      const id = String(properties.id ?? this.nextMenuId);
+      this.nextMenuId += 1;
+      this.menuItems.set(id, { ...properties, id });
+      return id;
+    },
+    remove: async (menuId: string | number): Promise<void> => {
+      this.menuItems.delete(String(menuId));
+    },
+    update: async (
+      menuId: string | number,
+      properties: Partial<MenuCreateProperties>,
+    ): Promise<void> => {
+      const id = String(menuId);
+      const existing = this.menuItems.get(id);
+      if (existing) this.menuItems.set(id, { ...existing, ...properties });
+    },
+    overrideContext: (options: {
+      showDefaults?: boolean;
+      context?: "tab" | "bookmark";
+      tabId?: number;
+      bookmarkId?: string;
+    }): void => {
+      this.lastMenuContext = options;
+    },
+    onClicked: new FakeEvent<
+      (info: { menuItemId: string | number }, tab?: BrowserTab) => void
+    >(),
+    onHidden: new FakeEvent<() => void>(),
+  };
+
+  readonly menuItems = new Map<string, MenuCreateProperties>();
+  lastMenuContext: {
+    showDefaults?: boolean;
+    context?: "tab" | "bookmark";
+    tabId?: number;
+    bookmarkId?: string;
+  } | null = null;
+  private nextMenuId = 1;
 
   optionsPageOpened = false;
   sidebarOpen = false;

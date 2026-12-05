@@ -1,4 +1,4 @@
-import type { BrowserApi, BrowserWindow } from "@/browser/api";
+import type { BrowserApi, BrowserWindow, MenuClickInfo } from "@/browser/api";
 import { CommandError } from "@/core/errors";
 import {
   hydrateTreeFromNative,
@@ -47,10 +47,17 @@ import {
   isCommandMessage,
   type CommandMessage,
   type CommandResponse,
+  type MenuAction,
+  type MenuActionMessage,
   type PublicState,
   type SearchCommandResult,
   type StateUpdateMessage,
 } from "@/shared/messages";
+import {
+  MENU_ADD_TO_GROUP,
+  MENU_ADD_TO_NEW_GROUP,
+  TAB_MENU_IDS,
+} from "@/shared/menus";
 import { takeNativeSnapshot, syncWindowToNative } from "./sync";
 
 export interface ControllerOptions {
@@ -148,6 +155,13 @@ export class TabNestController {
   private initialized = false;
   private initPromise: Promise<void> | null = null;
   private listenersRegistered = false;
+  private menusRegistered = false;
+  /**
+   * The tab that was right-clicked most recently. The sidebar sets this just
+   * before opening the native menu, because the menu's click event does not
+   * carry a reliable tab when the menu is invoked from an extension page.
+   */
+  private menuContextTabId: number | null = null;
 
   constructor(options: ControllerOptions) {
     this.api = options.api;
@@ -314,6 +328,11 @@ export class TabNestController {
           return await this.commandUpdateSettings(args);
         case "search":
           return await this.commandSearch(args);
+        case "menu:context": {
+          const tabId = requireNumber(args, "tabId");
+          this.menuContextTabId = tabId;
+          return { ok: true };
+        }
         case "options:open":
           await this.api.runtime.openOptionsPage?.();
           return { ok: true };
@@ -925,6 +944,30 @@ export class TabNestController {
     });
   };
 
+  private readonly handleMenuClicked = (
+    info: MenuClickInfo,
+    tab?: { id: number },
+  ): void => {
+    const action: MenuAction | null =
+      info.menuItemId === MENU_ADD_TO_GROUP
+        ? "add-to-group"
+        : info.menuItemId === MENU_ADD_TO_NEW_GROUP
+          ? "add-to-new-group"
+          : null;
+    const tabId = this.menuContextTabId ?? tab?.id;
+    if (!action || tabId === undefined) return;
+    this.menuContextTabId = null;
+    void this.dispatchMenuAction(action, tabId);
+  };
+
+  private readonly handleMenuHidden = (): void => {
+    const menus = this.api.menus;
+    if (!menus) return;
+    for (const id of TAB_MENU_IDS) {
+      void menus.update(id, { visible: false }).catch(() => {});
+    }
+  };
+
   private readonly handleMessage = (
     message: unknown,
     _sender: unknown,
@@ -950,6 +993,68 @@ export class TabNestController {
     this.api.tabs.onDetached.addListener(this.handleTabDetached);
     this.api.action?.onClicked.addListener(this.handleActionClicked);
     this.api.runtime.onMessage.addListener(this.handleMessage);
+    this.registerMenus();
+  }
+
+  private registerMenus(): void {
+    const menus = this.api.menus;
+    if (!menus || this.menusRegistered) return;
+    this.menusRegistered = true;
+    const sidebarUrl = this.api.runtime.getURL("sidebar.html");
+    const sidebarUrlPattern = `${sidebarUrl}*`;
+    const viewTypes = ["sidebar", "tab", "popup"];
+    try {
+      menus.create({
+        id: MENU_ADD_TO_GROUP,
+        title: "Add to group",
+        contexts: ["page"],
+        documentUrlPatterns: [sidebarUrlPattern],
+        viewTypes,
+        visible: false,
+      });
+      menus.create({
+        id: MENU_ADD_TO_NEW_GROUP,
+        title: "Add to new group",
+        contexts: ["page"],
+        documentUrlPatterns: [sidebarUrlPattern],
+        viewTypes,
+        visible: false,
+      });
+    } catch (error) {
+      console.warn("[TabNest] could not create context menu items", error);
+    }
+    menus.onClicked.addListener(this.handleMenuClicked);
+    menus.onHidden.addListener(this.handleMenuHidden);
+  }
+
+  private async dispatchMenuAction(
+    action: MenuAction,
+    tabId: number,
+  ): Promise<void> {
+    try {
+      const tab = await this.api.tabs.get(tabId);
+      const window = await this.api.windows.get(tab.windowId);
+      const windowKey = await this.ensureWindowKey(window);
+      const tree = this.state.windows[windowKey];
+      const node = tree
+        ? Object.values(tree.nodes).find(
+            (candidate) =>
+              candidate.kind === "tab" && candidate.tabId === tabId,
+          )
+        : undefined;
+      if (!node) return;
+      const message: MenuActionMessage = {
+        type: "tabnest:menu-action",
+        action,
+        windowKey,
+        windowId: tab.windowId,
+        tabId,
+        nodeId: node.id,
+      };
+      await this.api.runtime.sendMessage(message);
+    } catch (error) {
+      console.warn("[TabNest] menu action failed", error);
+    }
   }
 
   private unregisterListeners(): void {
@@ -967,5 +1072,16 @@ export class TabNestController {
     this.api.tabs.onDetached.removeListener(this.handleTabDetached);
     this.api.action?.onClicked.removeListener(this.handleActionClicked);
     this.api.runtime.onMessage.removeListener(this.handleMessage);
+    const menus = this.api.menus;
+    if (menus) {
+      menus.onClicked.removeListener(this.handleMenuClicked);
+      menus.onHidden.removeListener(this.handleMenuHidden);
+      if (this.menusRegistered) {
+        for (const id of TAB_MENU_IDS) {
+          void menus.remove(id).catch(() => {});
+        }
+      }
+    }
+    this.menusRegistered = false;
   }
 }

@@ -151,6 +151,8 @@ video, audio, launcher, bookmark, page_action, tab, tools_menu
 
 There is no `tab_group` context. TabNest cannot add items to the native tab group context menu. Group actions must live in the extension sidebar or a toolbar popup.
 
+TabNest's sidebar opens a normal Firefox menu with `menus.overrideContext` instead of drawing its own popup. Firefox renders that menu, so it can extend beyond the sidebar and is not clipped by the panel width.
+
 ---
 
 ## 3. Sidebar API and vertical tabs

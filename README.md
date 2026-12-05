@@ -79,6 +79,8 @@ For daily use in your own profile:
 Right-click a tab for two quick actions. **Add to group** opens a searchable
 list of groups. **Add to new group** wraps the tab in a new group, opens the
 details panel, and focuses the group name field so it can be named immediately.
+The first menu is native Firefox UI opened through `menus.overrideContext`, so
+it renders outside the sidebar instead of being clipped by its width.
 
 If you do not want to hide the native tab bar, skip step 2. TabNest still works
 as a recursive organizer beside the native tabs.
@@ -137,7 +139,7 @@ screenshots in [docs/assets](docs/assets).
 
 ## Verification
 
-- `npm run verify` passes: TypeScript 7 typecheck, 127 unit and integration
+- `npm run verify` passes: TypeScript 7 typecheck, 130 unit and integration
   tests across 12 files, and a production Vite build.
 - `npm run test:e2e` installs the packaged extension into a temporary Firefox
   162 Developer Edition profile with Selenium, opens Alpha, Beta, and Gamma
@@ -145,7 +147,9 @@ screenshots in [docs/assets](docs/assets).
   that a single click activates a tab, creates a new tab from the plus button,
   adds tabs to groups through the right-click menu, loads the real sidebar
   panel, creates a native Firefox group, runs a search, adds a tag, and verifies
-  the state persisted to `storage.local`.
+  the state persisted to `storage.local`. It also checks that both native menu
+  actions are visible, that **Add to new group** focuses the naming field, and
+  that **Add to group** opens the picker with the right-clicked tab's siblings.
 - `web-ext lint` reports no errors or notices. The only warning is Solid's
   runtime assigning to `innerHTML`, which is a false positive for this build.
 

@@ -20,6 +20,7 @@ import type {
   Settings,
   WindowKey,
 } from "@/shared/messages";
+import { TAB_MENU_IDS } from "@/shared/menus";
 import type { CommandOutcome, SidebarApi } from "./api";
 import {
   countGroupTabs,
@@ -73,6 +74,10 @@ export function createSidebarStore(api: SidebarApi) {
   const [pendingRenameId, setPendingRenameId] = createSignal<NodeId | null>(
     null,
   );
+  const [groupPickerTabId, setGroupPickerTabId] = createSignal<NodeId | null>(
+    null,
+  );
+  let menuContextTabId: number | null = null;
 
   const tree = createMemo<WindowTree | null>(() => {
     const current = publicState();
@@ -108,6 +113,13 @@ export function createSidebarStore(api: SidebarApi) {
     const current = tree();
     if (!id || !current) return undefined;
     return current.nodes[id];
+  });
+  const groupPickerTab = createMemo<TabNode | undefined>(() => {
+    const id = groupPickerTabId();
+    const current = tree();
+    if (!id || !current) return undefined;
+    const node = current.nodes[id];
+    return isTab(node) ? node : undefined;
   });
   const stats = createMemo<SidebarStats>(() => {
     const current = tree();
@@ -146,10 +158,56 @@ export function createSidebarStore(api: SidebarApi) {
     setLoading(false);
   }
 
+  function setMenuItemsVisible(visible: boolean): void {
+    const menus = api.menus;
+    if (!menus) return;
+    for (const id of TAB_MENU_IDS) {
+      void menus.update(id, { visible }).catch(() => {});
+    }
+  }
+
+  function prepareTabMenu(tabId: number): void {
+    menuContextTabId = tabId;
+    setMenuItemsVisible(true);
+    void api.send("menu:context", { tabId });
+  }
+
+  function handleMenuShown(): void {
+    if (menuContextTabId === null) {
+      setMenuItemsVisible(false);
+      api.menus?.refresh?.();
+      return;
+    }
+    setMenuItemsVisible(true);
+    api.menus?.refresh?.();
+  }
+
+  function handleMenuHidden(): void {
+    menuContextTabId = null;
+    setMenuItemsVisible(false);
+  }
+
   function start(): () => void {
-    const unsubscribe = api.subscribe(applyPublicState);
+    const unsubscribeState = api.subscribe(applyPublicState);
+    const unsubscribeMenu = api.subscribeMenuActions((message) => {
+      if (message.windowKey !== windowKey()) return;
+      const node = tree()?.nodes[message.nodeId];
+      if (!isTab(node)) return;
+      if (message.action === "add-to-new-group") {
+        void createGroupFromTab(node);
+        return;
+      }
+      openGroupPicker(node);
+    });
+    api.menus?.onShown.addListener(handleMenuShown);
+    api.menus?.onHidden.addListener(handleMenuHidden);
     void refresh();
-    return unsubscribe;
+    return () => {
+      unsubscribeState();
+      unsubscribeMenu();
+      api.menus?.onShown.removeListener(handleMenuShown);
+      api.menus?.onHidden.removeListener(handleMenuHidden);
+    };
   }
 
   async function runCommand<T = unknown>(
@@ -342,6 +400,14 @@ export function createSidebarStore(api: SidebarApi) {
     setPendingRenameId(null);
   }
 
+  function openGroupPicker(tab: TabNode): void {
+    setGroupPickerTabId(tab.id);
+  }
+
+  function closeGroupPicker(): void {
+    setGroupPickerTabId(null);
+  }
+
   async function moveTabToGroup(
     tab: TabNode,
     groupId: NodeId,
@@ -486,6 +552,7 @@ export function createSidebarStore(api: SidebarApi) {
     scrollTarget,
     detailsOpen,
     pendingRenameId,
+    groupPickerTab,
     start,
     refresh,
     select,
@@ -510,9 +577,12 @@ export function createSidebarStore(api: SidebarApi) {
     dismissError,
     toggleDetails,
     clearPendingRename,
+    openGroupPicker,
+    closeGroupPicker,
     moveTabToGroup,
     createGroupFromTab,
     clearScrollTarget,
+    prepareTabMenu,
     urlTagsFor,
     groupPathFor,
     descendantTabCount,

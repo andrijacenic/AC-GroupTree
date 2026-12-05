@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import type { GroupNode, TabNode, TreeNode } from "@/core/types";
 import { getHostname, tagColor } from "@/core/tags";
 import type { SidebarStore } from "../store";
@@ -12,7 +12,6 @@ import {
   SpeakerIcon,
   UnloadedIcon,
 } from "./Icons";
-import TabContextMenu from "./TabContextMenu";
 import GroupPicker from "./GroupPicker";
 
 type DropPosition = "before" | "after" | "into";
@@ -40,9 +39,6 @@ export default function TreeView(props: TreeViewProps) {
   let dragId: string | null = null;
   const [overId, setOverId] = createSignal<string | null>(null);
   const [dropPosition, setDropPosition] = createSignal<DropPosition>("before");
-  const [contextTab, setContextTab] = createSignal<TabNode | null>(null);
-  const [contextPosition, setContextPosition] = createSignal({ x: 0, y: 0 });
-  const [groupPickerOpen, setGroupPickerOpen] = createSignal(false);
 
   function tagColorFor(tag: string): string {
     return store.tagRegistry()[tag]?.color ?? tagColor(tag);
@@ -89,31 +85,38 @@ export default function TreeView(props: TreeViewProps) {
     setDropPosition("before");
   }
 
-  function openTabContextMenu(event: MouseEvent, tab: TabNode): void {
-    event.preventDefault();
-    event.stopPropagation();
-    store.select(tab.id);
-    setContextPosition({ x: event.clientX, y: event.clientY });
-    setContextTab(tab);
-    setGroupPickerOpen(false);
-  }
-
-  function closeContextMenu(): void {
-    const tab = contextTab();
-    setContextTab(null);
-    setGroupPickerOpen(false);
-    if (tab) {
-      document.getElementById(`tn-node-${tab.id}`)?.focus();
+  function handleContextMenu(event: MouseEvent): void {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const row = target.closest<HTMLElement>(".tn-tab-row");
+    if (!row) return;
+    const nodeId = row.id.startsWith("tn-node-")
+      ? row.id.slice("tn-node-".length)
+      : "";
+    const node = store.tree()?.nodes[nodeId];
+    if (!node || node.kind !== "tab") return;
+    store.select(node.id);
+    if (!store.api.menus) {
+      return;
+    }
+    try {
+      store.prepareTabMenu(node.tabId);
+      store.api.menus.overrideContext({ showDefaults: false });
+    } catch (error) {
+      console.warn("[TabNest] could not open native tab menu", error);
     }
   }
 
-  function addToNewGroup(): void {
-    const tab = contextTab();
-    if (!tab) return;
-    setContextTab(null);
-    setGroupPickerOpen(false);
-    void store.createGroupFromTab(tab);
-  }
+  onMount(() => {
+    document.addEventListener("contextmenu", handleContextMenu, {
+      capture: true,
+    });
+  });
+  onCleanup(() => {
+    document.removeEventListener("contextmenu", handleContextMenu, {
+      capture: true,
+    });
+  });
 
   function TagChips(props: { tags: string[]; limit: number }) {
     const visible = () => props.tags.slice(0, props.limit);
@@ -250,7 +253,6 @@ export default function TreeView(props: TreeViewProps) {
           }
           event.currentTarget.focus();
         }}
-        onContextMenu={(event) => openTabContextMenu(event, tab)}
         onDblClick={() => store.activateTab(tab.tabId)}
         onDragStart={(event) => handleDragStart(event, tab)}
         onDragOver={(event) => handleDragOver(event, tab)}
@@ -375,23 +377,13 @@ export default function TreeView(props: TreeViewProps) {
           </p>
         </Show>
       </Show>
-      <Show when={contextTab()}>
+      <Show when={store.groupPickerTab()}>
         {(tab) => (
-          <Show
-            when={groupPickerOpen()}
-            fallback={
-              <TabContextMenu
-                tab={tab()}
-                x={contextPosition().x}
-                y={contextPosition().y}
-                onAddToGroup={() => setGroupPickerOpen(true)}
-                onAddToNewGroup={addToNewGroup}
-                onClose={closeContextMenu}
-              />
-            }
-          >
-            <GroupPicker store={store} tab={tab()} onClose={closeContextMenu} />
-          </Show>
+          <GroupPicker
+            store={store}
+            tab={tab()}
+            onClose={() => store.closeGroupPicker()}
+          />
         )}
       </Show>
     </div>

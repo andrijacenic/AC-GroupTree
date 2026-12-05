@@ -1,4 +1,4 @@
-import { Builder } from "selenium-webdriver";
+import { Builder, By } from "selenium-webdriver";
 import firefox from "selenium-webdriver/firefox.js";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -58,6 +58,72 @@ function checkpoint(result, name, detail) {
     detail,
     at: new Date().toISOString(),
   });
+}
+
+async function findTabRow(driver, title) {
+  return driver.findElement(
+    By.xpath(
+      `//div[contains(@class, "tn-tab-row")][contains(., ${JSON.stringify(title)})]`,
+    ),
+  );
+}
+
+async function openNativeTabMenu(driver, title) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      const row = await findTabRow(driver, title);
+      await driver.actions({ bridge: true }).contextClick(row).perform();
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      if (!String(error).toLowerCase().includes("stale")) throw error;
+      await driver.sleep(250);
+    }
+  }
+  if (lastError) throw lastError;
+  await driver.sleep(500);
+  await driver.setContext("chrome");
+  let menu = null;
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    menu = await driver.executeScript(`
+      const menu = document.getElementById("contentAreaContextMenu");
+      return {
+        open: menu?.state === "open",
+        items: menu
+          ? [...menu.querySelectorAll("menuitem")].map((item) => ({
+              id: item.id,
+              label: item.label,
+              hidden: item.hidden,
+            }))
+          : [],
+      };
+    `);
+    const actions = menu.items.filter(
+      (item) =>
+        item.label === "Add to group" || item.label === "Add to new group",
+    );
+    if (actions.length === 2 && actions.every((item) => !item.hidden)) break;
+    await driver.sleep(100);
+  }
+  return menu;
+}
+
+async function clickNativeMenuItem(driver, label) {
+  return driver.executeScript(`
+    const menu = document.getElementById("contentAreaContextMenu");
+    const item = menu
+      ? [...menu.querySelectorAll("menuitem")]
+          .find(
+            (candidate) =>
+              !candidate.hidden && candidate.label === ${JSON.stringify(label)},
+          )
+      : null;
+    if (!item) return { ok: false };
+    item.doCommand();
+    return { ok: true, id: item.id };
+  `);
 }
 
 const result = {
@@ -166,6 +232,8 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       result.checks.autoOpen.currentID === EXT_COMMAND,
       "The TabNest sidebar did not open after install",
     );
+    await driver.executeScript(`window.SidebarController.hide();`);
+    await driver.sleep(300);
 
     const titles = [
       ["Alpha", "first test tab"],
@@ -440,56 +508,36 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       if (sidebar) gBrowser.selectedTab = sidebar;
     `);
     await driver.setContext("content");
-    result.checks.contextMenu = await driver.executeScript(`
-      return (async () => {
-        const gamma = [...document.querySelectorAll(".tn-tab-row")]
-          .find((row) => row.innerText.includes("Gamma"));
-        if (!gamma) return { ok: false, error: "Gamma row missing" };
-        gamma.dispatchEvent(new MouseEvent("contextmenu", {
-          bubbles: true,
-          cancelable: true,
-          button: 2,
-          clientX: 120,
-          clientY: 120,
-        }));
-        await new Promise((resolve) => setTimeout(resolve, 150));
-        return {
-          ok: true,
-          items: [...document.querySelectorAll(".tn-context-menu .tn-menu-item")]
-            .map((item) => item.textContent.trim()),
-        };
-      })();
-    `);
+    result.checks.nativeMenu = await openNativeTabMenu(driver, "Gamma");
     assert(
-      result.checks.contextMenu.ok &&
-        result.checks.contextMenu.items.some((item) =>
-          item.includes("Add to group"),
+      result.checks.nativeMenu.open &&
+        result.checks.nativeMenu.items.some(
+          (item) => !item.hidden && item.label === "Add to group",
         ) &&
-        result.checks.contextMenu.items.some((item) =>
-          item.includes("Add to new group"),
+        result.checks.nativeMenu.items.some(
+          (item) => !item.hidden && item.label === "Add to new group",
         ),
-      `Tab context menu is missing actions: ${JSON.stringify(result.checks.contextMenu)}`,
+      `Native tab menu is missing TabNest actions: ${JSON.stringify(result.checks.nativeMenu)}`,
     );
+    result.checks.addToNewGroupClick = await clickNativeMenuItem(
+      driver,
+      "Add to new group",
+    );
+    await driver.sleep(800);
+    await driver.setContext("content");
     result.checks.addToNewGroup = await driver.executeScript(`
-      return (async () => {
-        const item = [...document.querySelectorAll(".tn-menu-item")]
-          .find((candidate) => candidate.textContent.includes("Add to new group"));
-        item?.click();
-        await new Promise((resolve) => setTimeout(resolve, 600));
-        const input = document.querySelector('input[aria-label="Group name"]');
-        return {
-          clicked: !!item,
-          focused: document.activeElement === input,
-          title: input?.value ?? null,
-          groupRow: input
-            ? [...document.querySelectorAll(".tn-group-row")]
-                .some((row) => row.innerText.includes(input.value))
-            : false,
-        };
-      })();
+      const input = document.querySelector('input[aria-label="Group name"]');
+      return {
+        focused: document.activeElement === input,
+        title: input?.value ?? null,
+        groupRow: input
+          ? [...document.querySelectorAll(".tn-group-row")]
+              .some((row) => row.innerText.includes(input.value))
+          : false,
+      };
     `);
     assert(
-      result.checks.addToNewGroup.clicked &&
+      result.checks.addToNewGroupClick.ok &&
         result.checks.addToNewGroup.focused &&
         result.checks.addToNewGroup.groupRow,
       `Add to new group did not open naming: ${JSON.stringify(result.checks.addToNewGroup)}`,
@@ -512,34 +560,30 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         result.checks.renameNewGroup.treeText.includes("Context Group"),
       "The new group could not be renamed",
     );
+    result.checks.nativeMenuAdd = await openNativeTabMenu(driver, "Alpha");
+    assert(
+      result.checks.nativeMenuAdd.open &&
+        result.checks.nativeMenuAdd.items.some(
+          (item) => !item.hidden && item.label === "Add to group",
+        ),
+      `Native tab menu is missing Add to group: ${JSON.stringify(result.checks.nativeMenuAdd)}`,
+    );
+    result.checks.addToGroupClick = await clickNativeMenuItem(
+      driver,
+      "Add to group",
+    );
+    await driver.sleep(800);
+    await driver.setContext("content");
     result.checks.addToGroup = await driver.executeScript(`
-      return (async () => {
-        const alpha = [...document.querySelectorAll(".tn-tab-row")]
-          .find((row) => row.innerText.includes("Alpha"));
-        if (!alpha) return { ok: false, error: "Alpha row missing" };
-        alpha.dispatchEvent(new MouseEvent("contextmenu", {
-          bubbles: true,
-          cancelable: true,
-          button: 2,
-          clientX: 140,
-          clientY: 160,
-        }));
-        await new Promise((resolve) => setTimeout(resolve, 150));
-        const item = [...document.querySelectorAll(".tn-menu-item")]
-          .find((candidate) => candidate.textContent.includes("Add to group"));
-        item?.click();
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        const search = document.querySelector(".tn-picker-search input");
-        return {
-          ok: true,
-          focused: document.activeElement === search,
-          options: [...document.querySelectorAll(".tn-picker-group")]
-            .map((option) => option.innerText),
-        };
-      })();
+      const search = document.querySelector(".tn-picker-search input");
+      return {
+        focused: document.activeElement === search,
+        options: [...document.querySelectorAll(".tn-picker-group")]
+          .map((option) => option.innerText),
+      };
     `);
     assert(
-      result.checks.addToGroup.ok &&
+      result.checks.addToGroupClick.ok &&
         result.checks.addToGroup.focused &&
         result.checks.addToGroup.options.some((option) =>
           option.includes("Context Group"),

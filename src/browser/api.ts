@@ -42,6 +42,39 @@ export interface BrowserMessageSender {
   tab?: BrowserTab;
 }
 
+export interface MenuClickInfo {
+  menuItemId: string | number;
+}
+
+export interface MenuCreateProperties {
+  id?: string;
+  title?: string;
+  contexts?: string[];
+  documentUrlPatterns?: string[];
+  viewTypes?: string[];
+  type?: "normal" | "separator";
+  visible?: boolean;
+}
+
+export interface BrowserMenus {
+  create(properties: MenuCreateProperties): string | number;
+  remove(menuId: string | number): Promise<void>;
+  update(
+    menuId: string | number,
+    properties: Partial<MenuCreateProperties>,
+  ): Promise<void>;
+  overrideContext(options: {
+    showDefaults?: boolean;
+    context?: "tab" | "bookmark";
+    tabId?: number;
+    bookmarkId?: string;
+  }): void;
+  onClicked: BrowserEvent<
+    (info: MenuClickInfo, tab?: BrowserTab) => void
+  >;
+  onHidden: BrowserEvent<() => void>;
+}
+
 export type BrowserMessageListener = (
   message: unknown,
   sender: BrowserMessageSender,
@@ -169,6 +202,7 @@ export interface BrowserApi {
     close(): Promise<void>;
     toggle?(): Promise<void>;
   };
+  menus?: BrowserMenus;
 }
 
 export function getBrowserApi(): BrowserApi {
