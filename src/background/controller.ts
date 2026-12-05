@@ -814,6 +814,10 @@ export class TabNestController {
       for (const [key, tree] of Object.entries(state.windows)) {
         if (tree.isPrivate) delete state.windows[key];
       }
+    } else {
+      for (const [key, tree] of Object.entries(state.windows)) {
+        if (tree.isPrivate && key !== windowKey) delete state.windows[key];
+      }
     }
     return {
       state,
@@ -912,6 +916,15 @@ export class TabNestController {
     this.scheduleRefresh(info.oldWindowId, 0);
   };
 
+  private readonly handleActionClicked = (): void => {
+    const opening = this.api.sidebarAction?.open();
+    if (opening) {
+      void opening.catch((error) => {
+        console.warn("[TabNest] could not open sidebar", error);
+      });
+    }
+  };
+
   private readonly handleMessage = (
     message: unknown,
     _sender: unknown,
@@ -935,6 +948,7 @@ export class TabNestController {
     this.api.tabs.onActivated.addListener(this.handleTabActivated);
     this.api.tabs.onAttached.addListener(this.handleTabAttached);
     this.api.tabs.onDetached.addListener(this.handleTabDetached);
+    this.api.action?.onClicked.addListener(this.handleActionClicked);
     this.api.runtime.onMessage.addListener(this.handleMessage);
   }
 
@@ -951,6 +965,7 @@ export class TabNestController {
     this.api.tabs.onActivated.removeListener(this.handleTabActivated);
     this.api.tabs.onAttached.removeListener(this.handleTabAttached);
     this.api.tabs.onDetached.removeListener(this.handleTabDetached);
+    this.api.action?.onClicked.removeListener(this.handleActionClicked);
     this.api.runtime.onMessage.removeListener(this.handleMessage);
   }
 }

@@ -98,6 +98,9 @@ export class FakeBrowser implements BrowserApi {
       if (!window) throw new Error(`Window ${windowId} not found`);
       return cloneWindow(window);
     },
+    getCurrent: async (): Promise<BrowserWindow> => {
+      return this.windows.getLastFocused();
+    },
     getLastFocused: async (): Promise<BrowserWindow> => {
       const focused = [...this.windowsById.values()].find(
         (window) => window.focused,
@@ -478,7 +481,21 @@ export class FakeBrowser implements BrowserApi {
     },
   };
 
+  readonly action = {
+    onClicked: new FakeEvent<(tab: BrowserTab) => void>(),
+  };
+
+  readonly sidebarAction = {
+    open: async (): Promise<void> => {
+      this.sidebarOpen = true;
+    },
+    close: async (): Promise<void> => {
+      this.sidebarOpen = false;
+    },
+  };
+
   optionsPageOpened = false;
+  sidebarOpen = false;
 
   addWindow(
     overrides: Partial<Pick<BrowserWindow, "id" | "incognito" | "focused" | "type">> = {},

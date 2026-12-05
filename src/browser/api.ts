@@ -55,6 +55,7 @@ export interface BrowserApi {
       windowTypes?: string[];
     }): Promise<BrowserWindow[]>;
     get(windowId: number): Promise<BrowserWindow>;
+    getCurrent(): Promise<BrowserWindow>;
     getLastFocused(options?: {
       windowTypes?: string[];
     }): Promise<BrowserWindow>;
@@ -159,6 +160,13 @@ export interface BrowserApi {
     getURL(path: string): string;
     openOptionsPage?(): Promise<void>;
     lastError?: { message?: string };
+  };
+  action?: {
+    onClicked: BrowserEvent<(tab: BrowserTab) => void>;
+  };
+  sidebarAction?: {
+    open(): Promise<void>;
+    close(): Promise<void>;
   };
 }
 

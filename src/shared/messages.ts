@@ -8,6 +8,8 @@ import type {
   WindowKey,
 } from "@/core/types";
 
+export type { Settings, WindowKey } from "@/core/types";
+
 export type CommandName =
   | "state:get"
   | "group:create"
