@@ -19,6 +19,7 @@ import {
 } from "./Icons";
 import GroupPicker from "./GroupPicker";
 import GroupContextMenu from "./GroupContextMenu";
+import TabContextMenu from "./TabContextMenu";
 
 type DropPosition = "before" | "after" | "into";
 type RowDragEvent = DragEvent & { currentTarget: HTMLDivElement };
@@ -47,6 +48,11 @@ export default function TreeView(props: TreeViewProps) {
   const [dropPosition, setDropPosition] = createSignal<DropPosition>("before");
   const [groupMenu, setGroupMenu] = createSignal<{
     group: GroupNode;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [tabMenu, setTabMenu] = createSignal<{
+    tab: TabNode;
     x: number;
     y: number;
   } | null>(null);
@@ -121,6 +127,7 @@ export default function TreeView(props: TreeViewProps) {
       const x = event.clientX || rect.left + 24;
       const y = event.clientY || rect.top + rect.height / 2;
       store.select(node.id);
+      setTabMenu(null);
       setGroupMenu({ group: node, x, y });
       return;
     }
@@ -131,16 +138,14 @@ export default function TreeView(props: TreeViewProps) {
       : "";
     const node = store.tree()?.nodes[nodeId];
     if (!node || node.kind !== "tab") return;
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = row.getBoundingClientRect();
+    const x = event.clientX || rect.left + 24;
+    const y = event.clientY || rect.top + rect.height / 2;
     store.select(node.id);
-    if (!store.api.menus) {
-      return;
-    }
-    try {
-      store.prepareTabMenu(node.tabId);
-      store.api.menus.overrideContext({ showDefaults: false });
-    } catch (error) {
-      console.warn("[AC-GroupTree] could not open native tab menu", error);
-    }
+    setGroupMenu(null);
+    setTabMenu({ tab: node, x, y });
   }
 
   onMount(() => {
@@ -331,6 +336,7 @@ export default function TreeView(props: TreeViewProps) {
         }}
         style={`--tn-depth:${props.depth}`}
         role="treeitem"
+        aria-haspopup="menu"
         aria-level={props.depth + 1}
         aria-selected={store.selectedId() === tab.id}
         aria-current={active() ? "page" : undefined}
@@ -509,6 +515,21 @@ export default function TreeView(props: TreeViewProps) {
               const groupId = menu().group.id;
               setGroupMenu(null);
               document.getElementById(`tn-node-${groupId}`)?.focus();
+            }}
+          />
+        )}
+      </Show>
+      <Show when={tabMenu()}>
+        {(menu) => (
+          <TabContextMenu
+            store={store}
+            tab={menu().tab}
+            x={menu().x}
+            y={menu().y}
+            onClose={() => {
+              const tabId = menu().tab.id;
+              setTabMenu(null);
+              document.getElementById(`tn-node-${tabId}`)?.focus();
             }}
           />
         )}

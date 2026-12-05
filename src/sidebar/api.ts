@@ -1,10 +1,8 @@
 import type {
   CommandMessage,
   CommandName,
-  MenuActionMessage,
   PublicState,
 } from "@/shared/messages";
-import { isMenuActionMessage } from "@/shared/messages";
 
 /**
  * The subset of the Firefox `browser` namespace the sidebar needs. Keeping a
@@ -25,27 +23,6 @@ export interface SidebarBrowser {
   sidebarAction?: {
     close(): Promise<void>;
   };
-  menus?: {
-    overrideContext(options: {
-      showDefaults?: boolean;
-      context?: "tab" | "bookmark";
-      tabId?: number;
-      bookmarkId?: string;
-    }): void;
-    update(
-      menuId: string,
-      properties: { visible?: boolean },
-    ): Promise<void>;
-    refresh?(): void;
-    onShown: {
-      addListener(listener: () => void): void;
-      removeListener(listener: () => void): void;
-    };
-    onHidden: {
-      addListener(listener: () => void): void;
-      removeListener(listener: () => void): void;
-    };
-  };
 }
 
 export type CommandOutcome<T = unknown> =
@@ -53,7 +30,6 @@ export type CommandOutcome<T = unknown> =
   | { ok: false; error: string; code?: string };
 
 export type StateSubscriber = (publicState: PublicState) => void;
-export type MenuActionSubscriber = (message: MenuActionMessage) => void;
 
 export function isPublicState(value: unknown): value is PublicState {
   if (!value || typeof value !== "object") return false;
@@ -117,7 +93,6 @@ export function resolveBrowser(): SidebarBrowser | null {
 
 export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
   const available = browser !== null;
-  const menus = browser?.menus ?? null;
 
   async function send<T = unknown>(
     command: CommandName,
@@ -190,28 +165,13 @@ export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
     };
   }
 
-  function subscribeMenuActions(
-    subscriber: MenuActionSubscriber,
-  ): () => void {
-    if (!browser) return () => {};
-    const listener = (message: unknown): void => {
-      if (isMenuActionMessage(message)) subscriber(message);
-    };
-    browser.runtime.onMessage.addListener(listener);
-    return () => {
-      browser.runtime.onMessage.removeListener(listener);
-    };
-  }
-
   return {
     available,
-    menus,
     send,
     currentWindowId,
     closeSidebar,
     getState,
     subscribe,
-    subscribeMenuActions,
   };
 }
 

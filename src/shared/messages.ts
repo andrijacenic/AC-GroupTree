@@ -23,6 +23,8 @@ export type CommandName =
   | "tab:activate"
   | "tab:close"
   | "tab:create"
+  | "tab:setPinned"
+  | "tab:setMuted"
   | "tag:add"
   | "tag:remove"
   | "tag:rename"
@@ -31,7 +33,6 @@ export type CommandName =
   | "search"
   | "search:open"
   | "search:close"
-  | "menu:context"
   | "options:open";
 
 export interface CommandMessage {
@@ -54,33 +55,6 @@ export type CommandResponse =
 export interface StateUpdateMessage {
   type: "acgrouptree:state";
   publicState: PublicState;
-}
-
-export type MenuAction = "add-to-group" | "add-to-new-group";
-
-export interface MenuActionMessage {
-  type: "acgrouptree:menu-action";
-  action: MenuAction;
-  windowKey: WindowKey;
-  windowId: number;
-  tabId: number;
-  nodeId: NodeId;
-}
-
-export function isMenuActionMessage(
-  value: unknown,
-): value is MenuActionMessage {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Partial<MenuActionMessage>;
-  return (
-    candidate.type === "acgrouptree:menu-action" &&
-    (candidate.action === "add-to-group" ||
-      candidate.action === "add-to-new-group") &&
-    typeof candidate.windowKey === "string" &&
-    typeof candidate.windowId === "number" &&
-    typeof candidate.tabId === "number" &&
-    typeof candidate.nodeId === "string"
-  );
 }
 
 export interface CommandErrorInfo {
@@ -158,6 +132,16 @@ export interface ActivateTabArgs {
 export interface CloseTabArgs {
   windowKey: WindowKey;
   nodeId: NodeId;
+}
+
+export interface SetTabPinnedArgs {
+  tabId: number;
+  pinned: boolean;
+}
+
+export interface SetTabMutedArgs {
+  tabId: number;
+  muted: boolean;
 }
 
 export interface CreateTabArgs {

@@ -1,4 +1,9 @@
-import type { BrowserApi, BrowserTab, BrowserTabGroup } from "@/browser/api";
+import {
+  isTabMuted,
+  type BrowserApi,
+  type BrowserTab,
+  type BrowserTabGroup,
+} from "@/browser/api";
 import { diffProjection } from "@/core/projection";
 import { isGroupColor } from "@/core/settings";
 import type {
@@ -39,7 +44,7 @@ function toNativeTab(tab: BrowserTab): NativeTab {
     favIconUrl: tab.favIconUrl ?? "",
     discarded: tab.discarded,
     audible: tab.audible,
-    muted: tab.muted,
+    muted: isTabMuted(tab),
     splitViewId:
       typeof tab.splitViewId === "number" && tab.splitViewId >= 0
         ? tab.splitViewId

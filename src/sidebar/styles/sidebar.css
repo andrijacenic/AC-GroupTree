@@ -952,17 +952,23 @@ button.tn-tag-chip:hover {
   gap: 5px;
 }
 
+.tn-action-grid-primary {
+  align-items: center;
+}
+
+.tn-action-grid-danger {
+  padding-top: 7px;
+  border-top: 1px solid var(--tn-border);
+}
+
 .tn-nested-note {
   display: flex;
   align-items: center;
+  margin: 0;
   padding: 4px 2px;
   color: var(--tn-text-muted);
   font-size: 11px;
   line-height: 1.35;
-}
-
-.tn-delete-group {
-  align-self: flex-start;
 }
 
 /* Context menu ------------------------------------------------------------ */

@@ -82,7 +82,6 @@ function createFakeApi(initialState: PublicState): {
   const sent: Array<{ command: string; args: Record<string, unknown> }> = [];
   const api = {
     available: true,
-    menus: null,
     send: async (command: string, args: Record<string, unknown> = {}) => {
       sent.push({ command, args });
       if (command === "group:collapse") {
@@ -144,7 +143,6 @@ function createFakeApi(initialState: PublicState): {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    subscribeMenuActions: () => () => {},
   } as unknown as SidebarApi;
   return {
     api,
@@ -294,6 +292,56 @@ describe("sidebar group actions", () => {
             entry.args.groupId === "g1",
         ),
       ).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("opens tab details and runs tab context actions", async () => {
+    const { initialState } = hiddenTabFixture();
+    const { store, sent, cleanup } = createTestStore(initialState);
+    try {
+      await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+      const tab = store.tree()?.nodes.t1;
+      if (tab?.kind !== "tab") throw new Error("missing tab");
+
+      store.editTab(tab);
+      expect(store.detailsOpen()).toBe(true);
+      expect(store.selectedId()).toBe("t1");
+      expect(store.scrollTarget()).toEqual({ nodeId: "t1", focus: false });
+
+      store.setTabPinned(tab, true);
+      store.setTabMuted(tab, true);
+      await vi.waitFor(() => {
+        expect(
+          sent.some(
+            (entry) =>
+              entry.command === "tab:setPinned" &&
+              entry.args.tabId === 2 &&
+              entry.args.pinned === true,
+          ),
+        ).toBe(true);
+        expect(
+          sent.some(
+            (entry) =>
+              entry.command === "tab:setMuted" &&
+              entry.args.tabId === 2 &&
+              entry.args.muted === true,
+          ),
+        ).toBe(true);
+      });
+
+      await expect(store.removeTabFromGroup(tab)).resolves.toBe(true);
+      expect(
+        sent.some(
+          (entry) =>
+            entry.command === "node:moveToParent" &&
+            entry.args.nodeId === "t1" &&
+            entry.args.parentId === null,
+        ),
+      ).toBe(true);
+      expect(store.selectedId()).toBe("t1");
+      expect(store.scrollTarget()).toEqual({ nodeId: "t1", focus: true });
     } finally {
       cleanup();
     }

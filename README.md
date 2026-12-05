@@ -107,11 +107,12 @@ For daily use in your own profile:
    page's **Change shortcuts** button or Firefox's extension shortcut
    settings.
 
-Right-click a tab for two quick actions. **Add to group** opens a searchable
-list of groups. **Add to new group** wraps the tab in a new group, opens the
-details panel, and focuses the group name field so it can be named immediately.
-The first menu is native Firefox UI opened through `menus.overrideContext`, so
-it renders outside the sidebar instead of being clipped by its width.
+Right-click a tab for a custom menu with **Pin/Unpin tab**, **Mute/Unmute tab**,
+**New tab in group**, group assignment, **Tab details**, and **Close tab**.
+**Add to group** opens a searchable list of groups, **Add to
+new group** wraps the tab in a new group and focuses its name field, and
+**Remove from group** moves a nested tab back to the root. The menu uses the
+same keyboard navigation and viewport clamping as the group menu.
 
 Right-click a group for **Edit group**, which opens the details panel and
 focuses the group name, plus new tab, new subgroup, collapse/expand, native
@@ -183,8 +184,8 @@ screenshots in [docs/assets](docs/assets).
 
 ## Verification
 
-- `npm run verify` passes: TypeScript 7 typecheck, 140 unit and integration
-  tests across 14 files, and a production Vite build.
+- `npm run verify` passes: TypeScript 7 typecheck, 167 unit and integration
+  tests across 17 files, and a production Vite build.
 - GitHub Actions runs `npm run verify` and `npm run test:e2e` on every push to
   `main` and every pull request. The E2E job installs Firefox and geckodriver
   before running the Selenium suite. Require both jobs in branch protection.
@@ -194,9 +195,9 @@ screenshots in [docs/assets](docs/assets).
   activates a tab, creates a new tab from the header button,
   adds tabs to groups through the right-click menu, loads the real sidebar
   panel, creates a native Firefox group, runs a search, adds a tag, and verifies
-  the state persisted to `storage.local`. It also checks that both native menu
-  actions are visible, that **Add to new group** focuses the naming field, and
-  that **Add to group** opens the picker with the right-clicked tab's siblings.
+  the state persisted to `storage.local`. It also checks the custom tab menu's
+  action order, pin/mute state, remove-from-group and both group assignment
+  flows, and that **Tab details** selects the tab.
   Finally it confirms the native vertical strip is hidden and AC-GroupTree opens
   at 200px, drags the splitter to confirm the panel resizes, switches to
   horizontal tabs, and verifies AC-GroupTree is hidden while the native

@@ -60,72 +60,6 @@ function checkpoint(result, name, detail) {
   });
 }
 
-async function findTabRow(driver, title) {
-  return driver.findElement(
-    By.xpath(
-      `//div[contains(@class, "tn-tab-row")][contains(., ${JSON.stringify(title)})]`,
-    ),
-  );
-}
-
-async function openNativeTabMenu(driver, title) {
-  let lastError = null;
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    try {
-      const row = await findTabRow(driver, title);
-      await driver.actions({ bridge: true }).contextClick(row).perform();
-      lastError = null;
-      break;
-    } catch (error) {
-      lastError = error;
-      if (!String(error).toLowerCase().includes("stale")) throw error;
-      await driver.sleep(250);
-    }
-  }
-  if (lastError) throw lastError;
-  await driver.sleep(500);
-  await driver.setContext("chrome");
-  let menu = null;
-  for (let attempt = 0; attempt < 12; attempt += 1) {
-    menu = await driver.executeScript(`
-      const menu = document.getElementById("contentAreaContextMenu");
-      return {
-        open: menu?.state === "open",
-        items: menu
-          ? [...menu.querySelectorAll("menuitem")].map((item) => ({
-              id: item.id,
-              label: item.label,
-              hidden: item.hidden,
-            }))
-          : [],
-      };
-    `);
-    const actions = menu.items.filter(
-      (item) =>
-        item.label === "Add to group" || item.label === "Add to new group",
-    );
-    if (actions.length === 2 && actions.every((item) => !item.hidden)) break;
-    await driver.sleep(100);
-  }
-  return menu;
-}
-
-async function clickNativeMenuItem(driver, label) {
-  return driver.executeScript(`
-    const menu = document.getElementById("contentAreaContextMenu");
-    const item = menu
-      ? [...menu.querySelectorAll("menuitem")]
-          .find(
-            (candidate) =>
-              !candidate.hidden && candidate.label === ${JSON.stringify(label)},
-          )
-      : null;
-    if (!item) return { ok: false };
-    item.doCommand();
-    return { ok: true, id: item.id };
-  `);
-}
-
 async function dragTreeRow(driver, sourceId, targetId, targetPosition) {
   const started = await driver.executeScript(`
     const source = document.getElementById("tn-node-" + ${JSON.stringify(sourceId)});
@@ -933,6 +867,36 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         item.click();
         return { ok: true };
       `);
+    const openTabMenu = async (title) =>
+      driver.executeScript(`
+        const row = [...document.querySelectorAll(".tn-tab-row")]
+          .find((candidate) => candidate.innerText.includes(${JSON.stringify(title)}));
+        if (!row) return { ok: false };
+        row.scrollIntoView({ block: "nearest" });
+        const rect = row.getBoundingClientRect();
+        row.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: rect.left + 18,
+            clientY: rect.top + 10,
+            button: 2,
+          }),
+        );
+        return { ok: true };
+      `);
+    const clickTabMenuItem = async (label) =>
+      driver.executeScript(`
+        const menu = document.querySelector(".tn-context-menu");
+        const item = menu
+          ? [...menu.querySelectorAll('[role="menuitem"]')].find(
+              (candidate) => candidate.textContent.trim() === ${JSON.stringify(label)},
+            )
+          : null;
+        if (!item) return { ok: false };
+        item.click();
+        return { ok: true };
+      `);
 
     result.checks.groupMenuOpen = await openGroupMenu();
     assert(result.checks.groupMenuOpen.ok, "Could not open the group context menu");
@@ -1001,6 +965,12 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
             text: button.textContent.trim(),
             icon: !!button.querySelector("svg"),
           })),
+        primary: [...document.querySelectorAll(
+          ".tn-inspector .tn-action-grid-primary button[aria-label]",
+        )].map((button) => button.getAttribute("aria-label")),
+        danger: [...document.querySelectorAll(
+          ".tn-inspector .tn-action-grid-danger button[aria-label]",
+        )].map((button) => button.getAttribute("aria-label")),
       };
     `);
     const detailButtons = new Map(
@@ -1028,6 +998,24 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         `Details action ${label} is not an icon with a tooltip: ${JSON.stringify(button)}`,
       );
     }
+    assert(
+      JSON.stringify(result.checks.groupDetailIcons.primary) ===
+        JSON.stringify([
+          "Collapse group",
+          "New tab in group",
+          "New subgroup",
+          "Detach native sync",
+        ]),
+      `Group details actions are out of order: ${JSON.stringify(result.checks.groupDetailIcons.primary)}`,
+    );
+    assert(
+      JSON.stringify(result.checks.groupDetailIcons.danger) ===
+        JSON.stringify([
+          "Delete group, keep tabs",
+          "Delete group and close tabs",
+        ]),
+      `Delete actions are out of order: ${JSON.stringify(result.checks.groupDetailIcons.danger)}`,
+    );
     checkpoint(result, "group-detail-icons", result.checks.groupDetailIcons);
 
     result.checks.groupMenuCollapseOpen = await openGroupMenu();
@@ -1328,10 +1316,10 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
           win.HTMLInputElement.prototype,
           "value",
         ).set;
-        const tabRow =
-          [...doc.querySelectorAll(".tn-tab-row")].find((row) =>
-            row.innerText.includes("Gamma"),
-          ) ?? doc.querySelector(".tn-tab-row");
+        const tabRow = [...doc.querySelectorAll(".tn-tab-row")].find((row) =>
+          row.innerText.includes("Alpha"),
+        );
+        if (!tabRow) return { ok: false, error: "Alpha tab row missing" };
         tabRow.click();
         await new Promise((resolve) => setTimeout(resolve, 250));
         const details = doc.querySelector('[aria-label="Toggle tab details"]');
@@ -1356,6 +1344,9 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
               text: button.textContent.trim(),
               icon: !!button.querySelector("svg"),
             })),
+          actionOrder: [...doc.querySelectorAll(
+            ".tn-inspector .tn-action-grid-primary button[aria-label]",
+          )].map((button) => button.getAttribute("aria-label")),
         };
       })();
     `);
@@ -1374,6 +1365,11 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         `Tab details action ${label} is not an icon with a tooltip: ${JSON.stringify(button)}`,
       );
     }
+    assert(
+      JSON.stringify(result.checks.tag.actionOrder) ===
+        JSON.stringify(["Activate tab", "New tab in group", "Close tab"]),
+      `Tab details actions are out of order: ${JSON.stringify(result.checks.tag.actionOrder)}`,
+    );
     checkpoint(result, "tag-verified");
 
     result.checks.collapseSetup = await driver.executeScript(`
@@ -1589,45 +1585,66 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     assert(result.checks.persisted.hasTag, "Tag was not persisted");
     checkpoint(result, "persistence-verified");
 
-    await driver.setContext("chrome");
-    await driver.executeScript(`
-      const sidebar = [...gBrowser.tabs].find((tab) =>
-        tab.linkedBrowser.currentURI.spec.includes("/sidebar.html"),
-      );
-      if (sidebar) gBrowser.selectedTab = sidebar;
-    `);
-    await driver.setContext("content");
-    result.checks.nativeMenu = await openNativeTabMenu(driver, "Gamma");
-    assert(
-      result.checks.nativeMenu.open &&
-        result.checks.nativeMenu.items.some(
-          (item) => !item.hidden && item.label === "Add to group",
-        ) &&
-        result.checks.nativeMenu.items.some(
-          (item) => !item.hidden && item.label === "Add to new group",
-        ),
-      `Native tab menu is missing AC-GroupTree actions: ${JSON.stringify(result.checks.nativeMenu)}`,
-    );
-    result.checks.addToNewGroupClick = await clickNativeMenuItem(
+    result.checks.tabMenuOpen = await openTabMenu("Alpha");
+    assert(result.checks.tabMenuOpen.ok, "Could not open the tab context menu");
+    result.checks.tabMenuItems = await waitFor(
       driver,
+      `const menu = document.querySelector(".tn-context-menu");
+       if (!menu) return false;
+       return {
+         label: menu.getAttribute("aria-label"),
+         items: [...menu.querySelectorAll('[role="menuitem"]')].map((item) => ({
+           label: item.textContent.trim(),
+           icon: !!item.querySelector("svg"),
+         })),
+       };`,
+      5000,
+    );
+    const tabMenuLabels = result.checks.tabMenuItems.items.map(
+      (item) => item.label,
+    );
+    assert(
+      JSON.stringify(tabMenuLabels) ===
+        JSON.stringify([
+          "Pin tab",
+          "Mute tab",
+          "New tab in group",
+          "Add to group",
+          "Add to new group",
+          "Remove from group",
+          "Tab details",
+          "Close tab",
+        ]),
+      `Tab context menu items are out of order: ${JSON.stringify(result.checks.tabMenuItems)}`,
+    );
+    assert(
+      result.checks.tabMenuItems.items.every((item) => item.icon),
+      `Tab context menu items are missing icons: ${JSON.stringify(result.checks.tabMenuItems)}`,
+    );
+    checkpoint(result, "tab-context-menu", result.checks.tabMenuItems);
+
+    result.checks.addToNewGroupClick = await clickTabMenuItem(
       "Add to new group",
     );
-    await driver.sleep(800);
-    await driver.setContext("content");
-    result.checks.addToNewGroup = await driver.executeScript(`
-      const input = document.querySelector('input[aria-label="Group name"]');
-      return {
-        focused: document.activeElement === input,
-        title: input?.value ?? null,
-        groupRow: input
-          ? [...document.querySelectorAll(".tn-group-row")]
-              .some((row) => row.innerText.includes(input.value))
-          : false,
-      };
-    `);
     assert(
-      result.checks.addToNewGroupClick.ok &&
-        result.checks.addToNewGroup.focused &&
+      result.checks.addToNewGroupClick.ok,
+      "Could not click Add to new group",
+    );
+    result.checks.addToNewGroup = await waitFor(
+      driver,
+      `const input = document.querySelector('input[aria-label="Group name"]');
+       return input && document.activeElement === input
+         ? {
+             focused: true,
+             title: input.value,
+             groupRow: [...document.querySelectorAll(".tn-group-row")]
+               .some((row) => row.innerText.includes(input.value)),
+           }
+         : false;`,
+      5000,
+    );
+    assert(
+      result.checks.addToNewGroup.focused &&
         result.checks.addToNewGroup.groupRow,
       `Add to new group did not open naming: ${JSON.stringify(result.checks.addToNewGroup)}`,
     );
@@ -1649,31 +1666,82 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         result.checks.renameNewGroup.treeText.includes("Context Group"),
       "The new group could not be renamed",
     );
-    result.checks.nativeMenuAdd = await openNativeTabMenu(driver, "Alpha");
-    assert(
-      result.checks.nativeMenuAdd.open &&
-        result.checks.nativeMenuAdd.items.some(
-          (item) => !item.hidden && item.label === "Add to group",
-        ),
-      `Native tab menu is missing Add to group: ${JSON.stringify(result.checks.nativeMenuAdd)}`,
-    );
-    result.checks.addToGroupClick = await clickNativeMenuItem(
+
+    result.checks.tabRemoveOpen = await openTabMenu("Beta");
+    assert(result.checks.tabRemoveOpen.ok, "Could not open the Beta tab menu");
+    result.checks.tabRemoveClick = await clickTabMenuItem("Remove from group");
+    assert(result.checks.tabRemoveClick.ok, "Could not click Remove from group");
+    result.checks.tabRemove = await waitFor(
       driver,
-      "Add to group",
+      `return (async () => {
+        const response = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!response.ok) return false;
+        const publicState = response.publicState;
+        const tree = publicState.state.windows[publicState.windowKey];
+        const beta = Object.values(tree.nodes).find(
+          (node) => node.kind === "tab" && node.title === "Beta",
+        );
+        const betaRow = beta && document.getElementById("tn-node-" + beta.id);
+        const depth = betaRow?.style.getPropertyValue("--tn-depth");
+        return beta && beta.parentId === null && depth === "0"
+          ? {
+              parentId: beta.parentId,
+              rootIndex: tree.root.indexOf(beta.id),
+              depth,
+            }
+          : false;
+      })();`,
+      5000,
     );
-    await driver.sleep(800);
-    await driver.setContext("content");
-    result.checks.addToGroup = await driver.executeScript(`
-      const search = document.querySelector(".tn-picker-search input");
-      return {
-        focused: document.activeElement === search,
-        options: [...document.querySelectorAll(".tn-picker-group")]
-          .map((option) => option.innerText),
-      };
-    `);
+    checkpoint(result, "tab-remove-from-group", result.checks.tabRemove);
+
+    result.checks.tabRootMenuOpen = await openTabMenu("Beta");
     assert(
-      result.checks.addToGroupClick.ok &&
-        result.checks.addToGroup.focused &&
+      result.checks.tabRootMenuOpen.ok,
+      "Could not reopen the Beta tab menu",
+    );
+    result.checks.tabRootMenuItems = await waitFor(
+      driver,
+      `const menu = document.querySelector(".tn-context-menu");
+       return menu
+         ? [...menu.querySelectorAll('[role="menuitem"]')].map((item) =>
+             item.textContent.trim(),
+           )
+         : false;`,
+      5000,
+    );
+    assert(
+      JSON.stringify(result.checks.tabRootMenuItems) ===
+        JSON.stringify([
+          "Pin tab",
+          "Mute tab",
+          "Add to group",
+          "Add to new group",
+          "Tab details",
+          "Close tab",
+        ]),
+      `Root tab menu items are out of order: ${JSON.stringify(result.checks.tabRootMenuItems)}`,
+    );
+    result.checks.addToGroupClick = await clickTabMenuItem("Add to group");
+    assert(result.checks.addToGroupClick.ok, "Could not click Add to group");
+    result.checks.addToGroup = await waitFor(
+      driver,
+      `const search = document.querySelector(".tn-picker-search input");
+       return search
+         ? {
+             focused: document.activeElement === search,
+             options: [...document.querySelectorAll(".tn-picker-group")]
+               .map((option) => option.innerText),
+           }
+         : false;`,
+      5000,
+    );
+    assert(
+      result.checks.addToGroup.focused &&
         result.checks.addToGroup.options.some((option) =>
           option.includes("Context Group"),
         ),
@@ -1701,8 +1769,9 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       result.checks.searchGroup.ok && result.checks.searchGroup.count === 1,
       `Group search did not narrow to Context Group: ${JSON.stringify(result.checks.searchGroup)}`,
     );
-    result.checks.contextState = await driver.executeScript(`
-      return (async () => {
+    result.checks.contextState = await waitFor(
+      driver,
+      `return (async () => {
         const response = await window.browser.runtime.sendMessage({
           type: "acgrouptree:command",
           command: "state:get",
@@ -1715,19 +1784,128 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
           .find((node) => node.kind === "group" && node.title === "Context Group");
         const alpha = Object.values(tree.nodes)
           .find((node) => node.kind === "tab" && node.title === "Alpha");
-        return {
-          ok: true,
-          groupId: group?.id ?? null,
-          alphaParent: alpha?.parentId ?? null,
-          same: !!(group && alpha && alpha.parentId === group.id),
-        };
-      })();
-    `);
+        const beta = Object.values(tree.nodes)
+          .find((node) => node.kind === "tab" && node.title === "Beta");
+        return group &&
+          alpha?.parentId === group.id &&
+          beta?.parentId === group.id
+          ? {
+              groupId: group.id,
+              alphaParent: alpha.parentId,
+              betaParent: beta.parentId,
+            }
+          : false;
+      })();`,
+      5000,
+    );
     assert(
-      result.checks.contextState.ok && result.checks.contextState.same,
-      `Tab was not moved into the selected group: ${JSON.stringify(result.checks.contextState)}`,
+      result.checks.contextState.alphaParent ===
+        result.checks.contextState.groupId &&
+        result.checks.contextState.betaParent ===
+          result.checks.contextState.groupId,
+      `Tabs were not moved into the selected group: ${JSON.stringify(result.checks.contextState)}`,
     );
     checkpoint(result, "context-menu-grouping", result.checks.contextState);
+
+    result.checks.pinTabOpen = await openTabMenu("Gamma");
+    assert(result.checks.pinTabOpen.ok, "Could not open the Gamma tab menu");
+    result.checks.pinTabClick = await clickTabMenuItem("Pin tab");
+    assert(result.checks.pinTabClick.ok, "Could not click Pin tab");
+    result.checks.pinned = await waitFor(
+      driver,
+      `return (async () => {
+        const response = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!response.ok) return false;
+        const publicState = response.publicState;
+        const tree = publicState.state.windows[publicState.windowKey];
+        const gamma = Object.values(tree.nodes).find(
+          (node) => node.kind === "tab" && node.title === "Gamma",
+        );
+        return gamma?.pinned ? { pinned: gamma.pinned } : false;
+      })();`,
+      5000,
+    );
+    await openTabMenu("Gamma");
+    result.checks.unpinTabClick = await clickTabMenuItem("Unpin tab");
+    assert(result.checks.unpinTabClick.ok, "Could not click Unpin tab");
+    result.checks.unpinned = await waitFor(
+      driver,
+      `return (async () => {
+        const response = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!response.ok) return false;
+        const publicState = response.publicState;
+        const tree = publicState.state.windows[publicState.windowKey];
+        const gamma = Object.values(tree.nodes).find(
+          (node) => node.kind === "tab" && node.title === "Gamma",
+        );
+        return gamma && !gamma.pinned ? { pinned: gamma.pinned } : false;
+      })();`,
+      5000,
+    );
+
+    await openTabMenu("Gamma");
+    result.checks.muteTabClick = await clickTabMenuItem("Mute tab");
+    assert(result.checks.muteTabClick.ok, "Could not click Mute tab");
+    result.checks.muted = await waitFor(
+      driver,
+      `return (async () => {
+        const response = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!response.ok) return false;
+        const publicState = response.publicState;
+        const tree = publicState.state.windows[publicState.windowKey];
+        const gamma = Object.values(tree.nodes).find(
+          (node) => node.kind === "tab" && node.title === "Gamma",
+        );
+        return gamma?.muted ? { muted: gamma.muted } : false;
+      })();`,
+      5000,
+    );
+    await openTabMenu("Gamma");
+    result.checks.unmuteTabClick = await clickTabMenuItem("Unmute tab");
+    assert(result.checks.unmuteTabClick.ok, "Could not click Unmute tab");
+    result.checks.unmuted = await waitFor(
+      driver,
+      `return (async () => {
+        const response = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!response.ok) return false;
+        const publicState = response.publicState;
+        const tree = publicState.state.windows[publicState.windowKey];
+        const gamma = Object.values(tree.nodes).find(
+          (node) => node.kind === "tab" && node.title === "Gamma",
+        );
+        return gamma && !gamma.muted ? { muted: gamma.muted } : false;
+      })();`,
+      5000,
+    );
+
+    await openTabMenu("Gamma");
+    result.checks.tabDetailsClick = await clickTabMenuItem("Tab details");
+    assert(result.checks.tabDetailsClick.ok, "Could not click Tab details");
+    result.checks.tabDetails = await waitFor(
+      driver,
+      `const title = document.querySelector(".tn-inspector-title");
+       return title?.innerText.trim() === "Gamma"
+         ? { title: title.innerText.trim() }
+         : false;`,
+      5000,
+    );
+    checkpoint(result, "tab-context-menu-actions");
 
     await driver.setContext("chrome");
     result.checks.sidebarPanel = await driver.executeScript(`

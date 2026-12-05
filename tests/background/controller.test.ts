@@ -4,7 +4,6 @@ import { ACGroupTreeController } from "@/background/controller";
 import { findTabByTabId } from "@/core/tree";
 import { isGroup, isTab } from "@/core/types";
 import type {
-  MenuActionMessage,
   PublicState,
   SearchCommandResult,
 } from "@/shared/messages";
@@ -277,75 +276,6 @@ describe("ACGroupTreeController", () => {
     });
   });
 
-  it("creates sidebar-scoped native tab menu items", async () => {
-    const { api } = await initializedFixture();
-    const addToGroup = api.menuItems.get("acgrouptree-add-to-group");
-    expect(addToGroup).toMatchObject({
-      title: "Add to group",
-      contexts: ["page"],
-      documentUrlPatterns: ["moz-extension://fake/sidebar.html*"],
-      viewTypes: ["sidebar", "tab", "popup"],
-      visible: false,
-    });
-    expect(api.menuItems.get("acgrouptree-add-to-new-group")).toMatchObject({
-      title: "Add to new group",
-      contexts: ["page"],
-      visible: false,
-    });
-  });
-
-  it("dispatches a native menu action to the sidebar", async () => {
-    const { api, controller } = await initializedFixture();
-    const state = await publicState(controller);
-    const tree = state.state.windows[state.windowKey];
-    const tabNode = findTabByTabId(tree, 1);
-    if (!tabNode) throw new Error("missing tab");
-    const tab = await api.tabs.get(1);
-    api.menus.onClicked.emit({ menuItemId: "acgrouptree-add-to-group" }, tab);
-    const message = await vi.waitFor(() => {
-      const found = api.sentMessages.find(
-        (candidate) =>
-          (candidate as { type?: unknown }).type === "acgrouptree:menu-action",
-      );
-      if (!found) throw new Error("menu action not dispatched yet");
-      return found as MenuActionMessage;
-    });
-    expect(message).toMatchObject({
-      action: "add-to-group",
-      windowKey: state.windowKey,
-      tabId: 1,
-      nodeId: tabNode.id,
-    });
-  });
-
-  it("targets the tab recorded by the sidebar menu context", async () => {
-    const { api, controller } = await initializedFixture();
-    const state = await publicState(controller);
-    const tree = state.state.windows[state.windowKey];
-    const tabNode = findTabByTabId(tree, 3);
-    if (!tabNode) throw new Error("missing tab");
-    const response = await command(controller, "menu:context", { tabId: 3 });
-    expect(response.ok).toBe(true);
-    api.menus.onClicked.emit(
-      { menuItemId: "acgrouptree-add-to-group" },
-      await api.tabs.get(1),
-    );
-    const message = await vi.waitFor(() => {
-      const found = api.sentMessages.find(
-        (candidate) =>
-          (candidate as { type?: unknown }).type === "acgrouptree:menu-action",
-      );
-      if (!found) throw new Error("menu action not dispatched yet");
-      return found as MenuActionMessage;
-    });
-    expect(message).toMatchObject({
-      action: "add-to-group",
-      windowKey: state.windowKey,
-      tabId: 3,
-      nodeId: tabNode.id,
-    });
-  });
-
   it("lets Firefox choose the new-tab URL", async () => {
     const { api, controller } = await initializedFixture();
     const state = await publicState(controller);
@@ -358,6 +288,24 @@ describe("ACGroupTreeController", () => {
     expect(create).toHaveBeenCalledTimes(1);
     expect(create.mock.calls[0][0]).not.toHaveProperty("url");
     create.mockRestore();
+  });
+
+  it("pins and mutes tabs through the native tab API", async () => {
+    const { api, controller } = await initializedFixture();
+
+    const pinned = await command(controller, "tab:setPinned", {
+      tabId: 1,
+      pinned: true,
+    });
+    expect(pinned.ok).toBe(true);
+    expect((await api.tabs.get(1)).pinned).toBe(true);
+
+    const muted = await command(controller, "tab:setMuted", {
+      tabId: 2,
+      muted: true,
+    });
+    expect(muted.ok).toBe(true);
+    expect((await api.tabs.get(2)).muted).toBe(true);
   });
 
   it("creates a group from selected tabs and projects it natively", async () => {

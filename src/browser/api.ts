@@ -24,8 +24,15 @@ export interface BrowserTab {
   discarded: boolean;
   audible: boolean;
   muted: boolean;
+  mutedInfo?: { muted: boolean };
   splitViewId?: number | null;
   cookieStoreId: string;
+}
+
+export function isTabMuted(
+  tab: Pick<BrowserTab, "muted" | "mutedInfo">,
+): boolean {
+  return tab.mutedInfo?.muted ?? tab.muted ?? false;
 }
 
 export interface BrowserTabGroup {
@@ -46,39 +53,6 @@ export interface BrowserMessageSender {
   id?: string;
   url?: string;
   tab?: BrowserTab;
-}
-
-export interface MenuClickInfo {
-  menuItemId: string | number;
-}
-
-export interface MenuCreateProperties {
-  id?: string;
-  title?: string;
-  contexts?: string[];
-  documentUrlPatterns?: string[];
-  viewTypes?: string[];
-  type?: "normal" | "separator";
-  visible?: boolean;
-}
-
-export interface BrowserMenus {
-  create(properties: MenuCreateProperties): string | number;
-  remove(menuId: string | number): Promise<void>;
-  update(
-    menuId: string | number,
-    properties: Partial<MenuCreateProperties>,
-  ): Promise<void>;
-  overrideContext(options: {
-    showDefaults?: boolean;
-    context?: "tab" | "bookmark";
-    tabId?: number;
-    bookmarkId?: string;
-  }): void;
-  onClicked: BrowserEvent<
-    (info: MenuClickInfo, tab?: BrowserTab) => void
-  >;
-  onHidden: BrowserEvent<() => void>;
 }
 
 export type BrowserMessageListener = (
@@ -217,7 +191,6 @@ export interface BrowserApi {
     openShortcutSettings?(): Promise<void>;
     onCommand: BrowserEvent<(command: string, tab?: BrowserTab) => void>;
   };
-  menus?: BrowserMenus;
 }
 
 export function getBrowserApi(): BrowserApi {

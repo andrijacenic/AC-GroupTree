@@ -102,7 +102,11 @@ export default function Inspector(props: InspectorProps) {
           </div>
         </div>
 
-        <div class="tn-action-grid">
+        <div
+          class="tn-action-grid tn-action-grid-primary"
+          role="group"
+          aria-label="Group actions"
+        >
           <button
             type="button"
             class="tn-button tn-button-icon"
@@ -119,14 +123,25 @@ export default function Inspector(props: InspectorProps) {
               <ChevronUpIcon size={14} />
             )}
           </button>
-          <Show
-            when={group.parentId === null}
-            fallback={
-              <span class="tn-nested-note">
-                Nested groups live only in AC-GroupTree.
-              </span>
-            }
+          <button
+            type="button"
+            class="tn-button tn-button-icon"
+            aria-label="New tab in group"
+            title="New tab in group"
+            onClick={() => void store.createTab(group.id)}
           >
+            <NewTabIcon size={14} />
+          </button>
+          <button
+            type="button"
+            class="tn-button tn-button-icon"
+            aria-label="New subgroup"
+            title="New subgroup"
+            onClick={() => void store.createSubgroup(group.id)}
+          >
+            <FolderPlusIcon size={14} />
+          </button>
+          <Show when={group.parentId === null}>
             <button
               type="button"
               class="tn-button tn-button-icon"
@@ -150,44 +165,38 @@ export default function Inspector(props: InspectorProps) {
               )}
             </button>
           </Show>
-          <button
-            type="button"
-            class="tn-button tn-button-icon"
-            aria-label="New tab in group"
-            title="New tab in group"
-            onClick={() => void store.createTab(group.id)}
-          >
-            <NewTabIcon size={14} />
-          </button>
-          <button
-            type="button"
-            class="tn-button tn-button-icon"
-            aria-label="New subgroup"
-            title="New subgroup"
-            onClick={() => void store.createSubgroup(group.id)}
-          >
-            <FolderPlusIcon size={14} />
-          </button>
         </div>
 
-        <button
-          type="button"
-          class="tn-button tn-button-icon tn-button-danger tn-delete-group"
-          aria-label="Delete group and close tabs"
-          title="Delete group and close tabs"
-          onClick={() => store.requestDeleteGroup(group, true)}
+        <Show when={group.parentId !== null}>
+          <p class="tn-nested-note">
+            Nested groups live only in AC-GroupTree.
+          </p>
+        </Show>
+
+        <div
+          class="tn-action-grid tn-action-grid-danger"
+          role="group"
+          aria-label="Delete group"
         >
-          <TrashIcon size={14} />
-        </button>
-        <button
-          type="button"
-          class="tn-button tn-button-icon tn-delete-group"
-          aria-label="Delete group, keep tabs"
-          title="Delete group, keep tabs"
-          onClick={() => store.requestDeleteGroup(group, false)}
-        >
-          <FolderMinusIcon size={14} />
-        </button>
+          <button
+            type="button"
+            class="tn-button tn-button-icon"
+            aria-label="Delete group, keep tabs"
+            title="Delete group, keep tabs"
+            onClick={() => store.requestDeleteGroup(group, false)}
+          >
+            <FolderMinusIcon size={14} />
+          </button>
+          <button
+            type="button"
+            class="tn-button tn-button-icon tn-button-danger"
+            aria-label="Delete group and close tabs"
+            title="Delete group and close tabs"
+            onClick={() => store.requestDeleteGroup(group, true)}
+          >
+            <TrashIcon size={14} />
+          </button>
+        </div>
       </div>
     );
   }
@@ -200,7 +209,11 @@ export default function Inspector(props: InspectorProps) {
         <p class="tn-inspector-path" title={tab.url}>
           {host()}
         </p>
-        <div class="tn-action-grid">
+        <div
+          class="tn-action-grid tn-action-grid-primary"
+          role="group"
+          aria-label="Tab actions"
+        >
           <button
             type="button"
             class="tn-button tn-button-icon tn-button-primary"
@@ -209,15 +222,6 @@ export default function Inspector(props: InspectorProps) {
             onClick={() => store.activateTab(tab.tabId)}
           >
             <PlayIcon size={14} />
-          </button>
-          <button
-            type="button"
-            class="tn-button tn-button-icon"
-            aria-label="Close tab"
-            title="Close tab"
-            onClick={() => store.closeTab(tab)}
-          >
-            <CloseIcon size={14} />
           </button>
           <Show when={tab.parentId}>
             <button
@@ -230,6 +234,15 @@ export default function Inspector(props: InspectorProps) {
               <NewTabIcon size={14} />
             </button>
           </Show>
+          <button
+            type="button"
+            class="tn-button tn-button-icon"
+            aria-label="Close tab"
+            title="Close tab"
+            onClick={() => store.closeTab(tab)}
+          >
+            <CloseIcon size={14} />
+          </button>
         </div>
       </div>
     );

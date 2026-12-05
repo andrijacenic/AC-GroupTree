@@ -22,7 +22,6 @@ import type {
   Settings,
   WindowKey,
 } from "@/shared/messages";
-import { TAB_MENU_IDS } from "@/shared/menus";
 import type { CommandOutcome, SidebarApi } from "./api";
 import {
   countGroupTabs,
@@ -70,7 +69,6 @@ export function createSidebarStore(api: SidebarApi) {
   const [groupPickerTabId, setGroupPickerTabId] = createSignal<NodeId | null>(
     null,
   );
-  let menuContextTabId: number | null = null;
   let lastActiveTabId: number | null = null;
 
   const tree = createMemo<WindowTree | null>(() => {
@@ -148,55 +146,11 @@ export function createSidebarStore(api: SidebarApi) {
     setLoading(false);
   }
 
-  function setMenuItemsVisible(visible: boolean): void {
-    const menus = api.menus;
-    if (!menus) return;
-    for (const id of TAB_MENU_IDS) {
-      void menus.update(id, { visible }).catch(() => {});
-    }
-  }
-
-  function prepareTabMenu(tabId: number): void {
-    menuContextTabId = tabId;
-    setMenuItemsVisible(true);
-    void api.send("menu:context", { tabId });
-  }
-
-  function handleMenuShown(): void {
-    if (menuContextTabId === null) {
-      setMenuItemsVisible(false);
-      api.menus?.refresh?.();
-      return;
-    }
-    setMenuItemsVisible(true);
-    api.menus?.refresh?.();
-  }
-
-  function handleMenuHidden(): void {
-    menuContextTabId = null;
-    setMenuItemsVisible(false);
-  }
-
   function start(): () => void {
     const unsubscribeState = api.subscribe(applyPublicState);
-    const unsubscribeMenu = api.subscribeMenuActions((message) => {
-      if (message.windowKey !== windowKey()) return;
-      const node = tree()?.nodes[message.nodeId];
-      if (!isTab(node)) return;
-      if (message.action === "add-to-new-group") {
-        void createGroupFromTab(node);
-        return;
-      }
-      openGroupPicker(node);
-    });
-    api.menus?.onShown.addListener(handleMenuShown);
-    api.menus?.onHidden.addListener(handleMenuHidden);
     void refresh();
     return () => {
       unsubscribeState();
-      unsubscribeMenu();
-      api.menus?.onShown.removeListener(handleMenuShown);
-      api.menus?.onHidden.removeListener(handleMenuHidden);
     };
   }
 
@@ -396,10 +350,38 @@ export function createSidebarStore(api: SidebarApi) {
     void runCommand("tab:activate", { tabId });
   }
 
+  function editTab(tab: TabNode): void {
+    setDetailsOpen(true);
+    setSelectedId(tab.id);
+    setScrollTarget({ nodeId: tab.id, focus: false });
+  }
+
   function closeTab(tab: TabNode): void {
     const key = windowKey();
     if (!key) return;
     void runCommand("tab:close", { windowKey: key, nodeId: tab.id });
+  }
+
+  function setTabPinned(tab: TabNode, pinned: boolean): void {
+    void runCommand("tab:setPinned", { tabId: tab.tabId, pinned });
+  }
+
+  function setTabMuted(tab: TabNode, muted: boolean): void {
+    void runCommand("tab:setMuted", { tabId: tab.tabId, muted });
+  }
+
+  async function removeTabFromGroup(tab: TabNode): Promise<boolean> {
+    const key = windowKey();
+    if (!key || tab.parentId === null) return false;
+    const result = await runCommand("node:moveToParent", {
+      windowKey: key,
+      nodeId: tab.id,
+      parentId: null,
+    });
+    if (!result.ok) return false;
+    setSelectedId(tab.id);
+    setScrollTarget({ nodeId: tab.id, focus: true });
+    return true;
   }
 
   function addTag(node: TreeNode, tag: string, scope: TagScope): void {
@@ -612,7 +594,11 @@ export function createSidebarStore(api: SidebarApi) {
     editGroup,
     moveNode,
     activateTab,
+    editTab,
     closeTab,
+    setTabPinned,
+    setTabMuted,
+    removeTabFromGroup,
     addTag,
     removeTag,
     openOptions,
@@ -626,7 +612,6 @@ export function createSidebarStore(api: SidebarApi) {
     moveTabToGroup,
     createGroupFromTab,
     clearScrollTarget,
-    prepareTabMenu,
     urlTagsFor,
     groupPathFor,
     descendantTabCount,

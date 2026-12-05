@@ -404,6 +404,10 @@ Components are rendered with a fake port client that supplies a deterministic sn
 | C-ACT-011 | Click header new tab | `tab.create` command sent. |
 | C-ACT-012 | Collapse all children | Every descendant group collapses, the parent stays expanded, and sibling groups are unchanged. |
 | C-ACT-013 | Collapse all groups | Every group in the window collapses, including nested groups. |
+| C-ACT-014 | Group details icon order | Collapse, new tab, new subgroup, native sync, then keep-tabs and close-tabs delete actions. |
+| C-ACT-015 | Tab details icon order | Activate, new tab in group, then close last. |
+| C-ACT-016 | Custom tab context menu | Root tabs show pin, mute, group assignment, details, and close actions in order. |
+| C-ACT-017 | Grouped tab context menu | Nested tabs add new-tab, remove-from-group, and omit group actions when pinned. |
 
 ### 6.3 Drag reducer
 
