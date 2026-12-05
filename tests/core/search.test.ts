@@ -118,6 +118,7 @@ describe("searchState", () => {
     expect(ids("is:tab firefox")).toEqual(expect.arrayContaining(["t1", "t3"]));
     expect(ids("is:pinned")).toEqual(["t3"]);
     expect(ids("is:unloaded")).toEqual(["t2"]);
+    expect(ids("is:tab", { scope: "all-windows" })).toHaveLength(4);
   });
 
   it("applies exclusions", () => {

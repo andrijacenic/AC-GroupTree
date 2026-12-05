@@ -49,6 +49,7 @@ function QuickSearch() {
   }
 
   onMount(() => {
+    void runSearch("");
     focusInput();
     window.addEventListener("focus", focusInput);
     window.addEventListener("keydown", handleKeyDown);
@@ -78,8 +79,10 @@ function QuickSearch() {
     const trimmed = value.trim();
     if (!trimmed) {
       requestSequence += 1;
-      setResults([]);
-      setLoading(false);
+      setLoading(true);
+      searchTimer = window.setTimeout(() => {
+        void runSearch("");
+      }, 70);
       return;
     }
     setLoading(true);
@@ -90,8 +93,10 @@ function QuickSearch() {
 
   async function runSearch(text: string): Promise<void> {
     const sequence = ++requestSequence;
+    setLoading(true);
+    const query = text.trim() || "is:tab";
     const outcome = await api.send<SearchCommandResult>("search", {
-      query: text,
+      query,
       scope: "all-windows",
     });
     if (sequence !== requestSequence) return;
@@ -203,7 +208,7 @@ function QuickSearch() {
                 <div class="qs-empty">
                   {query().trim()
                     ? `No tabs match “${query().trim()}”`
-                    : "Type to search every open tab"}
+                    : "No open tabs"}
                 </div>
               }
             >

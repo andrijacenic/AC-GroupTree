@@ -301,6 +301,15 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       5000,
     );
     assert(result.checks.quickSearchFocus, "Quick search input was not focused");
+    result.checks.quickSearchAllTabs = await waitFor(
+      driver,
+      `return document.querySelectorAll(".qs-row").length >= 3;`,
+      5000,
+    );
+    assert(
+      result.checks.quickSearchAllTabs,
+      "Quick search did not list open tabs by default",
+    );
     const quickSearchInput = await driver.findElement(By.css(".qs-input"));
     await quickSearchInput.sendKeys("Beta");
     await waitFor(
