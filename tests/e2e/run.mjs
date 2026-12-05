@@ -433,6 +433,170 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     checkpoint(result, "persistence-verified");
 
     await driver.setContext("chrome");
+    await driver.executeScript(`
+      const sidebar = [...gBrowser.tabs].find((tab) =>
+        tab.linkedBrowser.currentURI.spec.includes("/sidebar.html"),
+      );
+      if (sidebar) gBrowser.selectedTab = sidebar;
+    `);
+    await driver.setContext("content");
+    result.checks.contextMenu = await driver.executeScript(`
+      return (async () => {
+        const gamma = [...document.querySelectorAll(".tn-tab-row")]
+          .find((row) => row.innerText.includes("Gamma"));
+        if (!gamma) return { ok: false, error: "Gamma row missing" };
+        gamma.dispatchEvent(new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          button: 2,
+          clientX: 120,
+          clientY: 120,
+        }));
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return {
+          ok: true,
+          items: [...document.querySelectorAll(".tn-context-menu .tn-menu-item")]
+            .map((item) => item.textContent.trim()),
+        };
+      })();
+    `);
+    assert(
+      result.checks.contextMenu.ok &&
+        result.checks.contextMenu.items.some((item) =>
+          item.includes("Add to group"),
+        ) &&
+        result.checks.contextMenu.items.some((item) =>
+          item.includes("Add to new group"),
+        ),
+      `Tab context menu is missing actions: ${JSON.stringify(result.checks.contextMenu)}`,
+    );
+    result.checks.addToNewGroup = await driver.executeScript(`
+      return (async () => {
+        const item = [...document.querySelectorAll(".tn-menu-item")]
+          .find((candidate) => candidate.textContent.includes("Add to new group"));
+        item?.click();
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        const input = document.querySelector('input[aria-label="Group name"]');
+        return {
+          clicked: !!item,
+          focused: document.activeElement === input,
+          title: input?.value ?? null,
+          groupRow: input
+            ? [...document.querySelectorAll(".tn-group-row")]
+                .some((row) => row.innerText.includes(input.value))
+            : false,
+        };
+      })();
+    `);
+    assert(
+      result.checks.addToNewGroup.clicked &&
+        result.checks.addToNewGroup.focused &&
+        result.checks.addToNewGroup.groupRow,
+      `Add to new group did not open naming: ${JSON.stringify(result.checks.addToNewGroup)}`,
+    );
+    result.checks.renameNewGroup = await driver.executeScript(`
+      return (async () => {
+        const input = document.querySelector('input[aria-label="Group name"]');
+        if (!input) return { ok: false };
+        input.value = "Context Group";
+        input.closest("form")?.requestSubmit();
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return {
+          ok: true,
+          treeText: document.body.innerText,
+        };
+      })();
+    `);
+    assert(
+      result.checks.renameNewGroup.ok &&
+        result.checks.renameNewGroup.treeText.includes("Context Group"),
+      "The new group could not be renamed",
+    );
+    result.checks.addToGroup = await driver.executeScript(`
+      return (async () => {
+        const alpha = [...document.querySelectorAll(".tn-tab-row")]
+          .find((row) => row.innerText.includes("Alpha"));
+        if (!alpha) return { ok: false, error: "Alpha row missing" };
+        alpha.dispatchEvent(new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          button: 2,
+          clientX: 140,
+          clientY: 160,
+        }));
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        const item = [...document.querySelectorAll(".tn-menu-item")]
+          .find((candidate) => candidate.textContent.includes("Add to group"));
+        item?.click();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const search = document.querySelector(".tn-picker-search input");
+        return {
+          ok: true,
+          focused: document.activeElement === search,
+          options: [...document.querySelectorAll(".tn-picker-group")]
+            .map((option) => option.innerText),
+        };
+      })();
+    `);
+    assert(
+      result.checks.addToGroup.ok &&
+        result.checks.addToGroup.focused &&
+        result.checks.addToGroup.options.some((option) =>
+          option.includes("Context Group"),
+        ),
+      `Group picker did not open correctly: ${JSON.stringify(result.checks.addToGroup)}`,
+    );
+    result.checks.searchGroup = await driver.executeScript(`
+      return (async () => {
+        const search = document.querySelector(".tn-picker-search input");
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        ).set;
+        setter.call(search, "Context");
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        const option = [...document.querySelectorAll(".tn-picker-group")]
+          .find((candidate) => candidate.innerText.includes("Context Group"));
+        const count = document.querySelectorAll(".tn-picker-group").length;
+        option?.click();
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        return { ok: !!option, count };
+      })();
+    `);
+    assert(
+      result.checks.searchGroup.ok && result.checks.searchGroup.count === 1,
+      `Group search did not narrow to Context Group: ${JSON.stringify(result.checks.searchGroup)}`,
+    );
+    result.checks.contextState = await driver.executeScript(`
+      return (async () => {
+        const response = await window.browser.runtime.sendMessage({
+          type: "tabnest:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!response.ok) return { ok: false, error: response.error };
+        const state = response.publicState;
+        const tree = state.state.windows[state.windowKey];
+        const group = Object.values(tree.nodes)
+          .find((node) => node.kind === "group" && node.title === "Context Group");
+        const alpha = Object.values(tree.nodes)
+          .find((node) => node.kind === "tab" && node.title === "Alpha");
+        return {
+          ok: true,
+          groupId: group?.id ?? null,
+          alphaParent: alpha?.parentId ?? null,
+          same: !!(group && alpha && alpha.parentId === group.id),
+        };
+      })();
+    `);
+    assert(
+      result.checks.contextState.ok && result.checks.contextState.same,
+      `Tab was not moved into the selected group: ${JSON.stringify(result.checks.contextState)}`,
+    );
+    checkpoint(result, "context-menu-grouping", result.checks.contextState);
+
+    await driver.setContext("chrome");
     result.checks.sidebarPanel = await driver.executeScript(`
       return (async () => {
         try {

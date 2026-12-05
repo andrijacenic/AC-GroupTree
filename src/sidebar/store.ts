@@ -70,6 +70,9 @@ export function createSidebarStore(api: SidebarApi) {
   const [searchLoading, setSearchLoading] = createSignal(false);
   const [scrollTarget, setScrollTarget] = createSignal<NodeId | null>(null);
   const [detailsOpen, setDetailsOpen] = createSignal(false);
+  const [pendingRenameId, setPendingRenameId] = createSignal<NodeId | null>(
+    null,
+  );
 
   const tree = createMemo<WindowTree | null>(() => {
     const current = publicState();
@@ -335,6 +338,44 @@ export function createSidebarStore(api: SidebarApi) {
     setDetailsOpen((current) => !current);
   }
 
+  function clearPendingRename(): void {
+    setPendingRenameId(null);
+  }
+
+  async function moveTabToGroup(
+    tab: TabNode,
+    groupId: NodeId,
+  ): Promise<boolean> {
+    const key = windowKey();
+    if (!key) return false;
+    const result = await runCommand("node:moveToParent", {
+      windowKey: key,
+      nodeId: tab.id,
+      parentId: groupId,
+    });
+    if (!result.ok) return false;
+    await revealGroup(groupId);
+    setSelectedId(tab.id);
+    setScrollTarget(tab.id);
+    return true;
+  }
+
+  async function createGroupFromTab(tab: TabNode): Promise<NodeId | null> {
+    const key = windowKey();
+    if (!key) return null;
+    const result = await runCommand("group:create", {
+      windowKey: key,
+      parentId: tab.parentId,
+      tabIds: [tab.id],
+    });
+    const id = result.ok ? extractNodeId(result.data) : null;
+    if (!id) return null;
+    setDetailsOpen(true);
+    setSelectedId(id);
+    setPendingRenameId(id);
+    return id;
+  }
+
   function clearScrollTarget(): void {
     setScrollTarget(null);
   }
@@ -444,6 +485,7 @@ export function createSidebarStore(api: SidebarApi) {
     searchLoading,
     scrollTarget,
     detailsOpen,
+    pendingRenameId,
     start,
     refresh,
     select,
@@ -467,6 +509,9 @@ export function createSidebarStore(api: SidebarApi) {
     toggleSearchScope,
     dismissError,
     toggleDetails,
+    clearPendingRename,
+    moveTabToGroup,
+    createGroupFromTab,
     clearScrollTarget,
     urlTagsFor,
     groupPathFor,

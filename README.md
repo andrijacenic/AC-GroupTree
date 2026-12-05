@@ -76,6 +76,10 @@ For daily use in your own profile:
    Click a group row to collapse or expand it. The info button in the footer
    opens group and tab details.
 
+Right-click a tab for two quick actions. **Add to group** opens a searchable
+list of groups. **Add to new group** wraps the tab in a new group, opens the
+details panel, and focuses the group name field so it can be named immediately.
+
 If you do not want to hide the native tab bar, skip step 2. TabNest still works
 as a recursive organizer beside the native tabs.
 
@@ -139,8 +143,9 @@ screenshots in [docs/assets](docs/assets).
   162 Developer Edition profile with Selenium, opens Alpha, Beta, and Gamma
   tabs, verifies that `userChrome.css` collapses the native tab bar, checks
   that a single click activates a tab, creates a new tab from the plus button,
-  loads the real sidebar panel, creates a native Firefox group, runs a search,
-  adds a tag, and verifies the state persisted to `storage.local`.
+  adds tabs to groups through the right-click menu, loads the real sidebar
+  panel, creates a native Firefox group, runs a search, adds a tag, and verifies
+  the state persisted to `storage.local`.
 - `web-ext lint` reports no errors or notices. The only warning is Solid's
   runtime assigning to `innerHTML`, which is a false positive for this build.
 

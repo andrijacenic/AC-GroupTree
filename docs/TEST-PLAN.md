@@ -899,6 +899,8 @@ Expected:
 - [ ] Vertical native tabs, TabNest opens beside the native strip.
 - [ ] Tab-strip mode with the native horizontal bar hidden.
 - [ ] Tab-strip mode with a narrow 180px sidebar.
+- [ ] Right-click a tab and add it to an existing group through the searchable picker.
+- [ ] Right-click a tab, add it to a new group, and name it from the focused field.
 - [ ] Switch from vertical to horizontal while TabNest is open.
 - [ ] Sidebar widths 180px, 240px, 320px, 480px, 600px.
 - [ ] Window resized to minimum width.

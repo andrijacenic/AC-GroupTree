@@ -12,6 +12,8 @@ import {
   SpeakerIcon,
   UnloadedIcon,
 } from "./Icons";
+import TabContextMenu from "./TabContextMenu";
+import GroupPicker from "./GroupPicker";
 
 type DropPosition = "before" | "after" | "into";
 type RowDragEvent = DragEvent & { currentTarget: HTMLDivElement };
@@ -38,6 +40,9 @@ export default function TreeView(props: TreeViewProps) {
   let dragId: string | null = null;
   const [overId, setOverId] = createSignal<string | null>(null);
   const [dropPosition, setDropPosition] = createSignal<DropPosition>("before");
+  const [contextTab, setContextTab] = createSignal<TabNode | null>(null);
+  const [contextPosition, setContextPosition] = createSignal({ x: 0, y: 0 });
+  const [groupPickerOpen, setGroupPickerOpen] = createSignal(false);
 
   function tagColorFor(tag: string): string {
     return store.tagRegistry()[tag]?.color ?? tagColor(tag);
@@ -82,6 +87,32 @@ export default function TreeView(props: TreeViewProps) {
     dragId = null;
     setOverId(null);
     setDropPosition("before");
+  }
+
+  function openTabContextMenu(event: MouseEvent, tab: TabNode): void {
+    event.preventDefault();
+    event.stopPropagation();
+    store.select(tab.id);
+    setContextPosition({ x: event.clientX, y: event.clientY });
+    setContextTab(tab);
+    setGroupPickerOpen(false);
+  }
+
+  function closeContextMenu(): void {
+    const tab = contextTab();
+    setContextTab(null);
+    setGroupPickerOpen(false);
+    if (tab) {
+      document.getElementById(`tn-node-${tab.id}`)?.focus();
+    }
+  }
+
+  function addToNewGroup(): void {
+    const tab = contextTab();
+    if (!tab) return;
+    setContextTab(null);
+    setGroupPickerOpen(false);
+    void store.createGroupFromTab(tab);
   }
 
   function TagChips(props: { tags: string[]; limit: number }) {
@@ -219,6 +250,7 @@ export default function TreeView(props: TreeViewProps) {
           }
           event.currentTarget.focus();
         }}
+        onContextMenu={(event) => openTabContextMenu(event, tab)}
         onDblClick={() => store.activateTab(tab.tabId)}
         onDragStart={(event) => handleDragStart(event, tab)}
         onDragOver={(event) => handleDragOver(event, tab)}
@@ -342,6 +374,25 @@ export default function TreeView(props: TreeViewProps) {
             it, or drop above or below a row to reorder.
           </p>
         </Show>
+      </Show>
+      <Show when={contextTab()}>
+        {(tab) => (
+          <Show
+            when={groupPickerOpen()}
+            fallback={
+              <TabContextMenu
+                tab={tab()}
+                x={contextPosition().x}
+                y={contextPosition().y}
+                onAddToGroup={() => setGroupPickerOpen(true)}
+                onAddToNewGroup={addToNewGroup}
+                onClose={closeContextMenu}
+              />
+            }
+          >
+            <GroupPicker store={store} tab={tab()} onClose={closeContextMenu} />
+          </Show>
+        )}
       </Show>
     </div>
   );

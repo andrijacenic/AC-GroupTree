@@ -32,6 +32,16 @@ export default function Inspector(props: InspectorProps) {
   function GroupDetails(props: { group: GroupNode }) {
     const group = props.group;
     const tabs = () => store.descendantTabCount(group.id);
+    let titleInput: HTMLInputElement | undefined;
+
+    createEffect(() => {
+      if (store.pendingRenameId() !== group.id) return;
+      window.setTimeout(() => {
+        titleInput?.focus();
+        titleInput?.select();
+        store.clearPendingRename();
+      }, 0);
+    });
 
     function requestDelete(closeTabs: boolean): void {
       const count = tabs();
@@ -74,6 +84,9 @@ export default function Inspector(props: InspectorProps) {
           }}
         >
           <input
+            ref={(element) => {
+              titleInput = element;
+            }}
             class="tn-input"
             name="title"
             value={group.title}

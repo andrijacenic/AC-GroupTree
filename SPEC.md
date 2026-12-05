@@ -1525,6 +1525,7 @@ Custom group iconography should not copy Firefox's proprietary SVG assets. Use s
 | FR-T10 | Keep split-view pairs adjacent and in the same group. |
 | FR-T11 | Adopt native tab reorders and grouping changes. |
 | FR-T12 | Show hidden tabs with an indicator and a "show" action if the tabHide API is used by other extensions. |
+| FR-T13 | Right-click a tab to add it to an existing group through a searchable picker, or wrap it in a new group and name it immediately. |
 
 ### 12.3 Tags
 
