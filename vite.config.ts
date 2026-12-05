@@ -16,6 +16,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         sidebar: resolve(__dirname, "sidebar.html"),
+        search: resolve(__dirname, "search.html"),
         options: resolve(__dirname, "options.html"),
         background: resolve(__dirname, "src/background/index.ts"),
       },

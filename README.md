@@ -90,6 +90,11 @@ For daily use in your own profile:
 5. Click a tab row once to switch to it. Drag rows onto a group to nest them.
    Click a group row to collapse or expand it. The info button in the footer
    opens group and tab details.
+6. Press `Ctrl+Alt+F` (`Command+Alt+F` on macOS) to open quick search. It
+   searches every open tab across windows in a temporary tab: type to filter,
+   use `↑`/`↓`, press `Enter` to switch, or `Esc` to close. Change the binding
+   from the options page's **Change shortcuts** button or Firefox's extension
+   shortcut settings.
 
 Right-click a tab for two quick actions. **Add to group** opens a searchable
 list of groups. **Add to new group** wraps the tab in a new group, opens the

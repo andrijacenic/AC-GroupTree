@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBrowser } from "@/browser/fake/FakeBrowser";
 import { ACGroupTreeController } from "@/background/controller";
 import { findTabByTabId } from "@/core/tree";
-import { isGroup } from "@/core/types";
+import { isGroup, isTab } from "@/core/types";
 import type {
   MenuActionMessage,
   PublicState,
@@ -80,6 +80,90 @@ describe("ACGroupTreeController", () => {
     expect(api.sidebarOpen).toBe(true);
     api.action.onClicked.emit({} as never);
     expect(api.sidebarOpen).toBe(false);
+  });
+
+  it("opens quick search in an active tab from the keyboard command", async () => {
+    const { api } = await initializedFixture();
+    api.commands.onCommand.emit("search-tabs");
+
+    await vi.waitFor(async () => {
+      const searchTabs = (await api.tabs.query({})).filter(
+        (tab) => tab.url === "moz-extension://fake/search.html",
+      );
+      expect(searchTabs).toHaveLength(1);
+      expect(searchTabs[0]?.active).toBe(true);
+    });
+  });
+
+  it("reuses the existing quick search tab", async () => {
+    const { api, controller } = await initializedFixture();
+    api.commands.onCommand.emit("search-tabs");
+    await vi.waitFor(async () => {
+      expect(
+        (await api.tabs.query({})).filter(
+          (tab) => tab.url === "moz-extension://fake/search.html",
+        ),
+      ).toHaveLength(1);
+    });
+
+    await command(controller, "tab:activate", { tabId: 1 });
+    api.commands.onCommand.emit("search-tabs");
+    await vi.waitFor(async () => {
+      const searchTabs = (await api.tabs.query({})).filter(
+        (tab) => tab.url === "moz-extension://fake/search.html",
+      );
+      expect(searchTabs).toHaveLength(1);
+      expect(searchTabs[0]?.active).toBe(true);
+    });
+  });
+
+  it("keeps the quick search tab out of the sidebar tree", async () => {
+    const { api, controller } = await initializedFixture();
+    api.commands.onCommand.emit("search-tabs");
+    let searchTabId: number | undefined;
+    await vi.waitFor(async () => {
+      searchTabId = (await api.tabs.query({})).find((tab) =>
+        tab.url?.endsWith("/search.html"),
+      )?.id;
+      expect(searchTabId).toBeTypeOf("number");
+    });
+
+    await vi.waitFor(
+      async () => {
+        await controller.refreshWindow(1);
+        const state = await publicState(controller);
+        const tree = state.state.windows[state.windowKey];
+        const treeTabIds = Object.values(tree.nodes)
+          .filter(isTab)
+          .map((node) => node.tabId);
+        expect(treeTabIds).not.toContain(searchTabId);
+      },
+      { timeout: 3000, interval: 50 },
+    );
+  });
+
+  it("closes quick search without changing the selected result", async () => {
+    const { api, controller } = await initializedFixture();
+    api.commands.onCommand.emit("search-tabs");
+    await vi.waitFor(async () => {
+      expect(
+        (await api.tabs.query({})).filter(
+          (tab) => tab.url === "moz-extension://fake/search.html",
+        ),
+      ).toHaveLength(1);
+    });
+
+    await command(controller, "tab:activate", { tabId: 2 });
+    const response = await command(controller, "search:close");
+    expect(response.ok).toBe(true);
+    await vi.waitFor(async () => {
+      expect((await api.tabs.get(2)).active).toBe(true);
+      expect(
+        (await api.tabs.query({})).filter(
+          (tab) => tab.url === "moz-extension://fake/search.html",
+        ),
+      ).toHaveLength(0);
+    });
   });
 
   it("creates sidebar-scoped native tab menu items", async () => {

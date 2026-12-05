@@ -49,6 +49,13 @@
         "default": "Alt+Shift+T"
       },
       "description": "Open the AC-GroupTree tab strip"
+    },
+    "search-tabs": {
+      "suggested_key": {
+        "default": "Ctrl+Alt+F",
+        "mac": "Command+Alt+F"
+      },
+      "description": "Search open tabs across windows"
     }
   },
   "icons": {

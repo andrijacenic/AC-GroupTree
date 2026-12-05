@@ -1,5 +1,6 @@
 import type {
   BrowserApi,
+  BrowserCommand,
   BrowserEvent,
   BrowserMessageListener,
   BrowserMessageSender,
@@ -501,6 +502,25 @@ export class FakeBrowser implements BrowserApi {
     },
   };
 
+  readonly commands = {
+    getAll: async (): Promise<BrowserCommand[]> => [
+      {
+        name: "_execute_sidebar_action",
+        description: "Open the AC-GroupTree tab strip",
+        shortcut: "Alt+Shift+T",
+      },
+      {
+        name: "search-tabs",
+        description: "Search open tabs across windows",
+        shortcut: "Ctrl+Alt+F",
+      },
+    ],
+    openShortcutSettings: async (): Promise<void> => {
+      this.shortcutSettingsOpened = true;
+    },
+    onCommand: new FakeEvent<(command: string, tab?: BrowserTab) => void>(),
+  };
+
   readonly menus = {
     create: (properties: MenuCreateProperties): string => {
       const id = String(properties.id ?? this.nextMenuId);
@@ -544,6 +564,7 @@ export class FakeBrowser implements BrowserApi {
 
   optionsPageOpened = false;
   sidebarOpen = false;
+  shortcutSettingsOpened = false;
 
   addWindow(
     overrides: Partial<Pick<BrowserWindow, "id" | "incognito" | "focused" | "type">> = {},

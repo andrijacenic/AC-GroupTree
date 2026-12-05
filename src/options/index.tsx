@@ -1,6 +1,6 @@
 import { createSignal, onMount, Show } from "solid-js";
 import { render } from "solid-js/web";
-import { getBrowserApi } from "@/browser/api";
+import { getBrowserApi, type BrowserCommand } from "@/browser/api";
 import { normalizeSettings } from "@/core/settings";
 import {
   DEFAULT_SETTINGS,
@@ -33,6 +33,7 @@ function OptionsApp() {
   const [status, setStatus] = createSignal("");
   const [saving, setSaving] = createSignal(false);
   const [chromeCssStatus, setChromeCssStatus] = createSignal("");
+  const [shortcuts, setShortcuts] = createSignal<BrowserCommand[]>([]);
 
   onMount(() => {
     void (async () => {
@@ -52,7 +53,21 @@ function OptionsApp() {
         setStatus(error instanceof Error ? error.message : String(error));
       }
     })();
+    void (async () => {
+      try {
+        setShortcuts(await api.commands.getAll());
+      } catch {
+        // Shortcut display is optional. Firefox still handles the commands.
+      }
+    })();
   });
+
+  function shortcutFor(name: string): string {
+    return (
+      shortcuts().find((command) => command.name === name)?.shortcut ??
+      "Not set"
+    );
+  }
 
   function updateSection<K extends keyof Settings>(
     section: K,
@@ -445,6 +460,35 @@ function OptionsApp() {
                   updateSection("search", { showSearchHistory: value })
                 }
               />
+            </section>
+
+            <section class="card">
+              <h2>Keyboard shortcuts</h2>
+              <p class="hint">
+                <strong>Search tabs:</strong>{" "}
+                <code>{shortcutFor("search-tabs")}</code> opens a focused quick
+                search tab for every open tab. Type to filter, use the arrow
+                keys, press Enter to switch, or Esc to close.
+              </p>
+              <p class="hint">
+                <strong>Open tab strip:</strong>{" "}
+                <code>{shortcutFor("_execute_sidebar_action")}</code> toggles
+                the panel.
+              </p>
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="secondary"
+                  onClick={() => void api.commands.openShortcutSettings?.()}
+                >
+                  Change shortcuts
+                </button>
+              </div>
+              <p class="hint">
+                Firefox manages extension shortcuts. The button opens{" "}
+                <code>about:addons</code> shortcut settings, where you can
+                assign a different key.
+              </p>
             </section>
 
             <section class="card">

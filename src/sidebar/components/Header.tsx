@@ -56,6 +56,9 @@ export default function Header(props: HeaderProps) {
               event.preventDefault();
               store.clearSearch();
             }
+            if (event.key === "Enter" && store.activateFirstSearchResult()) {
+              event.preventDefault();
+            }
           }}
         />
         <Show when={store.searchQuery()}>

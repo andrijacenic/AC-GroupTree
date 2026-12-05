@@ -36,6 +36,12 @@ export interface BrowserTabGroup {
   collapsed: boolean;
 }
 
+export interface BrowserCommand {
+  name: string;
+  description?: string;
+  shortcut?: string | null;
+}
+
 export interface BrowserMessageSender {
   id?: string;
   url?: string;
@@ -201,6 +207,11 @@ export interface BrowserApi {
     open(): Promise<void>;
     close(): Promise<void>;
     toggle?(): Promise<void>;
+  };
+  commands: {
+    getAll(): Promise<BrowserCommand[]>;
+    openShortcutSettings?(): Promise<void>;
+    onCommand: BrowserEvent<(command: string, tab?: BrowserTab) => void>;
   };
   menus?: BrowserMenus;
 }

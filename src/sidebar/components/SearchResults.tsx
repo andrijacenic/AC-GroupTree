@@ -54,13 +54,7 @@ export default function SearchResults(props: SearchResultsProps) {
   }
 
   function openResult(result: SearchResult): void {
-    const doc = result.doc;
-    if (doc.kind === "tab") {
-      store.select(doc.id);
-      if (doc.tabId !== null) store.activateTab(doc.tabId);
-    } else {
-      void store.revealGroup(doc.id);
-    }
+    store.activateSearchResult(result);
   }
 
   function ResultRow(props: { result: SearchResult }) {

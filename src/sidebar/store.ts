@@ -378,6 +378,23 @@ export function createSidebarStore(api: SidebarApi) {
     setSearchLoading(false);
   }
 
+  function activateSearchResult(result: SearchResult): void {
+    const doc = result.doc;
+    if (doc.kind === "tab") {
+      setSelectedId(doc.id);
+      if (doc.tabId !== null) activateTab(doc.tabId);
+      return;
+    }
+    void revealGroup(doc.id);
+  }
+
+  function activateFirstSearchResult(): boolean {
+    const first = searchResults()[0];
+    if (!first) return false;
+    activateSearchResult(first);
+    return true;
+  }
+
   function setSearchScope(scope: SearchScope): void {
     setSearchScopeSignal(scope);
   }
@@ -571,6 +588,8 @@ export function createSidebarStore(api: SidebarApi) {
     removeTag,
     openOptions,
     setSearchQuery,
+    activateSearchResult,
+    activateFirstSearchResult,
     clearSearch,
     setSearchScope,
     toggleSearchScope,

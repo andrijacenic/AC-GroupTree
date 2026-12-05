@@ -37,6 +37,7 @@ import {
 import type {
   AppState,
   GroupColor,
+  NativeSnapshot,
   NodeId,
   TagScope,
   WindowKey,
@@ -156,6 +157,7 @@ export class ACGroupTreeController {
   private initPromise: Promise<void> | null = null;
   private listenersRegistered = false;
   private menusRegistered = false;
+  private searchTabId: number | null = null;
   /**
    * The tab that was right-clicked most recently. The sidebar sets this just
    * before opening the native menu, because the menu's click event does not
@@ -205,8 +207,11 @@ export class ACGroupTreeController {
     this.busyWindows.add(windowId);
     try {
       const window = await this.api.windows.get(windowId);
+      if (window.type !== "normal") return;
       const windowKey = await this.ensureWindowKey(window);
-      const snapshot = await takeNativeSnapshot(this.api, windowId);
+      const snapshot = this.withoutQuickSearchTabs(
+        await takeNativeSnapshot(this.api, windowId),
+      );
       const existing = this.state.windows[windowKey];
       const result = existing
         ? reconcileTree(existing, snapshot, this.reconcileOptions())
@@ -272,11 +277,23 @@ export class ACGroupTreeController {
           );
         }
       }
-      return reconcileTree(next, sync.snapshot, this.reconcileOptions()).tree;
+      return reconcileTree(
+        next,
+        this.withoutQuickSearchTabs(sync.snapshot),
+        this.reconcileOptions(),
+      ).tree;
     } catch (error) {
       console.error("[AC-GroupTree] native sync failed", error);
       return tree;
     }
+  }
+
+  private withoutQuickSearchTabs(snapshot: NativeSnapshot): NativeSnapshot {
+    const searchUrl = this.api.runtime.getURL("search.html");
+    return {
+      ...snapshot,
+      tabs: snapshot.tabs.filter((tab) => !tab.url.startsWith(searchUrl)),
+    };
   }
 
   async handleCommand(message: unknown): Promise<CommandResponse> {
@@ -328,6 +345,18 @@ export class ACGroupTreeController {
           return await this.commandUpdateSettings(args);
         case "search":
           return await this.commandSearch(args);
+        case "search:close": {
+          const tabId = this.searchTabId;
+          this.searchTabId = null;
+          if (tabId !== null) {
+            try {
+              await this.api.tabs.remove(tabId);
+            } catch {
+              // The user may have already closed the search tab.
+            }
+          }
+          return { ok: true };
+        }
         case "menu:context": {
           const tabId = requireNumber(args, "tabId");
           this.menuContextTabId = tabId;
@@ -904,9 +933,10 @@ export class ACGroupTreeController {
   };
 
   private readonly handleTabRemoved = (
-    _tabId: number,
+    tabId: number,
     info: { windowId: number },
   ): void => {
+    if (this.searchTabId === tabId) this.searchTabId = null;
     this.scheduleRefresh(info.windowId);
   };
 
@@ -943,6 +973,32 @@ export class ACGroupTreeController {
       console.warn("[AC-GroupTree] could not open sidebar", error);
     });
   };
+
+  private readonly handleCommandShortcut = (command: string): void => {
+    if (command !== "search-tabs") return;
+    void this.openSearch().catch((error) => {
+      console.warn("[AC-GroupTree] could not open quick search", error);
+    });
+  };
+
+  private async openSearch(): Promise<void> {
+    if (this.searchTabId !== null) {
+      try {
+        const tab = await this.api.tabs.get(this.searchTabId);
+        await this.api.tabs.update(this.searchTabId, { active: true });
+        await this.api.windows.update(tab.windowId, { focused: true });
+        return;
+      } catch {
+        this.searchTabId = null;
+      }
+    }
+    const created = await this.api.tabs.create({
+      url: this.api.runtime.getURL("search.html"),
+      active: true,
+    });
+    this.searchTabId = created.id;
+    await this.api.windows.update(created.windowId, { focused: true });
+  }
 
   private readonly handleMenuClicked = (
     info: MenuClickInfo,
@@ -992,6 +1048,7 @@ export class ACGroupTreeController {
     this.api.tabs.onAttached.addListener(this.handleTabAttached);
     this.api.tabs.onDetached.addListener(this.handleTabDetached);
     this.api.action?.onClicked.addListener(this.handleActionClicked);
+    this.api.commands.onCommand.addListener(this.handleCommandShortcut);
     this.api.runtime.onMessage.addListener(this.handleMessage);
     this.registerMenus();
   }
@@ -1071,6 +1128,7 @@ export class ACGroupTreeController {
     this.api.tabs.onAttached.removeListener(this.handleTabAttached);
     this.api.tabs.onDetached.removeListener(this.handleTabDetached);
     this.api.action?.onClicked.removeListener(this.handleActionClicked);
+    this.api.commands.onCommand.removeListener(this.handleCommandShortcut);
     this.api.runtime.onMessage.removeListener(this.handleMessage);
     const menus = this.api.menus;
     if (menus) {

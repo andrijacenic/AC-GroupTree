@@ -1,4 +1,4 @@
-import { Builder, By } from "selenium-webdriver";
+import { Builder, By, Key } from "selenium-webdriver";
 import firefox from "selenium-webdriver/firefox.js";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -269,6 +269,71 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     );
     checkpoint(result, "data-tabs-verified");
 
+    const tabCountBeforeSearch = await driver.executeScript(
+      `return gBrowser.tabs.length;`,
+    );
+    await driver.executeScript(`
+      const alpha = [...gBrowser.tabs].find((tab) => tab.label === "Alpha");
+      if (alpha) gBrowser.selectedTab = alpha;
+      window.gBrowser.selectedBrowser.focus();
+    `);
+    await driver.actions()
+      .keyDown(Key.CONTROL)
+      .keyDown(Key.ALT)
+      .sendKeys("f")
+      .keyUp(Key.ALT)
+      .keyUp(Key.CONTROL)
+      .perform();
+    result.checks.quickSearchOpened = await waitFor(
+      driver,
+      `return gBrowser.selectedTab.linkedBrowser.currentURI.spec.includes("/search.html");`,
+      5000,
+    );
+    assert(result.checks.quickSearchOpened, "Quick search did not open");
+
+    await driver
+      .switchTo()
+      .window((await driver.getAllWindowHandles())[0]);
+    await driver.setContext("content");
+    result.checks.quickSearchFocus = await waitFor(
+      driver,
+      `return document.activeElement?.classList.contains("qs-input") ?? false;`,
+      5000,
+    );
+    assert(result.checks.quickSearchFocus, "Quick search input was not focused");
+    const quickSearchInput = await driver.findElement(By.css(".qs-input"));
+    await quickSearchInput.sendKeys("Beta");
+    await waitFor(
+      driver,
+      `return document.querySelectorAll(".qs-row").length > 0;`,
+      5000,
+    );
+    await quickSearchInput.sendKeys(Key.ENTER);
+    // The content context is still the search tab, which has closed, so switch
+    // back to chrome before checking the active tab.
+    await driver.setContext("chrome");
+    result.checks.quickSearchResult = await waitFor(
+      driver,
+      `const searchTabs = [...gBrowser.tabs].filter((tab) =>
+          tab.linkedBrowser.currentURI.spec.includes("/search.html"),
+        ).length;
+      const active = gBrowser.selectedTab.label;
+      return searchTabs === 0 && active === "Beta"
+        ? { active, tabs: gBrowser.tabs.length, searchTabs }
+        : false;`,
+      5000,
+    );
+    assert(
+      result.checks.quickSearchResult.active === "Beta" &&
+        result.checks.quickSearchResult.tabs === tabCountBeforeSearch &&
+        result.checks.quickSearchResult.searchTabs === 0,
+      `Quick search did not activate Beta and clean up: ${JSON.stringify(result.checks.quickSearchResult)}`,
+    );
+    checkpoint(result, "quick-search", result.checks.quickSearchResult);
+
+    await driver
+      .switchTo()
+      .window((await driver.getAllWindowHandles())[0]);
     await driver.setContext("content");
     await driver.switchTo().newWindow("tab");
     await driver.get(result.baseURL + "sidebar.html");
