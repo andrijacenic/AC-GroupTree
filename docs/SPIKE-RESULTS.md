@@ -1,6 +1,6 @@
 # M0 Live Spike Results
 
-**Firefox API validation for TabNest**
+**Firefox API validation for AC-GroupTree**
 
 | Field | Value |
 | --- | --- |
@@ -14,6 +14,9 @@
 | Evidence | Screenshots in `docs/assets/` |
 
 This report records the live browser tests that validated the riskiest assumptions in [SPEC.md](../SPEC.md). The research-only notes are in [FEASIBILITY.md](FEASIBILITY.md).
+
+The M0 spike ran under the working name TabNest. Historical artifact and
+extension IDs below keep that name.
 
 ---
 
@@ -57,7 +60,7 @@ The manifest declared:
   ],
   "background": { "scripts": ["background.js"] },
   "sidebar_action": {
-    "default_title": "TabNest Spike",
+    "default_title": "AC-GroupTree Spike",
     "default_panel": "sidebar.html",
     "open_at_install": false
   }
@@ -190,7 +193,7 @@ The native group ID was identical before and after the restart in this single ru
 1796476884801083
 ```
 
-MDN still states that group IDs may change after session restore. One successful run is not enough to rely on ID stability. TabNest will still use:
+MDN still states that group IDs may change after session restore. One successful run is not enough to rely on ID stability. AC-GroupTree will still use:
 
 1. Tab UUID set overlap.
 2. Title and colour.
@@ -262,9 +265,9 @@ After calling `tabs.group({ tabIds: [C, A] })`:
 
 The API does not reject the call. It unpins the tab and groups it.
 
-Conclusion: TabNest must block grouping a pinned tab until the user explicitly confirms the unpin. The confirmation must be part of the command layer, not only the UI, so keyboard and programmatic paths cannot bypass it.
+Conclusion: AC-GroupTree must block grouping a pinned tab until the user explicitly confirms the unpin. The confirmation must be part of the command layer, not only the UI, so keyboard and programmatic paths cannot bypass it.
 
-### 3.9 Native vertical tabs plus TabNest sidebar
+### 3.9 Native vertical tabs plus AC-GroupTree sidebar
 
 **Result: pass, and the earlier assumption was wrong.**
 
@@ -274,25 +277,25 @@ Vertical tabs mode at 1366x768:
 
 ```text
 Native vertical tab strip: ~249px wide, visible
-TabNest extension panel:   ~340px wide, visible
+AC-GroupTree extension panel:   ~340px wide, visible
 Page:                      ~777px wide
 ```
 
-The native vertical tab strip stayed visible and the TabNest panel opened beside it. Both were usable at the same time.
+The native vertical tab strip stayed visible and the AC-GroupTree panel opened beside it. Both were usable at the same time.
 
-Opening the Bookmarks sidebar replaced the TabNest tool panel, but the native vertical tab strip stayed visible.
+Opening the Bookmarks sidebar replaced the AC-GroupTree tool panel, but the native vertical tab strip stayed visible.
 
 Horizontal tabs mode at 1366x768:
 
 ```text
 Native horizontal tab strip: ~44px tall, visible at top
-TabNest extension panel:     ~340px wide, visible on the left
+AC-GroupTree extension panel:     ~340px wide, visible on the left
 ```
 
 Screenshots:
 
-- `docs/assets/vertical-tabs-with-tabnest.png`
-- `docs/assets/horizontal-tabs-with-tabnest.png`
+- `docs/assets/vertical-tabs-with-acgrouptree.png`
+- `docs/assets/horizontal-tabs-with-acgrouptree.png`
 
 Implications:
 
@@ -301,7 +304,7 @@ Implications:
 - The UI must work at widths from 180px to 600px.
 - The user can resize the extension panel with Firefox's sidebar splitter.
 - The extension cannot hide or restyle the native vertical tab strip.
-- The native vertical list and the TabNest tree can both show tabs, which is duplicate UI. TabNest must add value through hierarchy, tags, and search rather than trying to be the only tab list.
+- The native vertical list and the AC-GroupTree tree can both show tabs, which is duplicate UI. AC-GroupTree must add value through hierarchy, tags, and search rather than trying to be the only tab list.
 
 ### 3.10 Chrome state access
 
@@ -377,7 +380,7 @@ This was not fully automated in the spike, but the sidebar document loaded and u
 | A1 | Sessions values survive full restart | Pass | Keep the sessions-based tab UUID design. |
 | A2 | `tabs.onUpdated` exposes group changes | Pass with caveat | Keep the event, add full snapshot reconciliation. |
 | A3 | `tabGroups` events are usable | Pass with caveat | Use a debounce and full snapshot, not event replay. |
-| A4 | TabNest replaces native vertical tabs | Wrong | TabNest coexists beside native vertical tabs. |
+| A4 | AC-GroupTree replaces native vertical tabs | Wrong | AC-GroupTree coexists beside native vertical tabs. |
 | A5 | Native group IDs can be remapped | Inconclusive | Keep fingerprint matching and repair UI. |
 | A6 | Temporary install works | Pass | Use for most end-to-end tests. |
 | A7 | Chrome context can create groups | Pass | Use `gBrowser.addTabGroup` in test setup. |
@@ -393,7 +396,7 @@ This was not fully automated in the spike, but the sidebar document loaded and u
 
 ## 5. Design changes applied to the spec
 
-1. Native vertical tabs and the TabNest sidebar are described as side by side, not replacement.
+1. Native vertical tabs and the AC-GroupTree sidebar are described as side by side, not replacement.
 2. The sidebar width target is 180px to 600px with a compact default around 340px.
 3. The onboarding copy explains that the native vertical strip stays visible.
 4. The test plan uses Developer Edition for restart-persistence tests.
@@ -460,6 +463,6 @@ The actual product repository will contain a maintained integration harness rath
 The architecture is viable. The two assumptions that mattered most both held:
 
 1. Stable tab identity across a full restart works through `sessions.setTabValue`.
-2. Native vertical tabs and the TabNest sidebar can coexist.
+2. Native vertical tabs and the AC-GroupTree sidebar can coexist.
 
-The main correction is UX rather than architecture: TabNest is an adjacent recursive tree, not a replacement for the native vertical tab strip. The native sync design must use debounced full snapshots because individual events are not complete or prompt enough to reconstruct state on their own.
+The main correction is UX rather than architecture: AC-GroupTree is an adjacent recursive tree, not a replacement for the native vertical tab strip. The native sync design must use debounced full snapshots because individual events are not complete or prompt enough to reconstruct state on their own.

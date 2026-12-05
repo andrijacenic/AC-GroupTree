@@ -1,4 +1,4 @@
-# TabNest Specification
+# AC-GroupTree Specification
 
 **Recursive tab groups, tags, and search for Firefox**
 
@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | Draft v0.3 |
 | Date | 2026-12-05 |
-| Working name | TabNest |
+| Working name | AC-GroupTree |
 | Target browser | Firefox 161+ desktop. Tested on 161.0 release and 162.0b5 Developer Edition. |
 | Extension platform | Manifest V3 |
 | Primary UI | Firefox sidebar, optionally used as a full vertical tab strip |
@@ -22,32 +22,32 @@ These are the decisions that shape the product. The recommended defaults are use
 | --- | --- | --- | --- |
 | D1 | How native groups map to the recursive tree | Top-level tree groups are real native tab groups. Nested groups are extension-owned and shown in the sidebar. | This is the only design that preserves native group behaviour while allowing true recursion. |
 | D2 | Primary tree surface | Firefox sidebar, with optional toolbar popup for quick search later. | WebExtensions cannot render inside the native tab strip. |
-| D3 | Primary tab surface | TabNest supports two layouts. Companion mode keeps native tabs visible and opens TabNest beside them. Tab-strip mode compacts the sidebar, activates tabs on a single click, and hides the native tab bar with a one-time `userChrome.css` block. | The extension cannot draw inside or hide browser chrome. `userChrome.css` is the supported path for the Zen-style replacement, and it remains an explicit user setup step. |
+| D3 | Primary tab surface | AC-GroupTree supports two layouts. Companion mode keeps native tabs visible and opens AC-GroupTree beside them. Tab-strip mode compacts the sidebar, activates tabs on a single click, and hides the native tab bar with a one-time `userChrome.css` block. | The extension cannot draw inside or hide browser chrome. `userChrome.css` is the supported path for the Zen-style replacement, and it remains an explicit user setup step. |
 | D4 | Tab tag scope | Tab instance by default, with an option to apply the tag to every tab with the same URL. | Tab-instance tags follow the user's mental model and survive restore through the sessions API. |
 | D5 | Search scope | Current window by default, with a "search all windows" toggle. | Keeps the common case fast and predictable. |
 | D6 | Visual language | Match Firefox 161 Nova by default, with a Classic appearance option. | The installed Firefox uses Nova design tokens. |
 | D7 | Private browsing | Tree works in memory. Nothing from private windows is written to `storage.local`. | Avoids accidental persistence of private browsing data. |
-| D8 | Native group deleted outside TabNest | Keep the extension group as a virtual folder with a "not in tab strip" badge. | Prevents silent loss of nested structure. |
+| D8 | Native group deleted outside AC-GroupTree | Keep the extension group as a virtual folder with a "not in tab strip" badge. | Prevents silent loss of nested structure. |
 | D9 | Distribution | Local unsigned development build through `web-ext`, optional AMO signing for daily use. | Personal-use extension, no store review required. |
 | D10 | Framework | SolidJS + TypeScript 7 + Vite, Vitest, `@solidjs/testing-library`, fast-check, Selenium for end-to-end tests. | Fine-grained reactivity suits a dense sidebar, the runtime is small, and the stack stays fully typed and testable. |
 
 The top five questions for the product owner are collected in [section 14](#14-open-questions).
 
-The M0 feasibility spike is complete. It validated session persistence and native vertical-tab coexistence, and it corrected the earlier assumption that TabNest could replace the native vertical tab strip through the extension API alone. The tab-strip mode adds the missing `userChrome.css` step. See [`docs/SPIKE-RESULTS.md`](docs/SPIKE-RESULTS.md).
+The M0 feasibility spike is complete. It validated session persistence and native vertical-tab coexistence, and it corrected the earlier assumption that AC-GroupTree could replace the native vertical tab strip through the extension API alone. The tab-strip mode adds the missing `userChrome.css` step. See [`docs/SPIKE-RESULTS.md`](docs/SPIKE-RESULTS.md).
 
 ---
 
 ## 1. Summary
 
-TabNest is a Firefox extension that adds recursive grouping, tags, and search to browser tabs. It extends Firefox's native tab groups rather than replacing them.
+AC-GroupTree is a Firefox extension that adds recursive grouping, tags, and search to browser tabs. It extends Firefox's native tab groups rather than replacing them.
 
 The user can create a group, put tabs in it, and then put that group inside another group. A group can contain any mixture of tabs and subgroups. This produces a folder tree instead of a flat row of groups.
 
-Firefox cannot display nested groups in its own tab strip. The WebExtension API exposes native groups as a flat list, with no parent field. TabNest therefore keeps the hierarchy in extension storage and renders it in a sidebar that follows Firefox's tab and group visual language.
+Firefox cannot display nested groups in its own tab strip. The WebExtension API exposes native groups as a flat list, with no parent field. AC-GroupTree therefore keeps the hierarchy in extension storage and renders it in a sidebar that follows Firefox's tab and group visual language.
 
 Native top-level groups stay visible in the Firefox tab strip when that strip is shown. Tabs that belong to nested groups are projected into their nearest native top-level group, in tree order. In tab-strip mode the native bar is hidden, but the native group data remains intact.
 
-TabNest also supports tags on tabs and groups, and a search interface that finds items by title, URL, tag, and group path.
+AC-GroupTree also supports tags on tabs and groups, and a search interface that finds items by title, URL, tag, and group path.
 
 ---
 
@@ -96,14 +96,14 @@ The user wants the mental model of folders, not a wider row of flat groups. The 
 These are explicitly out of scope for the first release.
 
 - **N1. Drawing inside the native tab strip.** WebExtensions cannot modify browser chrome. The extension cannot add nested visual containers to the horizontal or vertical native tab strip.
-- **N2. Making Firefox native groups truly recursive.** Native group data has no parent field. Any nesting is owned by TabNest.
+- **N2. Making Firefox native groups truly recursive.** Native group data has no parent field. Any nesting is owned by AC-GroupTree.
 - **N3. Hiding or restyling the native horizontal tab strip through the extension API.** The extension cannot do this. The repository ships an optional `userChrome.css` setup for users who want a full tab-strip replacement.
-- **N4. Reimplementing every native tab-strip feature.** TabNest provides the tree, tab activation, closing, dragging, tags, and search. It does not reimplement containers, split view, or every browser chrome affordance.
+- **N4. Reimplementing every native tab-strip feature.** AC-GroupTree provides the tree, tab activation, closing, dragging, tags, and search. It does not reimplement containers, split view, or every browser chrome affordance.
 - **N5. Cloud sync, accounts, or cross-device state.** All data stays local.
 - **N6. Chrome or Edge support.** The design depends on Firefox-specific `tabGroups`, `sessions`, and sidebar behaviour.
 - **N7. Firefox Android support.** The desktop sidebar and tab group APIs do not apply.
 - **N8. AI or automatic grouping.** Possible future work, not part of this specification.
-- **N9. Syncing tags into native group titles.** Titles stay clean. Tags are a TabNest concept.
+- **N9. Syncing tags into native group titles.** Titles stay clean. Tags are a AC-GroupTree concept.
 
 ---
 
@@ -112,9 +112,9 @@ These are explicitly out of scope for the first release.
 | Term | Meaning |
 | --- | --- |
 | **Native group** | A Firefox tab group created through `tabs.group` or the Firefox UI. It has a numeric `groupId` that is valid for the current browser session. |
-| **Tree group** | A TabNest group node. It has a stable string ID and may contain tabs and other tree groups. |
+| **Tree group** | A AC-GroupTree group node. It has a stable string ID and may contain tabs and other tree groups. |
 | **Top-level group** | A tree group whose parent is the window root. Non-empty top-level groups are projected to native groups by default. |
-| **Nested group** | A tree group with a parent group. It exists only in TabNest unless the user enables leaf projection in a future release. |
+| **Nested group** | A tree group with a parent group. It exists only in AC-GroupTree unless the user enables leaf projection in a future release. |
 | **Virtual group** | A tree group with no current native group. This happens when the group is empty, nested, or has been detached from the tab strip. |
 | **Projection** | The mapping from the tree to the native tab strip: which tabs belong to which native group and in what order. |
 | **Tab UUID** | A stable identifier stored on a tab through `sessions.setTabValue`. It survives close and restore. |
@@ -151,7 +151,7 @@ The following table is based on Firefox 161, the installed browser, and the MDN 
 | Persist per-tab data across restore | Yes | `sessions.setTabValue` and `sessions.getTabValue`. The sessions documentation explicitly mentions tab grouping as a use case. |
 | Read the active theme | Yes | `theme.getCurrent()` and `theme.onUpdated` without the `theme` permission. |
 | Add a native tab context menu item | Yes | `menus` with context `"tab"`. |
-| Add a native tab group context menu item | No | `menus.ContextType` has no `tab_group` value. Group actions live in the TabNest UI. |
+| Add a native tab group context menu item | No | `menus.ContextType` has no `tab_group` value. Group actions live in the AC-GroupTree UI. |
 | Hide tabs | Yes, with `tabHide` | Pinned tabs, active tabs, and tabs sharing media cannot be hidden. Not used in v1. |
 | Change vertical tabs programmatically | No | The preference is `sidebar.verticalTabs`, but extensions cannot write browser preferences. |
 
@@ -166,7 +166,7 @@ This means:
 3. Native groups can represent at most the top level of that tree.
 4. Any promise of "nested groups in the native tab strip" is impossible with supported WebExtension APIs.
 
-The recommended design embraces this. Native groups become the top level of the hierarchy. TabNest adds nested groups below them. The sidebar is the authoritative view of the full tree.
+The recommended design embraces this. Native groups become the top level of the hierarchy. AC-GroupTree adds nested groups below them. The sidebar is the authoritative view of the full tree.
 
 ### 6.3 Sidebar and vertical tabs
 
@@ -175,17 +175,21 @@ Firefox 136 introduced native vertical tabs. In the revamped sidebar, the native
 Live testing on Firefox 161 and Firefox 162 Beta confirmed the actual behaviour:
 
 - With `sidebar.verticalTabs=true`, the native vertical tab strip stays visible at about 249px wide on a 1366px window.
-- Opening the TabNest sidebar adds an adjacent panel at about 340px wide.
+- Opening the AC-GroupTree sidebar adds an adjacent panel at about 340px wide.
 - Both panels are visible at the same time.
-- Opening another sidebar tool, such as Bookmarks, replaces the TabNest tool panel, but the native vertical tab strip stays visible.
-- In horizontal tabs mode, the native tab strip stays at the top and the TabNest panel opens on the side.
+- Opening another sidebar tool, such as Bookmarks, replaces the AC-GroupTree tool panel, but the native vertical tab strip stays visible.
+- In horizontal tabs mode, the native tab strip stays at the top and the AC-GroupTree panel opens on the side.
 
 Consequences:
 
-- TabNest does not replace native vertical tabs through the extension API. It coexists with them unless the user hides the native bar with `userChrome.css`.
+- Native vertical tabs and AC-GroupTree coexist by default, because the
+  extension API cannot hide browser chrome. The optional `userChrome.css` block
+  hides the native vertical strip while AC-GroupTree is open and restores it
+  when AC-GroupTree closes.
 - The sidebar should be designed for a narrow adjacent panel, not for the full width of the window.
-- TabNest still shows every tab, because the user may collapse or hide the native strip and because the tree is the primary place for nested groups.
-- The extension cannot force the native vertical tab strip to hide or to appear. It can request that its own sidebar open only from a user action, and the manifest opens it once at install time.
+- AC-GroupTree still shows every tab, because the user may collapse or hide the native strip and because the tree is the primary place for nested groups.
+- The extension cannot force the native vertical tab strip to hide or to appear
+  by itself. The `userChrome.css` block handles that visual replacement.
 - The extension can detect whether its own sidebar is open by keeping a long-lived runtime port from the sidebar document. If the port disconnects, the tool panel was closed or replaced by another tool.
 - The layout is the same in principle for horizontal and vertical native tabs. The difference is where Firefox draws the native tab strip.
 
@@ -199,7 +203,7 @@ Tab-strip mode is the closest supported approximation of a Zen-style tab strip:
 
 - `appearance.tabStripMode` compacts the sidebar, hides the brand row, hides tab counts, and activates a tab on a single click.
 - The sidebar remains a normal Firefox sidebar document. Firefox's sidebar frame cannot be removed by an extension.
-- `userChrome/tabnest.css` collapses `#TabsToolbar` to zero height. A profile preference enables userChrome styles.
+- `userChrome/ac-grouptree.css` collapses `#TabsToolbar` to zero height. A profile preference enables userChrome styles.
 - `npm run install:userchrome` appends the block safely, backs up an existing `userChrome.css`, and sets the preference in `user.js`.
 - The native tab groups still exist in Firefox's group model. Only the native tab-bar surface is hidden.
 - The tab strip is not opened automatically at every startup because `sidebarAction.open()` requires a user action. `open_at_install` opens it once, and `Alt+Shift+T` or the toolbar button opens it later.
@@ -236,21 +240,21 @@ An extension sidebar is a normal HTML document. It cannot inherit the browser ch
 
 1. Read the active theme through `theme.getCurrent()`.
 2. Use `prefers-color-scheme`, `prefers-contrast`, and `forced-colors`.
-3. Recreate the native metrics and palette as TabNest design tokens.
+3. Recreate the native metrics and palette as AC-GroupTree design tokens.
 4. Update those tokens when `theme.onUpdated` fires.
 
 This is enough to produce a sidebar that looks like an extension of the native tab strip without copying Firefox code.
 
 ### 6.7 Feasibility conclusion
 
-The product is feasible with one important limitation: nested groups will only be visible in the TabNest sidebar. Native Firefox will always show a flat set of groups, with one native group per non-empty top-level TabNest group.
+The product is feasible with one important limitation: nested groups will only be visible in the AC-GroupTree sidebar. Native Firefox will always show a flat set of groups, with one native group per non-empty top-level AC-GroupTree group.
 
 Everything else in the request is achievable:
 
 - Recursive groups: yes, in extension state and sidebar.
 - Groups inside groups: yes, in the tree.
 - Native group look and feel: yes, through theme tokens and custom CSS.
-- Vertical and horizontal tab layouts: yes. Native vertical tabs stay visible and TabNest opens beside them.
+- Vertical and horizontal tab layouts: yes. Native vertical tabs stay visible and AC-GroupTree opens beside them.
 - Tags on tabs and groups: yes.
 - Search by tags and titles: yes.
 - Automated tests: yes, with the strategy in `docs/TEST-PLAN.md`.
@@ -394,7 +398,7 @@ In the native tab strip, the example becomes:
 [Work: Jira board, Design doc, Pull request 142, Staging dashboard] [Personal: Recipes, Trip planning] [Loose tab]
 ```
 
-The nested Project Alpha and Project Beta boundaries are not visible natively. They are visible in the TabNest sidebar.
+The nested Project Alpha and Project Beta boundaries are not visible natively. They are visible in the AC-GroupTree sidebar.
 
 ### 8.2 Native projection policy
 
@@ -419,7 +423,7 @@ This is the heart of the design.
 
 **Known limitation**
 
-Native drag and drop inside a projected top-level group cannot express nested boundaries. If the user reorders tabs in the native strip, TabNest adopts the new flat order using deterministic rules described in section 10.4. Nested membership and ordering are best edited in the sidebar.
+Native drag and drop inside a projected top-level group cannot express nested boundaries. If the user reorders tabs in the native strip, AC-GroupTree adopts the new flat order using deterministic rules described in section 10.4. Nested membership and ordering are best edited in the sidebar.
 
 ### 8.3 UI surfaces
 
@@ -434,7 +438,7 @@ Native drag and drop inside a projected top-level group cannot express nested bo
 
 ### 8.4 Horizontal native tabs
 
-In companion mode, the native horizontal tab strip stays visible. The TabNest sidebar is an auxiliary tree next to the page. This is the classic Tree Style Tab arrangement.
+In companion mode, the native horizontal tab strip stays visible. The AC-GroupTree sidebar is an auxiliary tree next to the page. This is the classic Tree Style Tab arrangement.
 
 Expected behaviour:
 
@@ -449,22 +453,24 @@ In tab-strip mode, the native horizontal tab bar is hidden with `userChrome.css`
 
 ### 8.5 Vertical native tabs
 
-When the user enables Firefox vertical tabs, the native tab strip moves into the sidebar. The revamped sidebar keeps that strip visible in its main column and opens TabNest in an adjacent tool panel.
+When the user enables Firefox vertical tabs, the native tab strip moves into the sidebar. The revamped sidebar keeps that strip visible in its main column and opens AC-GroupTree in an adjacent tool panel.
 
-Recommended behaviour:
+Default behaviour without the optional `userChrome.css` block:
 
-- The user opens TabNest from the sidebar tool list.
+- The user opens AC-GroupTree from the sidebar tool list.
 - The native vertical tab strip remains visible.
-- TabNest opens beside it, at about 340px by default on a 1366px window.
-- TabNest shows every tab in the window, including loose tabs, so it can function as a complete vertical overview.
+- AC-GroupTree opens beside it, at about 340px by default on a 1366px window.
+- AC-GroupTree shows every tab in the window, including loose tabs, so it can function as a complete vertical overview.
 - The tree adds recursion, tags, and search on top of that list.
-- The user can resize the TabNest panel with Firefox's sidebar splitter.
-- If the user opens another sidebar tool, TabNest closes and the other tool appears in the same tool panel. The native vertical tab strip stays visible.
-- If the user disables vertical tabs, the native horizontal strip returns and the TabNest sidebar can remain open as an auxiliary tree.
+- The user can resize the AC-GroupTree panel with Firefox's sidebar splitter.
+- If the user opens another sidebar tool, AC-GroupTree closes and the other tool appears in the same tool panel. The native vertical tab strip stays visible.
+- If the user disables vertical tabs, the native horizontal strip returns and the AC-GroupTree sidebar can remain open as an auxiliary tree.
 
-Because both the native vertical list and the TabNest tree can be visible, the TabNest layout must stay compact. The responsive rules in section 8.6 apply. The extension should not attempt to hide or restyle the native vertical tab strip.
-
-If the user wants a single vertical surface, the supported setup is tab-strip mode: hide the native horizontal tab bar with `userChrome.css`, keep Firefox's native vertical tabs disabled, and leave the TabNest sidebar open. The extension cannot hide Firefox's native vertical tab strip, so combining native vertical tabs with tab-strip mode creates two vertical lists.
+The optional `userChrome.css` block supports a single vertical surface. While
+AC-GroupTree is open it hides the native vertical strip, narrows the AC-GroupTree
+panel to 200px, and restores the native strip when AC-GroupTree closes. The
+responsive rules in section 8.6 apply. The block is user-installed because an
+extension cannot modify browser chrome itself.
 
 ### 8.6 Narrow and wide sidebar
 
@@ -617,7 +623,7 @@ interface GroupNode {
   collapsed: boolean;
   tags: string[];
   nativeGroupId: number | null;   // runtime only
-  detached: boolean;              // native group was removed outside TabNest
+  detached: boolean;              // native group was removed outside AC-GroupTree
   createdAt: number;
   updatedAt: number;
   revision: number;
@@ -736,7 +742,7 @@ For the first release, a simpler strategy is acceptable: move each top-level gro
 
 #### 9.5.3 Pinned tabs
 
-`tabs.group` unpins pinned tabs. TabNest must never silently unpin a tab.
+`tabs.group` unpins pinned tabs. AC-GroupTree must never silently unpin a tab.
 
 Rules:
 
@@ -794,7 +800,7 @@ The reconciler runs after native events and after extension commands. It has two
 2. Migrate if needed.
 3. Query all windows, tabs, and native groups.
 4. For each window, find or create a `WindowTree`.
-5. Attach tabs by `sessions.getTabValue(tabId, "tabnest.tab")` UUID.
+5. Attach tabs by `sessions.getTabValue(tabId, "acgrouptree.tab")` UUID.
 6. For tabs without a UUID, match by URL, title, and position fingerprint, or create a new root tab.
 7. Match native groups to top-level tree groups by:
    - Stored native group ID from the same session, if still valid.
@@ -814,13 +820,13 @@ If matching confidence is low, the sidebar shows a repair banner with options: "
 
 | Key | Value |
 | --- | --- |
-| `tabnest.schema` | Schema version and migration metadata |
-| `tabnest.settings` | User settings |
-| `tabnest.window.<windowKey>` | Serialized `WindowTree` without runtime fields |
-| `tabnest.urlTags` | URL keys to tag arrays |
-| `tabnest.tagRegistry` | Tag metadata |
-| `tabnest.tombstones` | Closed tab UUIDs and their last group, for restore and cleanup |
-| `tabnest.backup.<timestamp>` | Automatic backup before migration |
+| `acgrouptree.schema` | Schema version and migration metadata |
+| `acgrouptree.settings` | User settings |
+| `acgrouptree.window.<windowKey>` | Serialized `WindowTree` without runtime fields |
+| `acgrouptree.urlTags` | URL keys to tag arrays |
+| `acgrouptree.tagRegistry` | Tag metadata |
+| `acgrouptree.tombstones` | Closed tab UUIDs and their last group, for restore and cleanup |
+| `acgrouptree.backup.<timestamp>` | Automatic backup before migration |
 
 Writes are coalesced. A single `storage.local.set` call writes all changed keys. The write is debounced by 250ms and flushed on `runtime.onSuspend` and on sidebar disconnect.
 
@@ -877,7 +883,7 @@ Example persisted window:
 On tab creation, adoption, or rename:
 
 ```ts
-await browser.sessions.setTabValue(tabId, "tabnest.tab", {
+await browser.sessions.setTabValue(tabId, "acgrouptree.tab", {
   v: 1,
   id: tabNode.id,
   windowKey,
@@ -887,7 +893,7 @@ await browser.sessions.setTabValue(tabId, "tabnest.tab", {
 On window creation:
 
 ```ts
-await browser.sessions.setWindowValue(windowId, "tabnest.window", {
+await browser.sessions.setWindowValue(windowId, "acgrouptree.window", {
   v: 1,
   windowKey,
 });
@@ -1080,7 +1086,7 @@ Every extension command that changes state produces an inverse command.
 - Redo stack cleared when a new command is executed.
 - Toast with an Undo button for destructive actions.
 - Undo expires after 5 minutes for commands that close tabs, because session restore data may expire.
-- Native browser actions performed outside TabNest are not added to the undo stack in v1.
+- Native browser actions performed outside AC-GroupTree are not added to the undo stack in v1.
 
 Examples:
 
@@ -1121,7 +1127,7 @@ Examples:
 - Empty title is rejected and the previous title is restored.
 - Maximum 120 characters.
 - If the group is top-level and native, the native group title is updated.
-- If the group is nested, only the TabNest title changes.
+- If the group is nested, only the AC-GroupTree title changes.
 
 ### 10.3 Colours
 
@@ -1156,7 +1162,7 @@ Rules:
 
 Native reorder adoption rule:
 
-When a native reorder changes the flat order of tabs inside a projected top-level group, TabNest maps the new order back to nested groups as follows:
+When a native reorder changes the flat order of tabs inside a projected top-level group, AC-GroupTree maps the new order back to nested groups as follows:
 
 1. Keep the existing top-level group.
 2. Compute the previous leaf ranges for each child group and direct tabs.
@@ -1177,7 +1183,7 @@ This rule is deterministic and tested. The UI notes that nested reordering is be
 - **Delete empty group:** immediate, with undo.
 - **Delete group with children:** confirmation. Children can be promoted to the parent or deleted with the group.
 - **Closing the last tab in a group:** the native group disappears. The tree group remains as a virtual folder. The sidebar shows "empty" and a "not in tab strip" badge if it is top-level.
-- **Native group removed outside TabNest:** the tree group becomes virtual and keeps its children. The sidebar shows a "Restore native group" action.
+- **Native group removed outside AC-GroupTree:** the tree group becomes virtual and keeps its children. The sidebar shows a "Restore native group" action.
 
 ### 10.6 Activating tabs
 
@@ -1191,7 +1197,7 @@ This rule is deterministic and tested. The UI notes that nested reordering is be
 
 ### 10.7 Collapse and expand
 
-- A group has its own collapsed state in TabNest.
+- A group has its own collapsed state in AC-GroupTree.
 - Collapsing a top-level group also sets the native group's `collapsed` state.
 - Expanding a top-level group also expands the native group.
 - Collapsing a nested group only affects the sidebar.
@@ -1243,7 +1249,7 @@ This rule is deterministic and tested. The UI notes that nested reordering is be
 | `Ctrl/Cmd+Z` | Undo |
 | `Ctrl/Cmd+Shift+Z` | Redo |
 | `Ctrl/Cmd+Shift+N` | New group from selection, provisional |
-| `Alt+Shift+T` | Open TabNest sidebar, provisional global command |
+| `Alt+Shift+T` | Open AC-GroupTree sidebar, provisional global command |
 
 Global commands are registered through the `commands` API and can be changed in Firefox's extension shortcut settings.
 
@@ -1287,8 +1293,8 @@ Sidebar context menu items depend on the target:
 
 The browser tab context menu gets two extra items through the `menus` API:
 
-- "Add TabNest tag..."
-- "Move to TabNest group..."
+- "Add AC-GroupTree tag..."
+- "Move to AC-GroupTree group..."
 
 Clicking either opens the sidebar and focuses the relevant UI for that tab.
 
@@ -1296,14 +1302,16 @@ Clicking either opens the sidebar and focuses the relevant UI for that tab.
 
 First-run panel content:
 
-1. One-sentence explanation: "TabNest adds folders, tags, and search on top of Firefox tab groups."
+1. One-sentence explanation: "AC-GroupTree adds folders, tags, and search on top of Firefox tab groups."
 2. The native strip limitation: "Firefox can only show one level of groups in its tab strip. Nested groups live here in the sidebar."
 3. Import existing native groups automatically.
 4. A short keyboard hint: "Press Ctrl+F to search, drag a tab onto a group to nest it."
 5. A link to settings.
 6. A "Don't show again" checkbox.
 
-If native vertical tabs are enabled, add a note: "Firefox keeps its vertical tab strip visible. TabNest opens beside it. Resize or close either panel as needed."
+If native vertical tabs are enabled, add a note: "AC-GroupTree replaces the
+native vertical strip while it is open when the userChrome block is installed.
+Closing AC-GroupTree brings the native strip back."
 
 ### 10.13 Status bar
 
@@ -1443,7 +1451,7 @@ interface ThemeAdapter {
 
 Sources, in priority order:
 
-1. User override in TabNest settings.
+1. User override in AC-GroupTree settings.
 2. `browser.theme.getCurrent(windowId)`.
 3. System light or dark defaults.
 
@@ -1564,7 +1572,7 @@ Custom group iconography should not copy Firefox's proprietary SVG assets. Use s
 | --- | --- |
 | FR-U1 | Render a sidebar per window. |
 | FR-U2 | Work when native tabs are horizontal. |
-| FR-U3 | Open beside the native vertical-tabs strip when the TabNest sidebar is shown and vertical tabs are enabled. |
+| FR-U3 | Open beside the native vertical-tabs strip when the AC-GroupTree sidebar is shown and vertical tabs are enabled. |
 | FR-U4 | Match Firefox tab and group appearance. |
 | FR-U5 | Follow the active Firefox theme and system contrast settings. |
 | FR-U6 | Offer density and group-label style settings. |
@@ -1586,7 +1594,7 @@ Custom group iconography should not copy Firefox's proprietary SVG assets. Use s
 | FR-D1 | Persist the tree per window. |
 | FR-D2 | Restore the tree after restart and session restore. |
 | FR-D3 | Reconcile native group IDs after restart. |
-| FR-D4 | Export all TabNest data as JSON. |
+| FR-D4 | Export all AC-GroupTree data as JSON. |
 | FR-D5 | Import JSON with merge and replace modes. |
 | FR-D6 | Migrate schema versions with an automatic backup. |
 | FR-D7 | Keep private-window data in memory only. |
@@ -1644,10 +1652,12 @@ Is a Firefox sidebar acceptable as the primary tree? It is the only surface that
 
 ### Q3. Vertical tabs behaviour
 
-Should TabNest coexist with Firefox's native vertical tabs, or replace the native tab surface?
+Should AC-GroupTree coexist with Firefox's native vertical tabs, or replace the native tab surface?
 
 - **Recommended:** support both. Companion mode keeps native tabs visible. Tab-strip mode compacts the sidebar, hides the native horizontal tab bar with `userChrome.css`, and leaves Firefox's native vertical tabs disabled. The user gets one vertical list.
-- Alternative: always keep native vertical tabs visible and use TabNest as an adjacent panel. The user sees two lists and the extension cannot hide the native vertical list.
+- Alternative: keep native vertical tabs visible and use AC-GroupTree as an
+  adjacent panel. The optional userChrome block can hide the native list while
+  AC-GroupTree is open.
 - Alternative: replace the sidebar with a custom browser build. That is outside a WebExtension.
 
 ### Q4. Tab tag scope
@@ -1673,7 +1683,7 @@ Should the default look match Firefox 161 Nova or the older Classic tab group st
 
 ### Q7. Native group deletion
 
-When a native group is removed outside TabNest, should the tree group be dissolved or kept as a virtual folder?
+When a native group is removed outside AC-GroupTree, should the tree group be dissolved or kept as a virtual folder?
 
 - **Recommended:** keep as a virtual folder with a badge. This prevents silent loss of nested structure.
 - Alternative: dissolve and promote children. Fewer empty groups, but data loss.
@@ -1708,7 +1718,7 @@ Is SolidJS + TypeScript 7 acceptable?
 
 ### Q12. Native group collapse
 
-Should collapsing a top-level group in TabNest also collapse it in the native strip?
+Should collapsing a top-level group in AC-GroupTree also collapse it in the native strip?
 
 - **Recommended:** yes.
 - Alternative: keep the two states independent. More flexible but confusing.
@@ -1740,8 +1750,10 @@ The spike was run on 2026-12-05 with Firefox 161.0 release and Firefox 162.0b5 D
 Validated:
 
 - `sessions.setTabValue` survives a full browser restart with session restore.
-- Native vertical tabs and the TabNest sidebar are visible side by side.
-- Opening another sidebar tool replaces the TabNest panel but keeps the native vertical strip.
+- Native vertical tabs and the AC-GroupTree sidebar are visible side by side by
+  default, or the native strip hides while AC-GroupTree is open when the
+  userChrome block is installed.
+- Opening another sidebar tool replaces the AC-GroupTree panel but keeps the native vertical strip.
 - Selenium can install the extension temporarily and inspect chrome context.
 - Chrome context can create native groups with `gBrowser.addTabGroup`.
 - `tabs.group` silently unpins pinned tabs, so the guard is mandatory.
@@ -1890,9 +1902,9 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
 1. Install the extension, import existing native groups, and show the tree.
 2. Create a nested group from selected tabs and verify the native strip projection.
 3. Add a tab to a nested group and verify native order.
-4. Create, rename, and ungroup a native group outside TabNest and verify adoption.
+4. Create, rename, and ungroup a native group outside AC-GroupTree and verify adoption.
 5. Restart Firefox and verify tree, tags, and native group mapping.
-6. Run with native vertical tabs enabled and verify the TabNest sidebar opens beside the native strip without replacing it.
+6. Run with native vertical tabs enabled and verify the AC-GroupTree sidebar opens beside the native strip without replacing it.
 7. Run with native horizontal tabs and verify coexistence.
 8. Search across windows, activate a result, and verify the correct tab is focused.
 9. Tag a tab, restart, and verify the tag persists.
@@ -1941,12 +1953,12 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
 ```json
 {
   "manifest_version": 3,
-  "name": "TabNest",
+  "name": "AC-GroupTree",
   "version": "0.1.0",
-  "description": "Recursive tab groups, tags, and search for Firefox.",
+  "description": "AC-GroupTree: recursive tab groups, tags, and search for Firefox.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "tabnest@local",
+      "id": "tabnest@andrijacenic.local",
       "strict_min_version": "161.0"
     }
   },
@@ -1963,13 +1975,13 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
     "type": "module"
   },
   "sidebar_action": {
-    "default_title": "TabNest",
+    "default_title": "AC-GroupTree",
     "default_panel": "sidebar.html",
     "default_icon": "icons/sidebar.svg",
     "open_at_install": true
   },
   "action": {
-    "default_title": "Toggle TabNest",
+    "default_title": "Toggle AC-GroupTree",
     "default_icon": "icons/action.svg"
   },
   "options_ui": {
@@ -1981,7 +1993,7 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
       "suggested_key": {
         "default": "Alt+Shift+T"
       },
-      "description": "Toggle the TabNest sidebar"
+      "description": "Toggle the AC-GroupTree sidebar"
     },
     "focus-search": {
       "suggested_key": {
@@ -2056,7 +2068,7 @@ For 5,000 tabs with 10 tags each and 500 groups:
 
 ### 18.5 Glossary of Firefox APIs
 
-| API | Use in TabNest |
+| API | Use in AC-GroupTree |
 | --- | --- |
 | `tabs.query` | Snapshot tabs for a window. |
 | `tabs.group` | Create a native group or add tabs to one. |

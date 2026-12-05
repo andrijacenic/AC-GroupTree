@@ -18,7 +18,7 @@ export default function Header(props: HeaderProps) {
   return (
     <header class="tn-header">
       <div class="tn-header-top">
-        <span class="tn-brand">TabNest</span>
+        <span class="tn-brand">AC-GroupTree</span>
         <button
           type="button"
           class="tn-icon-button"
@@ -31,8 +31,8 @@ export default function Header(props: HeaderProps) {
         <button
           type="button"
           class="tn-icon-button"
-          aria-label="Open TabNest options"
-          title="TabNest options"
+          aria-label="Open AC-GroupTree options"
+          title="AC-GroupTree options"
           onClick={() => store.openOptions()}
         >
           <SettingsIcon />

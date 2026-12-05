@@ -137,7 +137,7 @@ describe("diffProjection", () => {
     expect(plan.ungroupTabIds).toEqual([]);
   });
 
-  it("ungroups tabs that are at the root in TabNest", () => {
+  it("ungroups tabs that are at the root in AC-GroupTree", () => {
     const tree = moveNodeToParent(buildProjectionTree(), "t2", null, 4);
     const plan = diffProjection(tree, nativeSnapshot);
     expect(plan.ungroupTabIds).toEqual([102]);
@@ -160,7 +160,7 @@ describe("diffProjection", () => {
     expect(plan.addTabsToGroup).toEqual([]);
   });
 
-  it("marks native groups obsolete when their TabNest group is detached", () => {
+  it("marks native groups obsolete when their AC-GroupTree group is detached", () => {
     const root = withGroup(emptyTree(), {
       id: "g1",
       title: "Work",

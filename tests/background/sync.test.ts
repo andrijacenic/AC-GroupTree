@@ -75,7 +75,7 @@ describe("syncWindowToNative", () => {
     expect((await api.tabs.get(tab3.id)).groupId).toBe(-1);
   });
 
-  it("creates a native group for a virtual TabNest group", async () => {
+  it("creates a native group for a virtual AC-GroupTree group", async () => {
     const { api, window, tab1, tab2, tab3 } = simpleWindow();
     const snapshot = await takeNativeSnapshot(api, window.id);
     let tree = hydrateTreeFromNative("w1", snapshot).tree;

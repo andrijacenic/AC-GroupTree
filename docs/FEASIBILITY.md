@@ -1,6 +1,6 @@
 # Firefox Feasibility Notes
 
-**Supporting research for the TabNest specification**
+**Supporting research for the AC-GroupTree specification**
 
 | Field | Value |
 | --- | --- |
@@ -11,6 +11,9 @@
 | Status | Desktop research complete. Live-browser assumptions still need the M0 spike. |
 
 This document records what Firefox can and cannot do, with API names and evidence. It is the technical basis for [SPEC.md](../SPEC.md).
+
+The research was collected under the working name TabNest. Historical spike
+IDs below keep that name.
 
 ---
 
@@ -149,9 +152,9 @@ all, page, frame, selection, link, editable, password, image,
 video, audio, launcher, bookmark, page_action, tab, tools_menu
 ```
 
-There is no `tab_group` context. TabNest cannot add items to the native tab group context menu. Group actions must live in the extension sidebar or a toolbar popup.
+There is no `tab_group` context. AC-GroupTree cannot add items to the native tab group context menu. Group actions must live in the extension sidebar or a toolbar popup.
 
-TabNest's sidebar opens a normal Firefox menu with `menus.overrideContext` instead of drawing its own popup. Firefox renders that menu, so it can extend beyond the sidebar and is not clipped by the panel width.
+AC-GroupTree's sidebar opens a normal Firefox menu with `menus.overrideContext` instead of drawing its own popup. Firefox renders that menu, so it can extend beyond the sidebar and is not clipped by the panel width.
 
 ---
 
@@ -163,7 +166,7 @@ TabNest's sidebar opens a normal Firefox menu with `menus.overrideContext` inste
 
 ```json
 {
-  "default_title": "TabNest",
+  "default_title": "AC-GroupTree",
   "default_panel": "sidebar.html",
   "default_icon": "icons/sidebar.svg",
   "open_at_install": true
@@ -189,25 +192,25 @@ The revamped Firefox sidebar keeps the native vertical tab strip in its main col
 Observed layout at 1366x768 with `sidebar.verticalTabs=true`:
 
 - Native vertical tab strip: about 249px wide, always visible.
-- TabNest sidebar panel: about 340px wide, opened beside it.
+- AC-GroupTree sidebar panel: about 340px wide, opened beside it.
 - Both panels visible at the same time.
-- Opening Bookmarks replaces the TabNest tool panel, but the native vertical tab strip stays visible.
+- Opening Bookmarks replaces the AC-GroupTree tool panel, but the native vertical tab strip stays visible.
 
 Observed layout with `sidebar.verticalTabs=false`:
 
 - Native horizontal tab strip: about 44px tall at the top.
-- TabNest sidebar panel: about 340px wide on the left.
+- AC-GroupTree sidebar panel: about 340px wide on the left.
 - Both visible at the same time.
 
 This means:
 
-- TabNest does not replace native vertical tabs. It coexists with them.
+- AC-GroupTree does not replace native vertical tabs. It coexists with them.
 - Only one tool panel is shown at a time, but the native vertical tab strip is separate from the tool panel.
-- TabNest cannot move, hide, or restyle the native vertical tab strip.
+- AC-GroupTree cannot move, hide, or restyle the native vertical tab strip.
 - The extension sidebar must be compact because it consumes additional width beside the native vertical list.
-- In horizontal mode, the native strip remains the primary tab surface and TabNest is an auxiliary tree.
+- In horizontal mode, the native strip remains the primary tab surface and AC-GroupTree is an auxiliary tree.
 
-The screenshots are in `docs/assets/vertical-tabs-with-tabnest.png` and `docs/assets/horizontal-tabs-with-tabnest.png`.
+The screenshots are in `docs/assets/vertical-tabs-with-acgrouptree.png` and `docs/assets/horizontal-tabs-with-acgrouptree.png`.
 
 ### 3.3 Native vertical tabs preference
 
@@ -226,7 +229,7 @@ For the product, the extension does not need to know the orientation. It only ne
 
 - The sidebar tree is always vertical.
 - The native strip is observed, not controlled.
-- In vertical mode, both the native vertical list and the TabNest tree can be visible.
+- In vertical mode, both the native vertical list and the AC-GroupTree tree can be visible.
 - In horizontal mode, the native strip remains the primary tab list and the sidebar is the tree.
 - The tree should stay useful at widths between 180px and 600px.
 
@@ -238,11 +241,11 @@ Not through a supported API. Options considered:
 | --- | --- |
 | Read `sidebar.verticalTabs` pref | Not available to WebExtensions. |
 | Inspect native tab strip geometry | No access to browser chrome. |
-| Use `sidebarAction.isOpen()` | Tells whether TabNest is open, not whether vertical tabs are on. |
+| Use `sidebarAction.isOpen()` | Tells whether AC-GroupTree is open, not whether vertical tabs are on. |
 | Ask the user in onboarding | Works but adds friction. |
 | Infer from sidebar width or window layout | Fragile, not recommended. |
 
-Recommendation: do not try to detect it. Design the sidebar to work in both cases. Use the sidebar port to know whether TabNest is currently visible.
+Recommendation: do not try to detect it. Design the sidebar to work in both cases. Use the sidebar port to know whether AC-GroupTree is currently visible.
 
 ---
 
@@ -279,14 +282,14 @@ Recommended value:
 }
 ```
 
-Key: `tabnest.tab`.
+Key: `acgrouptree.tab`.
 
 ### 4.3 `sessions.setWindowValue`
 
 The same pattern applies to windows:
 
 ```ts
-await browser.sessions.setWindowValue(windowId, "tabnest.window", {
+await browser.sessions.setWindowValue(windowId, "acgrouptree.window", {
   v: 1,
   windowKey,
 });
@@ -404,7 +407,7 @@ From `tabs.css`, the Nova group label is a full pill:
 }
 ```
 
-These values are the basis for the TabNest design tokens in `SPEC.md`.
+These values are the basis for the AC-GroupTree design tokens in `SPEC.md`.
 
 ### 6.2 Can an extension use Firefox's CSS variables directly?
 
@@ -412,7 +415,7 @@ No. An extension sidebar is a normal HTML document in a separate document tree. 
 
 Workarounds:
 
-1. Recreate the values as TabNest tokens.
+1. Recreate the values as AC-GroupTree tokens.
 2. Read theme colours through `theme.getCurrent()`.
 3. Use `light-dark()`, `prefers-contrast`, and `forced-colors`.
 4. Optionally read system fonts through CSS system font keywords such as `menu` and `message-box`.
@@ -564,7 +567,7 @@ The spike is intentionally small. It should take two to three days and answer th
 | A1 | `sessions.setTabValue` survives full browser restart with session restore | Set value, restart, read value | Fingerprint matching by URL, title, position |
 | A2 | `tabs.onUpdated` fires with `changeInfo.groupId` on native group changes | Group and ungroup through native UI, observe events | Poll or use `tabGroups` events plus snapshot diff |
 | A3 | `tabGroups` events fire in a usable order | Log event sequence for create, move, rename, remove | Debounced full reconciliation |
-| A4 | Native vertical tabs and the TabNest sidebar can be visible together | Set `sidebar.verticalTabs=true`, open TabNest, inspect sidebar | Use a toolbar popup or floating window instead |
+| A4 | Native vertical tabs and the AC-GroupTree sidebar can be visible together | Set `sidebar.verticalTabs=true`, open AC-GroupTree, inspect sidebar | Use a toolbar popup or floating window instead |
 | A5 | Native group IDs change or stay stable across restart | Create groups, restart, compare IDs | Always use fingerprint matching |
 | A6 | Selenium can install the extension temporarily | `install_addon(..., temporary=True)` | Use `web-ext run` plus manual verification, or Developer Edition |
 | A7 | Selenium chrome context can create native groups | Call `gBrowser.addTabGroup` | Use a second test extension as a driver |
@@ -593,7 +596,7 @@ Results:
 | A1 | Pass | Tab values, group values, and extension storage survived a full restart with session restore. The tab UUIDs matched by title. |
 | A2 | Pass with caveat | `tabs.onUpdated` delivered `changeInfo.groupId` for grouped and ungrouped tabs. In one extension-created group, only one of two tabs emitted the event. A full snapshot diff is still required. |
 | A3 | Pass | `tabGroups.onUpdated`, `onRemoved`, and `onMoved` fired with usable payloads. `onCreated` was sometimes delayed or missing for extension-created groups. |
-| A4 | Pass | Native vertical tabs and the TabNest sidebar were visible side by side. Opening Bookmarks replaced the TabNest tool panel but kept the native vertical strip. |
+| A4 | Pass | Native vertical tabs and the AC-GroupTree sidebar were visible side by side. Opening Bookmarks replaced the AC-GroupTree tool panel but kept the native vertical strip. |
 | A5 | Inconclusive | Native group IDs stayed the same across one restart. The API documentation still says they may change, so fingerprint matching stays in the design. |
 | A6 | Pass | Selenium temporary installation worked on Firefox 161 release. |
 | A7 | Pass | Chrome context created groups with `gBrowser.addTabGroup`. |
@@ -695,9 +698,10 @@ Verdict: not recommended.
 ### 9.4 Use `userChrome.css` to hide the native tab strip
 
 Power users can hide the horizontal tab strip with `userChrome.css`. The same
-block used by TabNest also detects `#vertical-tabs[visible]`, hides
-`#sidebar-container` while the TabNest sidebar is open, and narrows the TabNest
-panel to 200px in vertical-tabs mode. Closing TabNest restores the native list.
+block used by AC-GroupTree also detects `#vertical-tabs[visible]`, hides
+`#sidebar-container` while the AC-GroupTree sidebar is open, and narrows the
+AC-GroupTree panel to 200px in vertical-tabs mode. Closing AC-GroupTree
+restores the native list.
 
 Pros:
 
@@ -720,9 +724,9 @@ The architecture in `SPEC.md` is feasible with these constraints:
 
 1. Recursive groups live in extension state and render in the sidebar.
 2. Native groups represent the top level only.
-3. Native vertical tabs and the TabNest sidebar coexist side by side by
+3. Native vertical tabs and the AC-GroupTree sidebar coexist side by side by
    default. The optional userChrome block replaces the native strip while
-   TabNest is open and restores it when TabNest closes.
+   AC-GroupTree is open and restores it when AC-GroupTree closes.
 4. Persistence depends on the sessions API, with fingerprint fallback.
 5. Native group IDs must be remapped after restart.
 6. Native drag inside a top-level group is ambiguous for nested subgroups, so the sidebar is the authoritative editing surface.

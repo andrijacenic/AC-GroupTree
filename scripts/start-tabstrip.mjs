@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Launch TabNest in a persistent development profile with the native tab bar
+ * Launch AC-GroupTree in a persistent development profile with the native tab bar
  * already hidden. This is the fastest way to try the tab-strip experience.
  *
  * The profile lives under artifacts/tabstrip-profile and is safe to delete.
@@ -21,7 +21,7 @@ const SHOW_NATIVE_TABS = process.env.NATIVE_TABS === "show";
 const CSS_SOURCE = path.join(
   ROOT,
   "userChrome",
-  SHOW_NATIVE_TABS ? "tabnest-show-native-tabs.css" : "tabnest.css",
+  SHOW_NATIVE_TABS ? "ac-grouptree-show-native-tabs.css" : "ac-grouptree.css",
 );
 const FIREFOX = process.env.FIREFOX_BIN ?? "/usr/bin/firefox";
 const VERTICAL_TABS = process.env.VERTICAL_TABS === "1";

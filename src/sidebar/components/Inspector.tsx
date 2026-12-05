@@ -130,7 +130,7 @@ export default function Inspector(props: InspectorProps) {
             when={group.parentId === null}
             fallback={
               <span class="tn-nested-note">
-                Nested groups live only in TabNest.
+                Nested groups live only in AC-GroupTree.
               </span>
             }
           >

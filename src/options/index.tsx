@@ -7,8 +7,8 @@ import {
   type Settings,
 } from "@/core/types";
 import type { CommandResponse } from "@/shared/messages";
-import hideNativeTabsCss from "../../userChrome/tabnest.css?raw";
-import showNativeTabsCss from "../../userChrome/tabnest-show-native-tabs.css?raw";
+import hideNativeTabsCss from "../../userChrome/ac-grouptree.css?raw";
+import showNativeTabsCss from "../../userChrome/ac-grouptree-show-native-tabs.css?raw";
 import "./styles.css";
 
 const api = getBrowserApi();
@@ -18,7 +18,7 @@ async function sendCommand(
   args: Record<string, unknown> = {},
 ): Promise<CommandResponse> {
   return (await api.runtime.sendMessage({
-    type: "tabnest:command",
+    type: "acgrouptree:command",
     command,
     args,
   })) as CommandResponse;
@@ -109,7 +109,7 @@ function OptionsApp() {
     try {
       await navigator.clipboard.writeText(selectedChromeCss(current));
       setChromeCssStatus(
-        "Copied. Replace the TabNest block in chrome/userChrome.css, then restart Firefox.",
+        "Copied. Replace the AC-GroupTree block in chrome/userChrome.css, then restart Firefox.",
       );
     } catch {
       setChromeCssStatus("Could not copy. Use Download instead.");
@@ -125,13 +125,13 @@ function OptionsApp() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "tabnest-userChrome-block.css";
+    link.download = "ac-grouptree-userChrome-block.css";
     document.body.appendChild(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setChromeCssStatus(
-      "Downloaded. Replace the TabNest block in chrome/userChrome.css, then restart Firefox.",
+      "Downloaded. Replace the AC-GroupTree block in chrome/userChrome.css, then restart Firefox.",
     );
   }
 
@@ -139,7 +139,7 @@ function OptionsApp() {
     <main class="options">
       <header class="options-header">
         <div>
-          <h1>TabNest Options</h1>
+          <h1>AC-GroupTree Options</h1>
           <p>Personal Firefox extension settings. Changes apply to this profile.</p>
         </div>
         <div class="header-actions">
@@ -227,7 +227,7 @@ function OptionsApp() {
                 </label>
               </div>
               <Toggle
-                label="Use TabNest as the vertical tab strip"
+                label="Use AC-GroupTree as the vertical tab strip"
                 checked={current().appearance.tabStripMode}
                 onChange={(value) =>
                   updateSection("appearance", { tabStripMode: value })
@@ -267,21 +267,21 @@ function OptionsApp() {
               <h2>Native tabs</h2>
               <p class="hint">
                 Firefox does not let extensions change browser chrome
-                directly. This setting updates the TabNest userChrome block.
-                Copy or download it, replace the block between the TabNest
+                directly. This setting updates the AC-GroupTree userChrome block.
+                Copy or download it, replace the block between the AC-GroupTree
                 START and END comments in{" "}
                 <code>chrome/userChrome.css</code>, and restart Firefox.
               </p>
               <Toggle
-                label="Hide Firefox's native tabs while TabNest is open"
+                label="Hide Firefox's native tabs while AC-GroupTree is open"
                 checked={current().appearance.hideNativeTabs}
                 onChange={(value) =>
                   updateSection("appearance", { hideNativeTabs: value })
                 }
               />
               <p class="hint">
-                In vertical-tabs mode TabNest narrows to 200px while it is
-                open. Closing TabNest restores the native tab list. You can
+                In vertical-tabs mode AC-GroupTree narrows to 200px while it is
+                open. Closing AC-GroupTree restores the native tab list. You can
                 also apply this on the command line:{" "}
                 <code>{`npm run install:userchrome -- --native-tabs=${
                   current().appearance.hideNativeTabs ? "hide" : "show"
@@ -315,11 +315,11 @@ function OptionsApp() {
             <section class="card">
               <h2>Native tab groups</h2>
               <p class="hint">
-                Top-level TabNest groups are projected to Firefox native groups.
-                Nested groups stay inside the TabNest sidebar.
+                Top-level AC-GroupTree groups are projected to Firefox native groups.
+                Nested groups stay inside the AC-GroupTree sidebar.
               </p>
               <Toggle
-                label="Sync TabNest groups with native Firefox groups"
+                label="Sync AC-GroupTree groups with native Firefox groups"
                 checked={current().behavior.syncNativeGroups}
                 onChange={(value) =>
                   updateSection("behavior", { syncNativeGroups: value })
@@ -340,7 +340,7 @@ function OptionsApp() {
                 }
               />
               <Toggle
-                label="Keep TabNest groups when a native group disappears"
+                label="Keep AC-GroupTree groups when a native group disappears"
                 checked={current().behavior.keepVirtualGroups}
                 onChange={(value) =>
                   updateSection("behavior", { keepVirtualGroups: value })

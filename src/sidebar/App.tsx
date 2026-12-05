@@ -143,7 +143,7 @@ export default function App() {
           fallback={
             <div class="tn-loading" role="status">
               {store.loading()
-                ? "Connecting to TabNest…"
+                ? "Connecting to AC-GroupTree…"
                 : "No window state available."}
             </div>
           }

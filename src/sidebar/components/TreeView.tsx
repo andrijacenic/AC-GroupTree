@@ -103,7 +103,7 @@ export default function TreeView(props: TreeViewProps) {
       store.prepareTabMenu(node.tabId);
       store.api.menus.overrideContext({ showDefaults: false });
     } catch (error) {
-      console.warn("[TabNest] could not open native tab menu", error);
+      console.warn("[AC-GroupTree] could not open native tab menu", error);
     }
   }
 

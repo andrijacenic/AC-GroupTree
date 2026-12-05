@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "TabNest",
+  "name": "AC-GroupTree",
   "version": "0.1.0",
-  "description": "Recursive tab groups, tags, and search for Firefox.",
+  "description": "AC-GroupTree: recursive tab groups, tags, and search for Firefox.",
   "browser_specific_settings": {
     "gecko": {
       "id": "tabnest@andrijacenic.local",
@@ -24,7 +24,7 @@
     "page": "background.html"
   },
   "sidebar_action": {
-    "default_title": "TabNest",
+    "default_title": "AC-GroupTree",
     "default_panel": "sidebar.html",
     "default_icon": {
       "48": "icons/icon-48.png",
@@ -37,7 +37,7 @@
     "open_in_tab": true
   },
   "action": {
-    "default_title": "TabNest",
+    "default_title": "AC-GroupTree",
     "default_icon": {
       "48": "icons/icon-48.png",
       "96": "icons/icon-96.png"
@@ -48,7 +48,7 @@
       "suggested_key": {
         "default": "Alt+Shift+T"
       },
-      "description": "Open the TabNest tab strip"
+      "description": "Open the AC-GroupTree tab strip"
     }
   },
   "icons": {

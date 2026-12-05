@@ -1,0 +1,24 @@
+/* === AC-GroupTree vertical tab strip START === */
+/*
+ * AC-GroupTree vertical tab strip with Firefox's native tabs visible.
+ *
+ * Use this block when you want the native tab list and AC-GroupTree on screen at
+ * the same time. In vertical-tabs mode AC-GroupTree stays compact, so the two
+ * lists fit together.
+ *
+ * This block belongs in <profile>/chrome/userChrome.css and requires
+ * toolkit.legacyUserProfileCustomizations.stylesheets = true.
+ */
+
+/* The sidebar command keeps the original extension ID so existing profiles
+ * update in place. */
+
+/* Keep the AC-GroupTree panel compact when Firefox's vertical tab strip is shown. */
+:root:has(#vertical-tabs[visible])
+  #sidebar-box[sidebarcommand="tabnest_andrijacenic_local-sidebar-action"][checked] {
+  width: 200px !important;
+  min-width: 200px !important;
+  max-width: 200px !important;
+  flex: 0 0 200px !important;
+}
+/* === AC-GroupTree vertical tab strip END === */

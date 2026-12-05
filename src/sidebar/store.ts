@@ -150,7 +150,7 @@ export function createSidebarStore(api: SidebarApi) {
       if (next) {
         applyPublicState(next);
       } else {
-        setError("TabNest did not return window state.");
+        setError("AC-GroupTree did not return window state.");
       }
     } else {
       setError(result.error);

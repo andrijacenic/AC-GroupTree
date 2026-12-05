@@ -1,10 +1,10 @@
-# TabNest Test Plan
+# AC-GroupTree Test Plan
 
 | Field | Value |
 | --- | --- |
 | Status | Draft v0.1 |
 | Date | 2026-12-05 |
-| Applies to | TabNest v0.1 |
+| Applies to | AC-GroupTree v0.1 |
 | Test runner | Vitest |
 | Component testing | `@solidjs/testing-library` + happy-dom |
 | Property testing | fast-check |
@@ -13,6 +13,9 @@
 | CI | GitHub Actions on Linux with xvfb |
 
 This plan is the detailed companion to section 17 of [SPEC.md](../SPEC.md). It covers pure unit tests, property tests, component tests, real-Firefox end-to-end tests, manual QA, accessibility, performance, and privacy.
+
+The example test extension ID `tabnest-test@local` is historical. Current
+builds use `tabnest@andrijacenic.local`.
 
 ---
 
@@ -268,7 +271,7 @@ These tests use the fake browser API.
 
 | ID | Case | Expected |
 | --- | --- | --- |
-| U-SYNC-001 | Native group created outside TabNest | Adopted as a top-level group with its tabs. |
+| U-SYNC-001 | Native group created outside AC-GroupTree | Adopted as a top-level group with its tabs. |
 | U-SYNC-002 | Native group renamed | Tree title updated. |
 | U-SYNC-003 | Native group colour changed | Tree colour updated. |
 | U-SYNC-004 | Native group collapsed | Tree collapsed updated. |
@@ -484,7 +487,7 @@ Test commands:
 
 - `state.get` returns the current window tree.
 - `state.getRaw` returns the full app state.
-- `command.dispatch` dispatches a normal TabNest command.
+- `command.dispatch` dispatches a normal AC-GroupTree command.
 - `search.query` runs a search.
 - `native.snapshot` returns the extension's view of native tabs and groups.
 - `test.reset` clears state for a fresh scenario.
@@ -575,7 +578,7 @@ The extension sidebar command ID follows the pattern `<extension id with @ repla
 Steps:
 
 1. Launch Firefox with three tabs and one native group created through `gBrowser.addTabGroup`.
-2. Install TabNest.
+2. Install AC-GroupTree.
 3. Open the sidebar.
 4. Query the tree through the harness.
 
@@ -616,7 +619,7 @@ Expected:
 - The tab is positioned according to the tree order inside the nested group.
 - No extra native group is created.
 
-#### I-004. Native group created outside TabNest
+#### I-004. Native group created outside AC-GroupTree
 
 Steps:
 
@@ -631,7 +634,7 @@ Expected:
 - Their previous tree positions are removed.
 - No duplicate native group is created.
 
-#### I-005. Native group renamed outside TabNest
+#### I-005. Native group renamed outside AC-GroupTree
 
 Steps:
 
@@ -644,7 +647,7 @@ Expected:
 - The tree group title matches the native title.
 - Nested children are unchanged.
 
-#### I-006. Native group ungrouped outside TabNest
+#### I-006. Native group ungrouped outside AC-GroupTree
 
 Steps:
 
@@ -682,7 +685,7 @@ Steps:
 
 1. Launch with `sidebar.verticalTabs=true`.
 2. Confirm the native vertical tab strip is visible.
-3. Open the TabNest sidebar.
+3. Open the AC-GroupTree sidebar.
 4. Query the sidebar DOM and native state.
 5. Open the Bookmarks sidebar.
 6. Query the native state again.
@@ -690,22 +693,22 @@ Steps:
 Expected:
 
 - The native vertical tab strip stays visible.
-- The TabNest panel opens beside it.
+- The AC-GroupTree panel opens beside it.
 - Both are visible at the same time.
 - All tabs are listed, including loose tabs.
 - Pinned tabs are at the top.
 - Group nesting is visible.
-- The TabNest panel is about 340px wide by default on a 1366px window.
+- The AC-GroupTree panel is about 340px wide by default on a 1366px window.
 - The native vertical strip is about 249px wide.
-- Opening Bookmarks replaces the TabNest tool panel but does not remove the native vertical tab strip.
-- Closing TabNest leaves the native vertical tab strip visible.
+- Opening Bookmarks replaces the AC-GroupTree tool panel but does not remove the native vertical tab strip.
+- Closing AC-GroupTree leaves the native vertical tab strip visible.
 
 #### I-009. Horizontal tabs mode
 
 Steps:
 
 1. Launch with `sidebar.verticalTabs=false`.
-2. Open the TabNest sidebar.
+2. Open the AC-GroupTree sidebar.
 3. Query the sidebar and native state.
 
 Expected:
@@ -736,7 +739,7 @@ Steps:
 1. Run `npm run install:userchrome -- --profile <test profile>`.
 2. Launch Firefox with that profile and install the extension.
 3. Check `#TabsToolbar` in chrome context.
-4. Open the TabNest sidebar and confirm the compact layout.
+4. Open the AC-GroupTree sidebar and confirm the compact layout.
 5. Click a tab row once.
 6. Check the active native tab.
 
@@ -896,12 +899,12 @@ Expected:
 
 - [ ] Horizontal native tabs, sidebar left.
 - [ ] Horizontal native tabs, sidebar right.
-- [ ] Vertical native tabs, TabNest opens beside the native strip.
+- [ ] Vertical native tabs, AC-GroupTree opens beside the native strip.
 - [ ] Tab-strip mode with the native horizontal bar hidden.
 - [ ] Tab-strip mode with a narrow 180px sidebar.
 - [ ] Right-click a tab and add it to an existing group through the searchable picker.
 - [ ] Right-click a tab, add it to a new group, and name it from the focused field.
-- [ ] Switch from vertical to horizontal while TabNest is open.
+- [ ] Switch from vertical to horizontal while AC-GroupTree is open.
 - [ ] Sidebar widths 180px, 240px, 320px, 480px, 600px.
 - [ ] Window resized to minimum width.
 - [ ] Multiple windows with different sidebar states.
@@ -1380,7 +1383,7 @@ describe("native projection", function () {
       .setFirefoxOptions(options)
       .build();
 
-    await driver.installAddon(process.env.TABNEST_XPI, true);
+    await driver.installAddon(process.env.ACGROUPTREE_XPI, true);
     await driver.get("http://localhost:8765/blank.html");
   });
 
@@ -1433,10 +1436,10 @@ Confirmed findings applied to this plan:
 
 - Session values and extension storage survive a full restart with session restore.
 - Group events can be incomplete or delayed. Use a debounced full snapshot reconciliation.
-- Native vertical tabs and the TabNest sidebar are visible side by side.
+- Native vertical tabs and the AC-GroupTree sidebar are visible side by side.
 - A `userChrome.css` rule collapses `#TabsToolbar` to zero height.
 - The extension sidebar opens at install time through `open_at_install`, but cannot call `sidebarAction.open()` at startup because it requires a user action.
-- Opening another tool replaces the TabNest panel but keeps the native vertical strip.
+- Opening another tool replaces the AC-GroupTree panel but keeps the native vertical strip.
 - Chrome context requires `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`.
 - Chrome group IDs are strings, while the WebExtension API uses numbers.
 - The extension sidebar command ID is `<extension id with @ replaced by _>-sidebar-action`.

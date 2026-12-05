@@ -67,7 +67,10 @@ export interface ControllerOptions {
   persistDelayMs?: number;
 }
 
+// Keep the original session key so existing windows retain their persisted
+// tree after the rename.
 const WINDOW_KEY = "tabnest.windowKey";
+const LEGACY_STORAGE_KEY = "tabnest.state.v1";
 
 function asArgs(message: CommandMessage): Record<string, unknown> {
   return message.args ?? {};
@@ -141,7 +144,7 @@ function isGroupColorValue(value: unknown): value is GroupColor {
   );
 }
 
-export class TabNestController {
+export class ACGroupTreeController {
   private readonly api: BrowserApi;
   private readonly storageKey: string;
   private readonly refreshDelayMs: number;
@@ -165,7 +168,7 @@ export class TabNestController {
 
   constructor(options: ControllerOptions) {
     this.api = options.api;
-    this.storageKey = options.storageKey ?? "tabnest.state.v1";
+    this.storageKey = options.storageKey ?? "acgrouptree.state.v1";
     this.refreshDelayMs = options.refreshDelayMs ?? 180;
     this.persistDelayMs = options.persistDelayMs ?? 250;
   }
@@ -215,7 +218,7 @@ export class TabNestController {
       tree.windowId = windowId;
       tree.isPrivate = window.incognito;
       if (result.warnings.length > 0) {
-        console.warn("[TabNest] reconcile warnings", result.warnings);
+        console.warn("[AC-GroupTree] reconcile warnings", result.warnings);
       }
       this.state = {
         ...this.state,
@@ -235,7 +238,7 @@ export class TabNestController {
       if (message.includes("not found")) {
         this.removeWindow(windowId);
       } else {
-        console.error("[TabNest] refresh failed", error);
+        console.error("[AC-GroupTree] refresh failed", error);
       }
     } finally {
       this.busyWindows.delete(windowId);
@@ -260,7 +263,7 @@ export class TabNestController {
         },
       );
       if (sync.applied.warnings.length > 0) {
-        console.warn("[TabNest] native sync warnings", sync.applied.warnings);
+        console.warn("[AC-GroupTree] native sync warnings", sync.applied.warnings);
       }
       let next = tree;
       for (const created of sync.applied.createdGroups) {
@@ -274,7 +277,7 @@ export class TabNestController {
       }
       return reconcileTree(next, sync.snapshot, this.reconcileOptions()).tree;
     } catch (error) {
-      console.error("[TabNest] native sync failed", error);
+      console.error("[AC-GroupTree] native sync failed", error);
       return tree;
     }
   }
@@ -282,7 +285,7 @@ export class TabNestController {
   async handleCommand(message: unknown): Promise<CommandResponse> {
     await this.initialize();
     if (!isCommandMessage(message)) {
-      return { ok: false, error: "Invalid TabNest command" };
+      return { ok: false, error: "Invalid AC-GroupTree command" };
     }
     const args = asArgs(message);
     try {
@@ -730,17 +733,32 @@ export class TabNestController {
   }
 
   private async loadState(): Promise<AppState> {
-    const stored = await this.api.storage.local.get({
-      [this.storageKey]: null,
-    });
-    const raw = stored[this.storageKey];
+    const legacyKey =
+      this.storageKey === "acgrouptree.state.v1" ? LEGACY_STORAGE_KEY : null;
+    const stored = await this.api.storage.local.get(
+      legacyKey
+        ? { [this.storageKey]: null, [legacyKey]: null }
+        : { [this.storageKey]: null },
+    );
+    let raw = stored[this.storageKey];
+    let migrated = false;
+    if ((raw === null || raw === undefined) && legacyKey) {
+      raw = stored[legacyKey];
+      migrated = raw !== null && raw !== undefined;
+    }
     if (raw === null || raw === undefined) {
       return createInitialState();
     }
     try {
-      return deserializeState(raw);
+      const state = deserializeState(raw);
+      if (migrated) {
+        await this.api.storage.local.set({
+          [this.storageKey]: serializeState(state),
+        });
+      }
+      return state;
     } catch (error) {
-      console.error("[TabNest] saved state is invalid", error);
+      console.error("[AC-GroupTree] saved state is invalid", error);
       await this.api.storage.local.set({
         [`${this.storageKey}.backup.${Date.now()}`]: raw,
       });
@@ -856,13 +874,13 @@ export class TabNestController {
 
   private async broadcast(publicState: PublicState): Promise<void> {
     const message: StateUpdateMessage = {
-      type: "tabnest:state",
+      type: "acgrouptree:state",
       publicState,
     };
     try {
       await this.api.runtime.sendMessage(message);
     } catch (error) {
-      console.warn("[TabNest] state broadcast failed", error);
+      console.warn("[AC-GroupTree] state broadcast failed", error);
     }
   }
 
@@ -940,7 +958,7 @@ export class TabNestController {
     if (!action) return;
     const opening = action.toggle ? action.toggle() : action.open();
     void opening.catch((error) => {
-      console.warn("[TabNest] could not open sidebar", error);
+      console.warn("[AC-GroupTree] could not open sidebar", error);
     });
   };
 
@@ -1021,7 +1039,7 @@ export class TabNestController {
         visible: false,
       });
     } catch (error) {
-      console.warn("[TabNest] could not create context menu items", error);
+      console.warn("[AC-GroupTree] could not create context menu items", error);
     }
     menus.onClicked.addListener(this.handleMenuClicked);
     menus.onHidden.addListener(this.handleMenuHidden);
@@ -1044,7 +1062,7 @@ export class TabNestController {
         : undefined;
       if (!node) return;
       const message: MenuActionMessage = {
-        type: "tabnest:menu-action",
+        type: "acgrouptree:menu-action",
         action,
         windowKey,
         windowId: tab.windowId,
@@ -1053,7 +1071,7 @@ export class TabNestController {
       };
       await this.api.runtime.sendMessage(message);
     } catch (error) {
-      console.warn("[TabNest] menu action failed", error);
+      console.warn("[AC-GroupTree] menu action failed", error);
     }
   }
 

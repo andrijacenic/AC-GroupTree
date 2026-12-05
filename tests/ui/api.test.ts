@@ -62,7 +62,7 @@ describe("sidebar api client", () => {
 
     expect(fake.sent).toEqual([
       {
-        type: "tabnest:command",
+        type: "acgrouptree:command",
         command: "group:create",
         args: { title: "Work" },
       },
@@ -78,7 +78,7 @@ describe("sidebar api client", () => {
     const api = createApi(fake);
     await api.send("state:get");
     expect(fake.sent[0]).toEqual({
-      type: "tabnest:command",
+      type: "acgrouptree:command",
       command: "state:get",
     });
   });
@@ -111,20 +111,20 @@ describe("sidebar api client", () => {
     }
   });
 
-  it("subscribes only to tabnest state broadcasts", () => {
+  it("subscribes only to acgrouptree state broadcasts", () => {
     const fake = new FakeBrowser();
     const api = createApi(fake);
     const received: PublicState[] = [];
     const stop = api.subscribe((state) => received.push(state));
 
-    fake.emit({ type: "tabnest:state", publicState });
+    fake.emit({ type: "acgrouptree:state", publicState });
     fake.emit({ type: "other", publicState });
-    fake.emit({ type: "tabnest:state", publicState: { bad: true } });
+    fake.emit({ type: "acgrouptree:state", publicState: { bad: true } });
 
     expect(received).toEqual([publicState]);
     stop();
     expect(fake.listeners.size).toBe(0);
-    fake.emit({ type: "tabnest:state", publicState });
+    fake.emit({ type: "acgrouptree:state", publicState });
     expect(received).toHaveLength(1);
   });
 
@@ -135,14 +135,14 @@ describe("sidebar api client", () => {
 
     await api.getState(7);
     expect(fake.sent[0]).toEqual({
-      type: "tabnest:command",
+      type: "acgrouptree:command",
       command: "state:get",
       args: { windowId: 7 },
     });
 
     await api.getState(null);
     expect(fake.sent[1]).toEqual({
-      type: "tabnest:command",
+      type: "acgrouptree:command",
       command: "state:get",
       args: {},
     });

@@ -459,11 +459,11 @@ export function reconcileTree(
       if (!options.keepVirtualGroups) {
         next = deleteNode(next, node.id, "delete");
         warnings.push(
-          `Native group ${nativeId} disappeared; removed its TabNest group`,
+          `Native group ${nativeId} disappeared; removed its AC-GroupTree group`,
         );
       } else {
         warnings.push(
-          `Native group ${nativeId} disappeared; kept a virtual TabNest group`,
+          `Native group ${nativeId} disappeared; kept a virtual AC-GroupTree group`,
         );
       }
       changed = true;

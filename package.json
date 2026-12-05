@@ -1,8 +1,8 @@
 {
-  "name": "tabnest",
+  "name": "ac-grouptree",
   "version": "0.1.0",
   "private": true,
-  "description": "Recursive tab groups, tags, and search for Firefox.",
+  "description": "AC-GroupTree: recursive tab groups, tags, and search for Firefox.",
   "type": "module",
   "scripts": {
     "dev": "vite build --watch",

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Install the TabNest userChrome.css block into a Firefox profile.
+ * Install the AC-GroupTree userChrome.css block into a Firefox profile.
  *
  * Usage:
  *   npm run install:userchrome
@@ -8,7 +8,7 @@
  *   npm run install:userchrome -- --native-tabs=show
  *   npm run install:userchrome -- --dry-run
  *
- * The script appends or replaces a marked TabNest block, backs the file up
+ * The script appends or replaces a marked AC-GroupTree block, backs the file up
  * first, and enables the required preference in user.js. Restart Firefox
  * after it runs.
  */
@@ -20,13 +20,14 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CSS_SOURCES = {
-  hide: path.join(ROOT, "userChrome", "tabnest.css"),
-  show: path.join(ROOT, "userChrome", "tabnest-show-native-tabs.css"),
+  hide: path.join(ROOT, "userChrome", "ac-grouptree.css"),
+  show: path.join(ROOT, "userChrome", "ac-grouptree-show-native-tabs.css"),
 };
-const CSS_MARKER = "TabNest vertical tab strip";
-const CSS_START_MARKER = "=== TabNest vertical tab strip START ===";
-const CSS_END_MARKER = "=== TabNest vertical tab strip END ===";
-const PREF_MARKER = "TabNest vertical tab strip";
+const CSS_MARKER = "AC-GroupTree vertical tab strip";
+const LEGACY_CSS_MARKER = "TabNest vertical tab strip";
+const CSS_START_MARKER = "=== AC-GroupTree vertical tab strip START ===";
+const CSS_END_MARKER = "=== AC-GroupTree vertical tab strip END ===";
+const PREF_MARKER = "AC-GroupTree vertical tab strip";
 const PREF_LINE =
   'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);';
 
@@ -150,9 +151,13 @@ function replaceCssBlock(existing, source) {
     return `${existing.slice(0, from)}${source}${existing.slice(to)}`;
   }
 
-  // Older installs used the marker without START/END lines. The old block was
-  // appended at the end of the file, so replace from its comment to EOF.
-  const legacyMarker = existing.lastIndexOf(CSS_MARKER);
+  // Older installs used the marker without START/END lines. The pre-rename
+  // block used the TabNest name. Both were appended at the end of the file,
+  // so replace from the block comment to EOF.
+  const legacyMarker = Math.max(
+    existing.lastIndexOf(CSS_MARKER),
+    existing.lastIndexOf(LEGACY_CSS_MARKER),
+  );
   if (legacyMarker !== -1) {
     const commentStart = existing.lastIndexOf("/*", legacyMarker);
     const from = commentStart === -1 ? legacyMarker : commentStart;
@@ -181,7 +186,7 @@ function install(profile, dryRun, nativeTabs) {
     const next = replaceCssBlock(existing, source);
     if (next === null) {
       cssChanged = true;
-      backupPath = `${cssPath}.tabnest-backup-${Date.now()}`;
+      backupPath = `${cssPath}.acgrouptree-backup-${Date.now()}`;
       if (!dryRun) {
         fs.copyFileSync(cssPath, backupPath);
         fs.writeFileSync(
@@ -193,7 +198,7 @@ function install(profile, dryRun, nativeTabs) {
     } else if (next !== existing) {
       cssChanged = true;
       replaced = true;
-      backupPath = `${cssPath}.tabnest-backup-${Date.now()}`;
+      backupPath = `${cssPath}.acgrouptree-backup-${Date.now()}`;
       if (!dryRun) {
         fs.copyFileSync(cssPath, backupPath);
         fs.writeFileSync(cssPath, next, "utf8");
@@ -241,12 +246,12 @@ try {
   const result = install(profile, args.dryRun, args.nativeTabs);
   const prefix = args.dryRun ? "Would install" : "Installed";
   console.log(
-    `${prefix} TabNest tab-bar block (${result.nativeTabs} native tabs) for ${result.profile}`,
+    `${prefix} AC-GroupTree tab-bar block (${result.nativeTabs} native tabs) for ${result.profile}`,
   );
   if (!result.cssChanged) {
-    console.log("userChrome.css already contains the TabNest block.");
+    console.log("userChrome.css already contains the AC-GroupTree block.");
   } else if (result.replaced) {
-    console.log("Replaced the existing TabNest block.");
+    console.log("Replaced the existing AC-GroupTree block.");
   } else if (result.backupPath) {
     console.log(`Backed up existing userChrome.css to ${result.backupPath}`);
   }

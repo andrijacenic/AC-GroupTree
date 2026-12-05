@@ -1,11 +1,11 @@
 import { getBrowserApi } from "@/browser/api";
-import { TabNestController } from "./controller";
+import { ACGroupTreeController } from "./controller";
 
 const api = getBrowserApi();
-const controller = new TabNestController({ api });
+const controller = new ACGroupTreeController({ api });
 
 void controller.initialize().catch((error) => {
-  console.error("[TabNest] initialization failed", error);
+  console.error("[AC-GroupTree] initialization failed", error);
 });
 
-(globalThis as { tabnest?: TabNestController }).tabnest = controller;
+(globalThis as { acgrouptree?: ACGroupTreeController }).acgrouptree = controller;

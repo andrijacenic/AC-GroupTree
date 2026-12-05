@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBrowser } from "@/browser/fake/FakeBrowser";
-import { TabNestController } from "@/background/controller";
+import { ACGroupTreeController } from "@/background/controller";
+import { createInitialState, serializeState } from "@/core/persistence";
 import { findTabByTabId } from "@/core/tree";
 import { isGroup } from "@/core/types";
 import type {
@@ -10,19 +11,19 @@ import type {
 } from "@/shared/messages";
 
 async function command(
-  controller: TabNestController,
+  controller: ACGroupTreeController,
   name: string,
   args: Record<string, unknown> = {},
 ) {
   return controller.handleCommand({
-    type: "tabnest:command",
+    type: "acgrouptree:command",
     command: name,
     args,
   });
 }
 
 async function publicState(
-  controller: TabNestController,
+  controller: ACGroupTreeController,
 ): Promise<PublicState> {
   const response = await command(controller, "state:get", { windowId: 1 });
   if (!response.ok || !response.publicState) {
@@ -37,7 +38,7 @@ function makeFixture() {
   api.addTab({ windowId: 1, title: "Docs", url: "https://example.com/docs" });
   api.addTab({ windowId: 1, title: "Mail", url: "https://mail.test" });
   api.addTab({ windowId: 1, title: "News", url: "https://news.test" });
-  const controller = new TabNestController({
+  const controller = new ACGroupTreeController({
     api,
     refreshDelayMs: 1000,
     persistDelayMs: 1000,
@@ -45,7 +46,7 @@ function makeFixture() {
   return { api, controller };
 }
 
-const controllers: TabNestController[] = [];
+const controllers: ACGroupTreeController[] = [];
 
 afterEach(async () => {
   while (controllers.length > 0) {
@@ -60,7 +61,7 @@ async function initializedFixture() {
   return fixture;
 }
 
-describe("TabNestController", () => {
+describe("ACGroupTreeController", () => {
   it("hydrates open windows and persists state", async () => {
     const { api, controller } = await initializedFixture();
     const state = await publicState(controller);
@@ -69,8 +70,30 @@ describe("TabNestController", () => {
     const tree = state.state.windows[state.windowKey];
     expect(tree.isPrivate).toBe(false);
     expect(tree.root).toHaveLength(3);
-    const stored = await api.storage.local.get("tabnest.state.v1");
+    const stored = await api.storage.local.get("acgrouptree.state.v1");
+    expect(typeof stored["acgrouptree.state.v1"]).toBe("string");
+  });
+
+  it("migrates the legacy TabNest storage key", async () => {
+    const api = new FakeBrowser();
+    api.addWindow({ id: 1, focused: true });
+    api.addTab({ windowId: 1, title: "Docs", url: "https://example.com/docs" });
+    await api.storage.local.set({
+      "tabnest.state.v1": serializeState(createInitialState()),
+    });
+    const controller = new ACGroupTreeController({
+      api,
+      refreshDelayMs: 1000,
+      persistDelayMs: 1000,
+    });
+    await controller.initialize();
+    controllers.push(controller);
+    const stored = await api.storage.local.get([
+      "acgrouptree.state.v1",
+      "tabnest.state.v1",
+    ]);
     expect(typeof stored["tabnest.state.v1"]).toBe("string");
+    expect(typeof stored["acgrouptree.state.v1"]).toBe("string");
   });
 
   it("toggles the sidebar from the toolbar action", async () => {
@@ -84,7 +107,7 @@ describe("TabNestController", () => {
 
   it("creates sidebar-scoped native tab menu items", async () => {
     const { api } = await initializedFixture();
-    const addToGroup = api.menuItems.get("tabnest-add-to-group");
+    const addToGroup = api.menuItems.get("acgrouptree-add-to-group");
     expect(addToGroup).toMatchObject({
       title: "Add to group",
       contexts: ["page"],
@@ -92,7 +115,7 @@ describe("TabNestController", () => {
       viewTypes: ["sidebar", "tab", "popup"],
       visible: false,
     });
-    expect(api.menuItems.get("tabnest-add-to-new-group")).toMatchObject({
+    expect(api.menuItems.get("acgrouptree-add-to-new-group")).toMatchObject({
       title: "Add to new group",
       contexts: ["page"],
       visible: false,
@@ -106,11 +129,11 @@ describe("TabNestController", () => {
     const tabNode = findTabByTabId(tree, 1);
     if (!tabNode) throw new Error("missing tab");
     const tab = await api.tabs.get(1);
-    api.menus.onClicked.emit({ menuItemId: "tabnest-add-to-group" }, tab);
+    api.menus.onClicked.emit({ menuItemId: "acgrouptree-add-to-group" }, tab);
     const message = await vi.waitFor(() => {
       const found = api.sentMessages.find(
         (candidate) =>
-          (candidate as { type?: unknown }).type === "tabnest:menu-action",
+          (candidate as { type?: unknown }).type === "acgrouptree:menu-action",
       );
       if (!found) throw new Error("menu action not dispatched yet");
       return found as MenuActionMessage;
@@ -132,13 +155,13 @@ describe("TabNestController", () => {
     const response = await command(controller, "menu:context", { tabId: 3 });
     expect(response.ok).toBe(true);
     api.menus.onClicked.emit(
-      { menuItemId: "tabnest-add-to-group" },
+      { menuItemId: "acgrouptree-add-to-group" },
       await api.tabs.get(1),
     );
     const message = await vi.waitFor(() => {
       const found = api.sentMessages.find(
         (candidate) =>
-          (candidate as { type?: unknown }).type === "tabnest:menu-action",
+          (candidate as { type?: unknown }).type === "acgrouptree:menu-action",
       );
       if (!found) throw new Error("menu action not dispatched yet");
       return found as MenuActionMessage;
@@ -345,7 +368,7 @@ describe("TabNestController", () => {
     await controller.shutdown();
     controllers.length = 0;
 
-    const next = new TabNestController({ api, refreshDelayMs: 1000 });
+    const next = new ACGroupTreeController({ api, refreshDelayMs: 1000 });
     await next.initialize();
     controllers.push(next);
     const restored = await publicState(next);
@@ -375,8 +398,8 @@ describe("TabNestController", () => {
       Object.values(normal.state.windows).some((tree) => tree.isPrivate),
     ).toBe(false);
 
-    const stored = await api.storage.local.get("tabnest.state.v1");
-    expect(String(stored["tabnest.state.v1"])).not.toContain("secret.test");
+    const stored = await api.storage.local.get("acgrouptree.state.v1");
+    expect(String(stored["acgrouptree.state.v1"])).not.toContain("secret.test");
 
     const search = await command(controller, "search", {
       windowKey: normal.windowKey,

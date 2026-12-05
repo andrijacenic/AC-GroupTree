@@ -177,7 +177,7 @@ describe("reconcileTree", () => {
     expect(group.collapsed).toBe(false);
   });
 
-  it("keeps nested TabNest structure when tabs stay in the same native group", () => {
+  it("keeps nested AC-GroupTree structure when tabs stay in the same native group", () => {
     const initial = hydrateTreeFromNative(
       "w1",
       snapshot(
@@ -300,7 +300,7 @@ describe("reconcileTree", () => {
     ).toHaveLength(1);
   });
 
-  it("creates a TabNest group for a new native group", () => {
+  it("creates a AC-GroupTree group for a new native group", () => {
     const initial = hydrateTreeFromNative(
       "w1",
       snapshot([nativeTab(1), nativeTab(2)]),

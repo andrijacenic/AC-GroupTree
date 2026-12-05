@@ -1,17 +1,22 @@
-# TabNest
+# AC-GroupTree
 
-A personal Firefox extension for recursive tab groups, tags, and search.
+Andrija Cenic's Group Tree: a personal Firefox extension for recursive tab
+groups, tags, and search.
 
-TabNest keeps a recursive tree of tabs and groups. A group can contain tabs and
-other groups. Drag a tab into a group, drag one group into another, collapse
-branches, tag tabs, and search by title, URL, or tag. Top-level groups are
-projected to real Firefox tab groups. Nested groups live in the TabNest tree.
+AC-GroupTree keeps a recursive tree of tabs and groups. A group can contain
+tabs and other groups. Drag a tab into a group, drag one group into another,
+collapse branches, tag tabs, and search by title, URL, or tag. Top-level groups
+are projected to real Firefox tab groups. Nested groups live in the
+AC-GroupTree tree.
 
 ## Status
 
 Implemented for personal use with SolidJS, TypeScript 7, Vite, Vitest, and a
 real-Firefox Selenium suite. The extension is not packaged for addons.mozilla.org
 and is not a store product.
+
+The add-on keeps the original `tabnest@andrijacenic.local` extension ID
+internally so existing groups, tags, and settings survive the rename.
 
 The current deliverables are:
 
@@ -36,26 +41,26 @@ field. WebExtensions also cannot draw inside or replace the native tab strip.
 There is no extension API for nested native groups or for a custom tab strip in
 browser chrome.
 
-TabNest therefore has two surfaces:
+AC-GroupTree therefore has two surfaces:
 
 - Native Firefox groups: flat, top-level only.
-- The TabNest sidebar: the full recursive tree, tags, and search.
+- The AC-GroupTree sidebar: the full recursive tree, tags, and search.
 
 The sidebar can run as a companion panel beside native tabs, or as the primary
 vertical tab strip. The second layout is the Zen-style experience. It requires
 hiding Firefox's native tab bar with a one-time `userChrome.css` block, because
 an extension cannot hide browser chrome itself.
 
-The block handles both native layouts. While TabNest is open it hides the
+The block handles both native layouts. While AC-GroupTree is open it hides the
 horizontal tab bar and Firefox's vertical tab strip. In vertical-tabs mode the
-TabNest panel also narrows to 200px so it replaces the native strip without
-leaving a large empty sidebar. Closing TabNest restores the native list.
+AC-GroupTree panel also narrows to 200px so it replaces the native strip without
+leaving a large empty sidebar. Closing AC-GroupTree restores the native list.
 
 ## Use it as a vertical tab strip
 
 For a one-command trial, run `npm run start:tabstrip`. It builds the extension,
 creates `artifacts/tabstrip-profile` with the tab-bar hiding CSS already
-installed, and launches Firefox with TabNest loaded. The profile is reused
+installed, and launches Firefox with AC-GroupTree loaded. The profile is reused
 between runs. Set `VERTICAL_TABS=1` to launch with Firefox's vertical tabs
 enabled and try the 200px replacement layout. Set `NATIVE_TABS=show` to keep
 the native tab list visible.
@@ -73,7 +78,7 @@ For daily use in your own profile:
    `toolkit.legacyUserProfileCustomizations.stylesheets` in `user.js`.
    Use `-- --profile /path/to/profile` for a different profile, `-- --dry-run`
    to preview, or `-- --native-tabs=show` to keep native tabs visible.
-3. Restart Firefox. The native tab bar is hidden while TabNest is open.
+3. Restart Firefox. The native tab bar is hidden while AC-GroupTree is open.
 4. The sidebar opens when the extension is first installed. After that, open it
    from the toolbar button, with `Alt+Shift+T`, or from the options page's
    "Open tab strip" button.
@@ -88,22 +93,23 @@ The first menu is native Firefox UI opened through `menus.overrideContext`, so
 it renders outside the sidebar instead of being clipped by its width.
 
 If you do not want to hide the native tab bar, choose **Native tabs** in the
-TabNest options and turn off **Hide Firefox's native tabs while TabNest is
-open**, then apply the downloaded or copied userChrome block. The command-line
-equivalent is `npm run install:userchrome -- --native-tabs=show`. TabNest still
-works as a recursive organizer beside the native tabs.
+AC-GroupTree options and turn off **Hide Firefox's native tabs while
+AC-GroupTree is open**, then apply the downloaded or copied userChrome block.
+The command-line equivalent is
+`npm run install:userchrome -- --native-tabs=show`. AC-GroupTree still works as
+a recursive organizer beside the native tabs.
 
-To undo the userChrome change, remove the block between the `TabNest vertical
-tab strip START` and `END` comments from `chrome/userChrome.css` and remove the
-matching `user.js` line.
+To undo the userChrome change, remove the block between the
+`AC-GroupTree vertical tab strip START` and `END` comments from
+`chrome/userChrome.css` and remove the matching `user.js` line.
 
 ## Native group behaviour
 
-- Every top-level TabNest group maps to one real Firefox tab group.
+- Every top-level AC-GroupTree group maps to one real Firefox tab group.
 - Nested groups are sidebar-only. Their tabs are projected into the nearest
   top-level native group in tree order.
 - Reordering tabs in Firefox is adopted back into the tree.
-- A top-level group with no tabs remains a virtual folder in TabNest.
+- A top-level group with no tabs remains a virtual folder in AC-GroupTree.
 - Closing the last tab in a group removes the native group but keeps the tree
   group as an empty folder.
 - Private windows stay in memory only and are never projected into native
@@ -134,10 +140,10 @@ It validated the architecture and corrected one assumption:
 1. `sessions.setTabValue` survives a full browser restart with session restore.
 2. `tabs.onUpdated` exposes group changes, but not always for every tab. A full
    snapshot diff is still required.
-3. Native vertical tabs and the TabNest sidebar are separate surfaces. TabNest
-   cannot replace the native strip through the extension API alone, but the
-   userChrome block can hide the native surface and narrow TabNest while it is
-   open.
+3. Native vertical tabs and the AC-GroupTree sidebar are separate surfaces.
+   AC-GroupTree cannot replace the native strip through the extension API
+   alone, but the userChrome block can hide the native surface and narrow
+   AC-GroupTree while it is open.
 4. Persistent unsigned install works on Firefox Developer Edition through the
    AddonManager. Release Firefox rejects it.
 5. A `userChrome.css` rule can collapse `#TabsToolbar` to zero height. That is
@@ -148,7 +154,7 @@ screenshots in [docs/assets](docs/assets).
 
 ## Verification
 
-- `npm run verify` passes: TypeScript 7 typecheck, 131 unit and integration
+- `npm run verify` passes: TypeScript 7 typecheck, 132 unit and integration
   tests across 12 files, and a production Vite build.
 - `npm run test:e2e` installs the packaged extension into a temporary Firefox
   162 Developer Edition profile with Selenium, opens Alpha, Beta, and Gamma
@@ -160,8 +166,8 @@ screenshots in [docs/assets](docs/assets).
   actions are visible, that **Add to new group** focuses the naming field, and
   that **Add to group** opens the picker with the right-clicked tab's siblings.
   Finally it enables Firefox's vertical tabs, confirms the native strip is
-  hidden and TabNest is 200px wide, then closes TabNest and confirms the native
-  strip returns.
+  hidden and AC-GroupTree is 200px wide, then closes AC-GroupTree and confirms
+  the native strip returns.
 - `web-ext lint` reports no errors or notices. The only warning is Solid's
   runtime assigning to `innerHTML`, which is a false positive for this build.
 

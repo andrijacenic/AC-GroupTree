@@ -81,7 +81,7 @@ function normalizeResponse<T>(raw: unknown): CommandOutcome<T> {
         error:
           typeof record.error === "string"
             ? record.error
-            : "TabNest command failed",
+            : "AC-GroupTree command failed",
         code: typeof record.code === "string" ? record.code : undefined,
       };
     }
@@ -92,7 +92,7 @@ function normalizeResponse<T>(raw: unknown): CommandOutcome<T> {
   }
   return {
     ok: false,
-    error: "TabNest returned an unexpected response.",
+    error: "AC-GroupTree returned an unexpected response.",
   };
 }
 
@@ -124,12 +124,12 @@ export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
       return {
         ok: false,
         error:
-          "TabNest must run inside Firefox as an extension. The browser API is unavailable.",
+          "AC-GroupTree must run inside Firefox as an extension. The browser API is unavailable.",
       };
     }
     const message: CommandMessage = args
-      ? { type: "tabnest:command", command, args }
-      : { type: "tabnest:command", command };
+      ? { type: "acgrouptree:command", command, args }
+      : { type: "acgrouptree:command", command };
     try {
       const raw = await browser.runtime.sendMessage(message);
       return normalizeResponse<T>(raw);
@@ -139,7 +139,7 @@ export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
         error:
           error instanceof Error
             ? error.message
-            : "TabNest could not reach the background page.",
+            : "AC-GroupTree could not reach the background page.",
       };
     }
   }
@@ -168,7 +168,7 @@ export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
     const listener = (message: unknown): void => {
       if (!message || typeof message !== "object") return;
       const candidate = message as { type?: unknown; publicState?: unknown };
-      if (candidate.type !== "tabnest:state") return;
+      if (candidate.type !== "acgrouptree:state") return;
       if (!isPublicState(candidate.publicState)) return;
       subscriber(candidate.publicState);
     };

@@ -9,7 +9,7 @@ process.env.MOZ_REMOTE_ALLOW_SYSTEM_ACCESS = "1";
 const ROOT = path.resolve(".");
 const ARTIFACTS = path.join(ROOT, "artifacts");
 const PROFILE = path.join(ARTIFACTS, "e2e-profile");
-const XPI = path.join(ARTIFACTS, "tabnest-e2e.xpi");
+const XPI = path.join(ARTIFACTS, "ac-grouptree-e2e.xpi");
 const EXT_ID = "tabnest@andrijacenic.local";
 const EXT_COMMAND = `${EXT_ID.replace(/[@.]/g, "_")}-sidebar-action`;
 const GECKO =
@@ -141,15 +141,15 @@ try {
     stdio: "inherit",
     env: process.env,
   });
-  const zipPath = path.join(ARTIFACTS, "tabnest-0.1.0.zip");
-  assert(fs.existsSync(zipPath), "web-ext did not produce tabnest-0.1.0.zip");
+  const zipPath = path.join(ARTIFACTS, "ac-grouptree-0.1.0.zip");
+  assert(fs.existsSync(zipPath), "web-ext did not produce ac-grouptree-0.1.0.zip");
   fs.copyFileSync(zipPath, XPI);
 
   fs.rmSync(PROFILE, { recursive: true, force: true });
   fs.mkdirSync(PROFILE, { recursive: true });
   fs.mkdirSync(path.join(PROFILE, "chrome"), { recursive: true });
   fs.copyFileSync(
-    path.join(ROOT, "userChrome", "tabnest.css"),
+    path.join(ROOT, "userChrome", "ac-grouptree.css"),
     path.join(PROFILE, "chrome", "userChrome.css"),
   );
   fs.writeFileSync(
@@ -230,7 +230,7 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     checkpoint(result, "auto-open", result.checks.autoOpen);
     assert(
       result.checks.autoOpen.currentID === EXT_COMMAND,
-      "The TabNest sidebar did not open after install",
+      "The AC-GroupTree sidebar did not open after install",
     );
     await driver.executeScript(`window.SidebarController.hide();`);
     await driver.sleep(300);
@@ -374,7 +374,7 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     result.checks.groupCommand = await driver.executeScript(`
       return (async () => {
         const stateResponse = await window.browser.runtime.sendMessage({
-          type: "tabnest:command",
+          type: "acgrouptree:command",
           command: "state:get",
           args: {},
         });
@@ -385,7 +385,7 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
           .filter((node) => node.kind === "tab")
           .sort((a, b) => a.tabId - b.tabId);
         const created = await window.browser.runtime.sendMessage({
-          type: "tabnest:command",
+          type: "acgrouptree:command",
           command: "group:create",
           args: {
             windowKey: publicState.windowKey,
@@ -486,8 +486,8 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 
     result.checks.persisted = await driver.executeScript(`
       return (async () => {
-        const stored = await window.browser.storage.local.get("tabnest.state.v1");
-        const raw = stored["tabnest.state.v1"];
+        const stored = await window.browser.storage.local.get("acgrouptree.state.v1");
+        const raw = stored["acgrouptree.state.v1"];
         return {
           present: typeof raw === "string",
           hasGroup: typeof raw === "string" && raw.includes("Work"),
@@ -517,7 +517,7 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         result.checks.nativeMenu.items.some(
           (item) => !item.hidden && item.label === "Add to new group",
         ),
-      `Native tab menu is missing TabNest actions: ${JSON.stringify(result.checks.nativeMenu)}`,
+      `Native tab menu is missing AC-GroupTree actions: ${JSON.stringify(result.checks.nativeMenu)}`,
     );
     result.checks.addToNewGroupClick = await clickNativeMenuItem(
       driver,
@@ -615,7 +615,7 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     result.checks.contextState = await driver.executeScript(`
       return (async () => {
         const response = await window.browser.runtime.sendMessage({
-          type: "tabnest:command",
+          type: "acgrouptree:command",
           command: "state:get",
           args: {},
         });
@@ -666,7 +666,7 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     assert(
       result.checks.sidebarPanel.ok &&
         result.checks.sidebarPanel.url.includes("sidebar.html"),
-      "The real Firefox sidebar panel did not load the TabNest document",
+      "The real Firefox sidebar panel did not load the AC-GroupTree document",
     );
     result.checks.verticalTabs = await driver.executeScript(`
       return (async () => {

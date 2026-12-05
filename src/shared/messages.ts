@@ -33,7 +33,7 @@ export type CommandName =
   | "options:open";
 
 export interface CommandMessage {
-  type: "tabnest:command";
+  type: "acgrouptree:command";
   command: CommandName;
   args?: Record<string, unknown>;
 }
@@ -50,14 +50,14 @@ export type CommandResponse =
   | { ok: false; error: string; code?: string };
 
 export interface StateUpdateMessage {
-  type: "tabnest:state";
+  type: "acgrouptree:state";
   publicState: PublicState;
 }
 
 export type MenuAction = "add-to-group" | "add-to-new-group";
 
 export interface MenuActionMessage {
-  type: "tabnest:menu-action";
+  type: "acgrouptree:menu-action";
   action: MenuAction;
   windowKey: WindowKey;
   windowId: number;
@@ -71,7 +71,7 @@ export function isMenuActionMessage(
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<MenuActionMessage>;
   return (
-    candidate.type === "tabnest:menu-action" &&
+    candidate.type === "acgrouptree:menu-action" &&
     (candidate.action === "add-to-group" ||
       candidate.action === "add-to-new-group") &&
     typeof candidate.windowKey === "string" &&
@@ -90,7 +90,7 @@ export function isCommandMessage(value: unknown): value is CommandMessage {
   return (
     typeof value === "object" &&
     value !== null &&
-    (value as { type?: unknown }).type === "tabnest:command" &&
+    (value as { type?: unknown }).type === "acgrouptree:command" &&
     typeof (value as { command?: unknown }).command === "string"
   );
 }
