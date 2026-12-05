@@ -1958,7 +1958,7 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
   "description": "AC-GroupTree: recursive tab groups, tags, and search for Firefox.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "tabnest@andrijacenic.local",
+      "id": "acgrouptree@andrijacenic.local",
       "strict_min_version": "161.0"
     }
   },

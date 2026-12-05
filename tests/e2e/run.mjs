@@ -10,7 +10,7 @@ const ROOT = path.resolve(".");
 const ARTIFACTS = path.join(ROOT, "artifacts");
 const PROFILE = path.join(ARTIFACTS, "e2e-profile");
 const XPI = path.join(ARTIFACTS, "ac-grouptree-e2e.xpi");
-const EXT_ID = "tabnest@andrijacenic.local";
+const EXT_ID = "acgrouptree@andrijacenic.local";
 const EXT_COMMAND = `${EXT_ID.replace(/[@.]/g, "_")}-sidebar-action`;
 const GECKO =
   process.env.GECKODRIVER ??

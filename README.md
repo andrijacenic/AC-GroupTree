@@ -15,8 +15,8 @@ Implemented for personal use with SolidJS, TypeScript 7, Vite, Vitest, and a
 real-Firefox Selenium suite. The extension is not packaged for addons.mozilla.org
 and is not a store product.
 
-The add-on keeps the original `tabnest@andrijacenic.local` extension ID
-internally so existing groups, tags, and settings survive the rename.
+The add-on uses the new `acgrouptree@andrijacenic.local` extension ID, so it
+installs as a separate add-on from the old TabNest build.
 
 The current deliverables are:
 
@@ -154,7 +154,7 @@ screenshots in [docs/assets](docs/assets).
 
 ## Verification
 
-- `npm run verify` passes: TypeScript 7 typecheck, 132 unit and integration
+- `npm run verify` passes: TypeScript 7 typecheck, 131 unit and integration
   tests across 12 files, and a production Vite build.
 - `npm run test:e2e` installs the packaged extension into a temporary Firefox
   162 Developer Edition profile with Selenium, opens Alpha, Beta, and Gamma

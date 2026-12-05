@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBrowser } from "@/browser/fake/FakeBrowser";
 import { ACGroupTreeController } from "@/background/controller";
-import { createInitialState, serializeState } from "@/core/persistence";
 import { findTabByTabId } from "@/core/tree";
 import { isGroup } from "@/core/types";
 import type {
@@ -71,28 +70,6 @@ describe("ACGroupTreeController", () => {
     expect(tree.isPrivate).toBe(false);
     expect(tree.root).toHaveLength(3);
     const stored = await api.storage.local.get("acgrouptree.state.v1");
-    expect(typeof stored["acgrouptree.state.v1"]).toBe("string");
-  });
-
-  it("migrates the legacy TabNest storage key", async () => {
-    const api = new FakeBrowser();
-    api.addWindow({ id: 1, focused: true });
-    api.addTab({ windowId: 1, title: "Docs", url: "https://example.com/docs" });
-    await api.storage.local.set({
-      "tabnest.state.v1": serializeState(createInitialState()),
-    });
-    const controller = new ACGroupTreeController({
-      api,
-      refreshDelayMs: 1000,
-      persistDelayMs: 1000,
-    });
-    await controller.initialize();
-    controllers.push(controller);
-    const stored = await api.storage.local.get([
-      "acgrouptree.state.v1",
-      "tabnest.state.v1",
-    ]);
-    expect(typeof stored["tabnest.state.v1"]).toBe("string");
     expect(typeof stored["acgrouptree.state.v1"]).toBe("string");
   });
 

@@ -10,12 +10,9 @@
  * toolkit.legacyUserProfileCustomizations.stylesheets = true.
  */
 
-/* The sidebar command keeps the original extension ID so existing profiles
- * update in place. */
-
 /* Keep the AC-GroupTree panel compact when Firefox's vertical tab strip is shown. */
 :root:has(#vertical-tabs[visible])
-  #sidebar-box[sidebarcommand="tabnest_andrijacenic_local-sidebar-action"][checked] {
+  #sidebar-box[sidebarcommand="acgrouptree_andrijacenic_local-sidebar-action"][checked] {
   width: 200px !important;
   min-width: 200px !important;
   max-width: 200px !important;

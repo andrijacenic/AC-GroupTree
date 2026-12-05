@@ -67,10 +67,7 @@ export interface ControllerOptions {
   persistDelayMs?: number;
 }
 
-// Keep the original session key so existing windows retain their persisted
-// tree after the rename.
-const WINDOW_KEY = "tabnest.windowKey";
-const LEGACY_STORAGE_KEY = "tabnest.state.v1";
+const WINDOW_KEY = "acgrouptree.windowKey";
 
 function asArgs(message: CommandMessage): Record<string, unknown> {
   return message.args ?? {};
@@ -733,30 +730,15 @@ export class ACGroupTreeController {
   }
 
   private async loadState(): Promise<AppState> {
-    const legacyKey =
-      this.storageKey === "acgrouptree.state.v1" ? LEGACY_STORAGE_KEY : null;
-    const stored = await this.api.storage.local.get(
-      legacyKey
-        ? { [this.storageKey]: null, [legacyKey]: null }
-        : { [this.storageKey]: null },
-    );
-    let raw = stored[this.storageKey];
-    let migrated = false;
-    if ((raw === null || raw === undefined) && legacyKey) {
-      raw = stored[legacyKey];
-      migrated = raw !== null && raw !== undefined;
-    }
+    const stored = await this.api.storage.local.get({
+      [this.storageKey]: null,
+    });
+    const raw = stored[this.storageKey];
     if (raw === null || raw === undefined) {
       return createInitialState();
     }
     try {
-      const state = deserializeState(raw);
-      if (migrated) {
-        await this.api.storage.local.set({
-          [this.storageKey]: serializeState(state),
-        });
-      }
-      return state;
+      return deserializeState(raw);
     } catch (error) {
       console.error("[AC-GroupTree] saved state is invalid", error);
       await this.api.storage.local.set({

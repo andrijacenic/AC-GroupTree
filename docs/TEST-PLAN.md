@@ -15,7 +15,7 @@
 This plan is the detailed companion to section 17 of [SPEC.md](../SPEC.md). It covers pure unit tests, property tests, component tests, real-Firefox end-to-end tests, manual QA, accessibility, performance, and privacy.
 
 The example test extension ID `tabnest-test@local` is historical. Current
-builds use `tabnest@andrijacenic.local`.
+builds use `acgrouptree@andrijacenic.local`.
 
 ---
 
