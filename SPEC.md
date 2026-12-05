@@ -1896,7 +1896,6 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
 - High contrast and forced colours.
 - Reduced motion.
 - Keyboard only.
-- Screen reader on Linux and Windows.
 - Multi-window and private window.
 - 1,000 tabs, 100 groups, 500 tags.
 - Session restore after a crash.

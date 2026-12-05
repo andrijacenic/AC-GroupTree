@@ -90,7 +90,7 @@ context access to `gBrowser`, native tab groups, and `SidebarController`.
 ## Next step
 
 Manual QA remains for real drag and drop, native vertical tabs beside the
-TabNest panel, theme fidelity, and keyboard and screen-reader flows. See
+TabNest panel, theme fidelity, and keyboard flows. See
 [SPEC.md section 15](SPEC.md#15-milestones).
 
 ## Local prerequisites

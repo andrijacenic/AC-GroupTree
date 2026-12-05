@@ -947,13 +947,14 @@ Expected:
 
 ### 8.6 Accessibility
 
+Screen-reader QA is out of scope for this personal build. Keyboard
+operation, focus visibility, and colour contrast remain in scope.
+
 - [ ] Keyboard-only navigation through the whole tree.
-- [ ] Screen reader announces tree level, expanded state, and selected state.
 - [ ] Focus returns after closing dialogs.
 - [ ] Group colour text contrast.
 - [ ] Focus ring visible in all themes.
 - [ ] Drag alternative available through menus.
-- [ ] Announcements for move, delete, and undo.
 
 ---
 
