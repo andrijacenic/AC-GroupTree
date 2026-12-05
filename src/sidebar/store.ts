@@ -11,7 +11,11 @@ import type {
   WindowTree,
 } from "@/core/types";
 import { DEFAULT_SETTINGS, isGroup, isTab } from "@/core/types";
-import { getAncestorIds, getGroupPathString } from "@/core/tree";
+import {
+  findTabByTabId,
+  getAncestorIds,
+  getGroupPathString,
+} from "@/core/tree";
 import { normalizeUrl } from "@/core/tags";
 import type {
   CommandName,
@@ -69,7 +73,10 @@ export function createSidebarStore(api: SidebarApi) {
   );
   const [searchResults, setSearchResults] = createSignal<SearchResult[]>([]);
   const [searchLoading, setSearchLoading] = createSignal(false);
-  const [scrollTarget, setScrollTarget] = createSignal<NodeId | null>(null);
+  const [scrollTarget, setScrollTarget] = createSignal<{
+    nodeId: NodeId;
+    focus: boolean;
+  } | null>(null);
   const [detailsOpen, setDetailsOpen] = createSignal(false);
   const [pendingRenameId, setPendingRenameId] = createSignal<NodeId | null>(
     null,
@@ -78,6 +85,7 @@ export function createSidebarStore(api: SidebarApi) {
     null,
   );
   let menuContextTabId: number | null = null;
+  let lastActiveTabId: number | null = null;
 
   const tree = createMemo<WindowTree | null>(() => {
     const current = publicState();
@@ -243,7 +251,7 @@ export function createSidebarStore(api: SidebarApi) {
     const row = currentRows[nextIndex];
     if (row) {
       setSelectedId(row.node.id);
-      setScrollTarget(row.node.id);
+      setScrollTarget({ nodeId: row.node.id, focus: true });
     }
   }
 
@@ -383,6 +391,11 @@ export function createSidebarStore(api: SidebarApi) {
     if (doc.kind === "tab") {
       setSelectedId(doc.id);
       if (doc.tabId !== null) activateTab(doc.tabId);
+      void revealNode(doc.id, {
+        clearSearch: true,
+        select: true,
+        focus: true,
+      });
       return;
     }
     void revealGroup(doc.id);
@@ -439,7 +452,7 @@ export function createSidebarStore(api: SidebarApi) {
     if (!result.ok) return false;
     await revealGroup(groupId);
     setSelectedId(tab.id);
-    setScrollTarget(tab.id);
+    setScrollTarget({ nodeId: tab.id, focus: true });
     return true;
   }
 
@@ -484,18 +497,23 @@ export function createSidebarStore(api: SidebarApi) {
     return current ? countGroupTabs(current, groupId) : 0;
   }
 
-  async function revealGroup(groupId: NodeId): Promise<void> {
+  async function revealNode(
+    nodeId: NodeId,
+    options: {
+      clearSearch?: boolean;
+      select?: boolean;
+      focus?: boolean;
+    } = {},
+  ): Promise<void> {
+    if (options.clearSearch) clearSearch();
     const current = tree();
-    if (!current) return;
-    const target = current.nodes[groupId];
-    if (!target || !isGroup(target)) return;
-    clearSearch();
+    if (!current || !current.nodes[nodeId]) return;
 
     let chain: NodeId[] = [];
     try {
-      chain = [...getAncestorIds(current, groupId), groupId];
+      chain = [...getAncestorIds(current, nodeId), nodeId];
     } catch {
-      chain = [groupId];
+      chain = [nodeId];
     }
 
     for (const id of chain) {
@@ -508,9 +526,37 @@ export function createSidebarStore(api: SidebarApi) {
         });
       }
     }
-    setSelectedId(groupId);
-    setScrollTarget(groupId);
+    if (options.select) setSelectedId(nodeId);
+    setScrollTarget({ nodeId, focus: options.focus ?? true });
   }
+
+  async function revealGroup(groupId: NodeId): Promise<void> {
+    const current = tree();
+    if (!current || !isGroup(current.nodes[groupId])) return;
+    await revealNode(groupId, {
+      clearSearch: true,
+      select: true,
+      focus: true,
+    });
+  }
+
+  createEffect(() => {
+    const tabId = activeTabId();
+    if (tabId === null) {
+      lastActiveTabId = null;
+      return;
+    }
+    if (tabId === lastActiveTabId) return;
+    const current = tree();
+    if (!current) return;
+    const tab = findTabByTabId(current, tabId);
+    if (!tab) return;
+    lastActiveTabId = tabId;
+    const visible = rows().some((row) => row.node.id === tab.id);
+    if (!visible) {
+      void revealNode(tab.id, { select: false, focus: false });
+    }
+  });
 
   // Search is intentionally driven by the background so ranking, filters, and
   // tag inheritance stay in one place.

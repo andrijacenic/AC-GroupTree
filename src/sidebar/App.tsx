@@ -23,9 +23,11 @@ export default function App() {
     const target = store.scrollTarget();
     if (!target) return;
     window.setTimeout(() => {
-      const element = document.getElementById(`tn-node-${target}`);
+      const element = document.getElementById(`tn-node-${target.nodeId}`);
       element?.scrollIntoView({ block: "nearest" });
-      element?.focus({ preventScroll: true });
+      if (target.focus) {
+        element?.focus({ preventScroll: true });
+      }
       store.clearScrollTarget();
     }, 0);
   });
