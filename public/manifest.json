@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "TabNest",
+  "version": "0.1.0",
+  "description": "Recursive tab groups, tags, and search for Firefox.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "tabnest@andrijacenic.local",
+      "strict_min_version": "161.0"
+    }
+  },
+  "permissions": [
+    "tabs",
+    "tabGroups",
+    "storage",
+    "sessions"
+  ],
+  "background": {
+    "page": "background.html"
+  },
+  "sidebar_action": {
+    "default_title": "TabNest",
+    "default_panel": "sidebar.html",
+    "default_icon": {
+      "48": "icons/icon-48.png",
+      "96": "icons/icon-96.png"
+    },
+    "open_at_install": false
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "TabNest",
+    "default_icon": {
+      "48": "icons/icon-48.png",
+      "96": "icons/icon-96.png"
+    }
+  },
+  "icons": {
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png"
+  }
+}
