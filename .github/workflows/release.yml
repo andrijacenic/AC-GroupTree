@@ -1,0 +1,129 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create the GitHub release as a draft
+        required: true
+        default: true
+        type: boolean
+      prerelease:
+        description: Mark the GitHub release as a pre-release
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Ensure workflow runs from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow from the main branch."
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends p7zip-full
+
+      - run: npm ci
+
+      - name: Verify and build
+        run: npm run verify
+
+      - name: Lint extension
+        run: npm run lint
+
+      - name: Package extension
+        run: npm run package
+
+      - name: Package source
+        run: npm run package:source
+
+      - name: Prepare release metadata
+        id: metadata
+        run: npm run release:metadata
+
+      - name: Ensure checkout is clean
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::Build changed tracked files; refusing to publish."
+            git status --short
+            exit 1
+          fi
+
+      - name: Create or update draft release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.metadata.outputs.tag }}
+          ZIP: ${{ steps.metadata.outputs.zip }}
+          SOURCE: ${{ steps.metadata.outputs.source }}
+          NOTES: ${{ steps.metadata.outputs.notes }}
+          CHECKSUMS: ${{ steps.metadata.outputs.checksums }}
+          DRAFT: ${{ inputs.draft }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            TAG_SHA=$(git rev-list -n1 "$TAG")
+            if [ "$TAG_SHA" != "$RELEASE_SHA" ]; then
+              echo "::error::Tag $TAG already exists at $TAG_SHA, not $RELEASE_SHA."
+              exit 1
+            fi
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            IS_DRAFT=$(gh release view "$TAG" --json isDraft --jq '.isDraft')
+            if [ "$IS_DRAFT" != "true" ]; then
+              echo "::error::Release $TAG is already published; bump the version or edit it manually."
+              exit 1
+            fi
+            gh release upload "$TAG" "$ZIP" "$SOURCE" "$CHECKSUMS" --clobber
+            gh release edit "$TAG" \
+              --title "AC-GroupTree $TAG" \
+              --notes-file "$NOTES" \
+              --draft="$DRAFT" \
+              --prerelease="$PRERELEASE"
+          else
+            gh release create "$TAG" "$ZIP" "$SOURCE" "$CHECKSUMS" \
+              --target "$RELEASE_SHA" \
+              --title "AC-GroupTree $TAG" \
+              --notes-file "$NOTES" \
+              --draft="$DRAFT" \
+              --prerelease="$PRERELEASE"
+          fi
+
+          RELEASE_URL=$(gh release view "$TAG" --json url --jq '.url')
+          echo "release_url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
+          {
+            echo "## AC-GroupTree $TAG"
+            echo
+            echo "Release: $RELEASE_URL"
+            echo "Run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Add generated notes to job summary
+        run: cat artifacts/release-notes.md >> "$GITHUB_STEP_SUMMARY"

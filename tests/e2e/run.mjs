@@ -12,6 +12,9 @@ const PROFILE = path.join(ARTIFACTS, "e2e-profile");
 const XPI = path.join(ARTIFACTS, "ac-grouptree-e2e.xpi");
 const EXT_ID = "acgrouptree@andrijacenic.github.io";
 const EXT_COMMAND = `${EXT_ID.replace(/[@.]/g, "_")}-sidebar-action`;
+const VERSION = JSON.parse(
+  fs.readFileSync(path.join(ROOT, "package.json"), "utf8"),
+).version;
 const GECKO =
   process.env.GECKODRIVER ??
   path.join(
@@ -124,8 +127,8 @@ try {
     stdio: "inherit",
     env: process.env,
   });
-  const zipPath = path.join(ARTIFACTS, "ac-grouptree-1.0.0.zip");
-  assert(fs.existsSync(zipPath), "web-ext did not produce ac-grouptree-1.0.0.zip");
+  const zipPath = path.join(ARTIFACTS, `ac-grouptree-${VERSION}.zip`);
+  assert(fs.existsSync(zipPath), `web-ext did not produce ac-grouptree-${VERSION}.zip`);
   fs.copyFileSync(zipPath, XPI);
 
   fs.rmSync(PROFILE, { recursive: true, force: true });

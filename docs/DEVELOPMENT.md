@@ -40,6 +40,7 @@ and custom Firefox binary support, use `npm run start:tabstrip` instead.
 | `npm run build:test` | Build the test bundle |
 | `npm run package` | Build and create a zip package under `artifacts/` |
 | `npm run package:source` | Create the source review archive under `artifacts/` |
+| `npm run release:metadata` | Write release checksums and notes after packaging |
 | `npm run lint` | Run `web-ext lint` against the built extension |
 | `npm start` | Launch a temporary extension session with `web-ext` |
 | `npm run start:tabstrip` | Launch the demo profile with userChrome and vertical tabs |
@@ -117,6 +118,11 @@ every push to `main` and every pull request.
 
 Both jobs should be required in branch protection.
 
+A separate [`.github/workflows/release.yml`](../.github/workflows/release.yml)
+workflow is manual-only. It runs verification, packaging, lint, and creates a
+draft GitHub release with checksums. See [RELEASE.md](RELEASE.md) before running
+it.
+
 ## Packaging
 
 ```bash
@@ -127,6 +133,10 @@ The package script builds the production bundle and runs `web-ext build`. It
 writes `artifacts/ac-grouptree-<version>.zip`, using the manifest version from
 `public/manifest.json`. The E2E runner copies that zip to an `.xpi` for Selenium;
 copy it yourself when using the AddonManager install flow.
+
+After creating both archives, `npm run release:metadata` validates the version
+fields, writes `SHA256SUMS.txt`, and generates the release notes used by the
+manual Release workflow.
 
 `web-ext lint` reports no errors or notices. The only warning is Solid's runtime
 assigning to `innerHTML`, which is a false positive for this build:

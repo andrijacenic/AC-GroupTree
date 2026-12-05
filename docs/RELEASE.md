@@ -15,6 +15,32 @@ AC-GroupTree is prepared for a public listed release on addons.mozilla.org
 - **Source:** public GitHub repository at release time
 - **Data collection:** none
 
+## GitHub release workflow
+
+The only automated release path is
+[`.github/workflows/release.yml`](../.github/workflows/release.yml), triggered
+manually from **Actions → Release → Run workflow** on `main`
+([workflow page](https://github.com/andrijacenic/AC-GroupTree/actions/workflows/release.yml)).
+
+The workflow:
+
+- reads the version from `package.json` and requires the manifest, lockfile, and
+  built manifest to match;
+- runs `npm run verify`, `npm run lint`, `npm run package`, and
+  `npm run package:source`;
+- creates a `v<version>` tag and a draft GitHub release by default;
+- uploads the extension zip, source archive, and `SHA256SUMS.txt`;
+- writes release notes with checksums, the commit link, and the workflow run
+  link;
+- updates an existing draft release when rerun, but refuses to overwrite a
+  published release.
+
+Edit the generated description in GitHub after the run, then publish the draft.
+Rerunning a draft refreshes its generated notes, so make description edits after
+the final run.
+The workflow does not sign or upload to AMO; use the signing process below.
+Run it only after CI is green on `main`.
+
 ## AMO listing copy
 
 **Summary**
@@ -66,8 +92,8 @@ memory only.
 2. Confirm the repository About description, homepage, topics, and license.
 3. Run `npm run verify`.
 4. Run `npm run test:e2e`.
-5. Run `npm run package`.
-6. Run `npm run lint`.
+5. Run the manual **Release** workflow with **Draft** enabled.
+6. Verify the draft release assets and `SHA256SUMS.txt`.
 7. Create the AMO listing and upload `docs/assets/tabs.png` as a screenshot.
 8. Upload the package or sign it with the AMO API.
 9. Verify the signed build from AMO on a clean Firefox profile.

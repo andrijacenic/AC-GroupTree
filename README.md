@@ -12,6 +12,7 @@ groups are synced to real Firefox tab groups, while nested groups, tags, and
 search live in the sidebar.
 
 [![CI](https://github.com/andrijacenic/AC-GroupTree/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/andrijacenic/AC-GroupTree/actions/workflows/ci.yml)
+[![Release](https://github.com/andrijacenic/AC-GroupTree/actions/workflows/release.yml/badge.svg)](https://github.com/andrijacenic/AC-GroupTree/actions/workflows/release.yml)
 ![Firefox 161+](https://img.shields.io/badge/Firefox-161%2B-ff7139)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-7c3aed)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
@@ -111,7 +112,7 @@ and keyboard shortcut.
 | [docs/USAGE.md](docs/USAGE.md) | Tree interactions, context menus, details panel, tags, search, shortcuts, native sync |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Firefox constraints, two-surface design, native group model, code layout |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Local setup, commands, tests, CI, packaging, manual QA |
-| [docs/RELEASE.md](docs/RELEASE.md) | AMO listing copy, reviewer notes, signing, and release checklist |
+| [docs/RELEASE.md](docs/RELEASE.md) | AMO listing copy, manual GitHub release workflow, signing, and release checklist |
 | [docs/PRIVACY.md](docs/PRIVACY.md) | Local data handling and permissions |
 | [SPEC.md](SPEC.md) | Full product and technical specification |
 | [docs/TEST-PLAN.md](docs/TEST-PLAN.md) | Unit, integration, end-to-end, and manual test plan |
