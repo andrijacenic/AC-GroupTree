@@ -73,8 +73,8 @@
 
 .qs-row {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   padding: 8px 10px;
   border: 0;
@@ -83,6 +83,40 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.qs-favicon,
+.qs-favicon-fallback {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.qs-favicon {
+  border-radius: 3px;
+  object-fit: contain;
+}
+
+.qs-favicon-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tn-text-muted);
+}
+
+.qs-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.qs-row-secondary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .qs-row:hover,
@@ -104,11 +138,32 @@
 }
 
 .qs-row-meta {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   color: var(--tn-text-muted);
   font-size: var(--tn-font-size-small);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.qs-row-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  max-width: 52%;
+  overflow: hidden;
+}
+
+.qs-tag-chip {
+  pointer-events: none;
+}
+
+.qs-tag-more {
+  flex: none;
+  color: var(--tn-text-muted);
+  font-size: var(--tn-font-size-tiny);
 }
 
 .qs-status,

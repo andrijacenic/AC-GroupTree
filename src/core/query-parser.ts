@@ -98,7 +98,7 @@ export function parseQuery(input: string): ParsedQuery {
       if (normalized) addValue(target.text, normalized);
     };
 
-    if (value.startsWith("#") && value.length > 1) {
+    if (value.startsWith("@") && value.length > 1) {
       const tag = normalizeTag(value.slice(1));
       if (tag) addValue(target.tags, tag);
       else pushText(value);
@@ -175,7 +175,7 @@ export function getFreeText(parsed: ParsedQuery): string {
 export function querySummary(parsed: ParsedQuery): string {
   const parts: string[] = [];
   if (parsed.text.length) parts.push(...parsed.text);
-  if (parsed.tags.length) parts.push(...parsed.tags.map((tag) => `#${tag}`));
+  if (parsed.tags.length) parts.push(...parsed.tags.map((tag) => `@${tag}`));
   if (parsed.groups.length) parts.push(...parsed.groups.map((g) => `group:${g}`));
   if (parsed.urls.length) parts.push(...parsed.urls.map((u) => `url:${u}`));
   if (parsed.sites.length) parts.push(...parsed.sites.map((s) => `site:${s}`));

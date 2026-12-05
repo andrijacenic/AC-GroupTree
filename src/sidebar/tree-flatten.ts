@@ -1,4 +1,5 @@
 import type {
+  GroupColor,
   GroupNode,
   NodeId,
   TreeNode,
@@ -10,6 +11,9 @@ export interface TreeRow {
   node: TreeNode;
   depth: number;
   pinned: boolean;
+  isLast: boolean;
+  guideColors: GroupColor[];
+  childColor: GroupColor | null;
 }
 
 export interface FlattenVisibleOptions {
@@ -36,36 +40,59 @@ export function flattenVisibleTree(
   const rows: TreeRow[] = [];
   const seen = new Set<NodeId>();
 
-  const walk = (id: NodeId, depth: number): void => {
+  const walk = (
+    id: NodeId,
+    depth: number,
+    isLast: boolean,
+    guideColors: GroupColor[],
+  ): void => {
     if (seen.has(id)) return;
     const node = tree.nodes[id];
     if (!node) return;
     seen.add(id);
+    const expanded = isGroup(node) && isExpanded(node);
     rows.push({
       node,
       depth,
       pinned: isTab(node) && node.pinned,
+      isLast,
+      guideColors,
+      childColor:
+        expanded && isGroup(node) && node.children.length > 0
+          ? node.color
+          : null,
     });
-    if (isGroup(node) && isExpanded(node)) {
-      for (const childId of node.children) {
-        walk(childId, depth + 1);
-      }
+    if (expanded && isGroup(node)) {
+      const childGuideColors = [...guideColors, node.color];
+      node.children.forEach((childId, index) => {
+        walk(
+          childId,
+          depth + 1,
+          index === node.children.length - 1,
+          childGuideColors,
+        );
+      });
     }
   };
 
   // Pinned tabs stay at the root in Firefox, but render them as a distinct
   // first block so they remain reachable when the tree is scrolled.
-  for (const id of tree.root) {
+  const pinnedRootIds = tree.root.filter((id) => {
     const node = tree.nodes[id];
-    if (isTab(node) && node.pinned) walk(id, 0);
-  }
+    return isTab(node) && node.pinned;
+  });
+  pinnedRootIds.forEach((id, index) => {
+    walk(id, 0, index === pinnedRootIds.length - 1, []);
+  });
 
   // Everything else follows in the user's root order. Pinned tabs are skipped
   // because they were emitted above.
-  for (const id of tree.root) {
-    if (seen.has(id)) continue;
-    walk(id, 0);
-  }
+  const remainingRootIds = tree.root.filter(
+    (id) => !seen.has(id) && tree.nodes[id] !== undefined,
+  );
+  remainingRootIds.forEach((id, index) => {
+    walk(id, 0, index === remainingRootIds.length - 1, []);
+  });
 
   return rows;
 }

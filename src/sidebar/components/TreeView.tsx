@@ -1,5 +1,10 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
-import type { GroupNode, TabNode, TreeNode } from "@/core/types";
+import type {
+  GroupColor,
+  GroupNode,
+  TabNode,
+  TreeNode,
+} from "@/core/types";
 import { getHostname, tagColor } from "@/core/tags";
 import type { SidebarStore } from "../store";
 import {
@@ -130,10 +135,10 @@ export default function TreeView(props: TreeViewProps) {
                 type="button"
                 class="tn-tag-chip"
                 style={`--tn-tag-color:${tagColorFor(tag)}`}
-                title={`Filter by #${tag}`}
+                title={`Filter by @${tag}`}
                 onClick={(event) => {
                   event.stopPropagation();
-                  store.setSearchQuery(`#${tag}`);
+                  store.setSearchQuery(`@${tag}`);
                 }}
               >
                 {tag}
@@ -148,7 +153,52 @@ export default function TreeView(props: TreeViewProps) {
     );
   }
 
-  function GroupRow(props: { group: GroupNode; depth: number }) {
+  function TreeGuides(props: {
+    depth: number;
+    isLast: boolean;
+    colors: GroupColor[];
+    childColor: GroupColor | null;
+  }) {
+    return (
+      <>
+        <Show when={props.depth > 0}>
+          <span class="tn-guides" aria-hidden="true">
+            <For
+              each={Array.from({ length: props.depth }, (_, index) => index)}
+            >
+              {(index) => (
+                <span
+                  class="tn-guide"
+                  classList={{
+                    "tn-guide-last":
+                      props.isLast && index === props.depth - 1,
+                  }}
+                  style={`--tn-guide-index:${index};--tn-guide-color:var(--tn-group-${props.colors[index] ?? "gray"})`}
+                />
+              )}
+            </For>
+          </span>
+        </Show>
+        <Show when={props.childColor}>
+          {(color) => (
+            <span
+              class="tn-guide tn-guide-children"
+              aria-hidden="true"
+              style={`--tn-guide-index:${props.depth};--tn-guide-color:var(--tn-group-${color()})`}
+            />
+          )}
+        </Show>
+      </>
+    );
+  }
+
+  function GroupRow(props: {
+    group: GroupNode;
+    depth: number;
+    isLast: boolean;
+    guideColors: GroupColor[];
+    childColor: GroupColor | null;
+  }) {
     const group = props.group;
     const count = () => store.descendantTabCount(group.id);
     const rowStyle = () =>
@@ -191,6 +241,12 @@ export default function TreeView(props: TreeViewProps) {
         onDrop={(event) => handleDrop(event, group)}
         onDragEnd={resetDrag}
       >
+        <TreeGuides
+          depth={props.depth}
+          isLast={props.isLast}
+          colors={props.guideColors}
+          childColor={props.childColor}
+        />
         <button
           type="button"
           class="tn-chevron"
@@ -219,7 +275,13 @@ export default function TreeView(props: TreeViewProps) {
     );
   }
 
-  function TabRow(props: { tab: TabNode; depth: number }) {
+  function TabRow(props: {
+    tab: TabNode;
+    depth: number;
+    isLast: boolean;
+    guideColors: GroupColor[];
+    childColor: GroupColor | null;
+  }) {
     const tab = props.tab;
     const host = () => getHostname(tab.url) || tab.url;
     const active = () => store.activeTabId() === tab.tabId;
@@ -260,6 +322,12 @@ export default function TreeView(props: TreeViewProps) {
         onDrop={(event) => handleDrop(event, tab)}
         onDragEnd={resetDrag}
       >
+        <TreeGuides
+          depth={props.depth}
+          isLast={props.isLast}
+          colors={props.guideColors}
+          childColor={props.childColor}
+        />
         <Show when={store.settings().appearance.showFavicons}>
           <Show
             when={tab.favIconUrl}
@@ -364,9 +432,21 @@ export default function TreeView(props: TreeViewProps) {
         <For each={store.rows()}>
           {(row) =>
             row.node.kind === "group" ? (
-              <GroupRow group={row.node} depth={row.depth} />
+              <GroupRow
+                group={row.node}
+                depth={row.depth}
+                isLast={row.isLast}
+                guideColors={row.guideColors}
+                childColor={row.childColor}
+              />
             ) : (
-              <TabRow tab={row.node} depth={row.depth} />
+              <TabRow
+                tab={row.node}
+                depth={row.depth}
+                isLast={row.isLast}
+                guideColors={row.guideColors}
+                childColor={row.childColor}
+              />
             )
           }
         </For>

@@ -225,6 +225,7 @@ export interface SearchDoc {
   active: boolean;
   unloaded: boolean;
   tabId: number | null;
+  favIconUrl: string;
   updatedAt: number;
 }
 

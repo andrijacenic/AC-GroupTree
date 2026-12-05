@@ -342,7 +342,7 @@ describe("ACGroupTreeController", () => {
 
     const search = await command(controller, "search", {
       windowKey: state.windowKey,
-      query: "#read-later",
+      query: "@read-later",
       scope: "window",
     });
     expect(search.ok).toBe(true);

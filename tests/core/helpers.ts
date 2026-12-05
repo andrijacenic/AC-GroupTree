@@ -54,6 +54,7 @@ export function withTab(
     tabId: number;
     title?: string;
     url?: string;
+    favIconUrl?: string;
     parentId?: string | null;
     pinned?: boolean;
     splitViewId?: number | null;

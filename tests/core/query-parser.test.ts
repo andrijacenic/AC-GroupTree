@@ -24,7 +24,7 @@ describe("query tokenization", () => {
 describe("parseQuery", () => {
   it("parses tags, groups, sites, flags, and free text", () => {
     const parsed = parseQuery(
-      '"read later" #work tag:urgent group:"Research" site:example.com is:pinned',
+      '"read later" @work tag:urgent group:"Research" site:example.com is:pinned',
     );
     expect(parsed.text).toEqual(["read later"]);
     expect(parsed.tags).toEqual(["work", "urgent"]);
@@ -35,12 +35,24 @@ describe("parseQuery", () => {
   });
 
   it("parses exclusions", () => {
-    const parsed = parseQuery("firefox -#done -site:old.test -is:group -cooking");
+    const parsed = parseQuery("firefox -@done -site:old.test -is:group -cooking");
     expect(parsed.text).toEqual(["firefox"]);
     expect(parsed.exclude.tags).toEqual(["done"]);
     expect(parsed.exclude.sites).toEqual(["old.test"]);
     expect(parsed.exclude.types).toEqual(["group"]);
     expect(parsed.exclude.text).toEqual(["cooking"]);
+  });
+
+  it("parses @tag shorthand", () => {
+    const parsed = parseQuery("@work -@done tag:urgent");
+    expect(parsed.tags).toEqual(["work", "urgent"]);
+    expect(parsed.exclude.tags).toEqual(["done"]);
+  });
+
+  it("does not treat # as a tag prefix", () => {
+    const parsed = parseQuery("#work");
+    expect(parsed.tags).toEqual([]);
+    expect(parsed.text).toEqual(["#work"]);
   });
 
   it("parses type filters", () => {
@@ -62,9 +74,9 @@ describe("parseQuery", () => {
   });
 
   it("summarizes a query", () => {
-    const parsed = parseQuery('firefox #read site:mozilla.org is:pinned');
+    const parsed = parseQuery("firefox @read site:mozilla.org is:pinned");
     expect(querySummary(parsed)).toBe(
-      "firefox #read site:mozilla.org is:pinned",
+      "firefox @read site:mozilla.org is:pinned",
     );
   });
 });

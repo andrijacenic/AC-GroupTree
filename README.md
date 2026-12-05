@@ -65,11 +65,15 @@ boundary.
 For a one-command trial, run `npm run start:tabstrip`. It builds the extension,
 creates `artifacts/tabstrip-profile` with the userChrome block installed, and
 launches Firefox with AC-GroupTree loaded and vertical tabs enabled. The profile
-is reused between runs. The demo build seeds a workspace with nested groups for
-GitHub, Google Workspace, papers, reference sites, and news, so there is
-something to explore immediately. Set `VERTICAL_TABS=0` to verify that
-AC-GroupTree hides in horizontal mode. Set `NATIVE_TABS=show` to keep the native
-vertical tab list visible beside AC-GroupTree.
+is reused between runs. The demo build seeds a three-level workspace with tabs,
+groups, and subgroups for GitHub, Google Workspace, papers, reference sites, and
+news, so there is something to explore immediately. Set `VERTICAL_TABS=0` to
+verify that AC-GroupTree hides in horizontal mode. Set `NATIVE_TABS=show` to
+keep the native vertical tab list visible beside AC-GroupTree.
+Each launch replaces the demo window with the current workspace, so changes made
+while exploring are not preserved across restarts. Some branches start collapsed
+so all top-level groups fit in the first view; expand them to explore. The demo
+includes tags such as `@work`, `@papers`, `@frontend`, and `@tech`.
 
 For daily use in your own profile:
 
@@ -94,7 +98,8 @@ For daily use in your own profile:
    opens group and tab details.
 6. Press `Ctrl+Alt+F` (`Command+Alt+F` on macOS) to open quick search. It
    searches every open tab across windows in a temporary tab: type to filter,
-   use `↑`/`↓`, press `Enter` to switch, or `Esc` to close. Change the binding
+   use `↑`/`↓`, press `Enter` to switch, or `Esc` to close. Each result shows
+   its tab favicon, with a page icon when the tab has none. Change the binding
    from the options page's **Change shortcuts** button or Firefox's extension
    shortcut settings.
 

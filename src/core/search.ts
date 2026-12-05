@@ -70,6 +70,7 @@ function buildDocForNode(
       active: false,
       unloaded: false,
       tabId: null,
+      favIconUrl: "",
       updatedAt: node.updatedAt,
     };
   }
@@ -90,6 +91,7 @@ function buildDocForNode(
     active: activeTabId !== null && node.tabId === activeTabId,
     unloaded: node.discarded,
     tabId: node.tabId,
+    favIconUrl: node.favIconUrl,
     updatedAt: node.updatedAt,
   };
 }
@@ -142,6 +144,7 @@ export function createSearchIndex(
       "active",
       "unloaded",
       "tabId",
+      "favIconUrl",
       "updatedAt",
     ],
     searchOptions: {

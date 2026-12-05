@@ -7,9 +7,14 @@ import {
   onMount,
 } from "solid-js";
 import { render } from "solid-js/web";
+import { tagColor } from "@/core/tags";
 import type { SearchResult } from "@/core/types";
 import { createApi } from "@/sidebar/api";
-import { CloseIcon, SearchIcon } from "@/sidebar/components/Icons";
+import {
+  CloseIcon,
+  PageIcon,
+  SearchIcon,
+} from "@/sidebar/components/Icons";
 import type { SearchCommandResult } from "@/shared/messages";
 import "../sidebar/styles/sidebar.css";
 import "./styles.css";
@@ -30,6 +35,28 @@ function resultMeta(result: SearchResult): string {
   return [location, doc.active ? "current tab" : null]
     .filter((part): part is string => Boolean(part))
     .join(" · ");
+}
+
+function ResultFavicon(props: { url: string }) {
+  const [failed, setFailed] = createSignal(false);
+  return (
+    <Show
+      when={props.url && !failed()}
+      fallback={
+        <span class="qs-favicon-fallback" aria-hidden="true">
+          <PageIcon size={15} />
+        </span>
+      }
+    >
+      <img
+        class="qs-favicon"
+        src={props.url}
+        alt=""
+        loading="lazy"
+        onError={() => setFailed(true)}
+      />
+    </Show>
+  );
 }
 
 function QuickSearch() {
@@ -224,10 +251,34 @@ function QuickSearch() {
                     onMouseEnter={() => setSelected(index())}
                     onClick={() => void activate(index())}
                   >
-                    <span class="qs-row-title">{resultLabel(result)}</span>
-                    <Show when={resultMeta(result)}>
-                      <span class="qs-row-meta">{resultMeta(result)}</span>
-                    </Show>
+                    <ResultFavicon url={result.doc.favIconUrl} />
+                    <span class="qs-row-body">
+                      <span class="qs-row-title">{resultLabel(result)}</span>
+                      <span class="qs-row-secondary">
+                        <Show when={resultMeta(result)}>
+                          <span class="qs-row-meta">{resultMeta(result)}</span>
+                        </Show>
+                        <Show when={result.doc.tags.length > 0}>
+                          <span class="qs-row-tags">
+                            <For each={result.doc.tags.slice(0, 3)}>
+                              {(tag) => (
+                                <span
+                                  class="tn-tag-chip qs-tag-chip"
+                                  style={`--tn-tag-color:${tagColor(tag)}`}
+                                >
+                                  @{tag}
+                                </span>
+                              )}
+                            </For>
+                            <Show when={result.doc.tags.length > 3}>
+                              <span class="qs-tag-more">
+                                +{result.doc.tags.length - 3}
+                              </span>
+                            </Show>
+                          </span>
+                        </Show>
+                      </span>
+                    </span>
                   </button>
                 )}
               </For>

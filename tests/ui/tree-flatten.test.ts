@@ -90,11 +90,26 @@ describe("flattenVisibleTree", () => {
     expect(rows.filter((row) => row.pinned).map((row) => row.node.id)).toEqual([
       "p1",
     ]);
+    const byId = new Map(rows.map((row) => [row.node.id, row]));
+    expect(byId.get("p1")?.isLast).toBe(true);
+    expect(byId.get("t1")?.isLast).toBe(false);
+    expect(byId.get("g1")?.isLast).toBe(true);
+    expect(byId.get("t2")?.isLast).toBe(false);
+    expect(byId.get("g2")?.isLast).toBe(true);
+    expect(byId.get("t3")?.isLast).toBe(true);
+    expect(byId.get("g1")?.guideColors).toEqual([]);
+    expect(byId.get("g1")?.childColor).toBe("blue");
+    expect(byId.get("t2")?.guideColors).toEqual(["blue"]);
+    expect(byId.get("g2")?.guideColors).toEqual(["blue"]);
+    expect(byId.get("g2")?.childColor).toBe("green");
+    expect(byId.get("t3")?.guideColors).toEqual(["blue", "green"]);
   });
 
   it("omits children of collapsed groups", () => {
     const tree = setGroupCollapsed(buildTree(), "g1", true);
     expect(ids(tree)).toEqual(["p1", "t1", "g1"]);
+    const work = flattenVisibleTree(tree).find((row) => row.node.id === "g1");
+    expect(work?.childColor).toBeNull();
   });
 
   it("omits only the collapsed nested group's children", () => {

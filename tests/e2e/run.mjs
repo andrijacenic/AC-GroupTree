@@ -310,6 +310,22 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       result.checks.quickSearchAllTabs,
       "Quick search did not list open tabs by default",
     );
+    result.checks.quickSearchIcons = await driver.executeScript(`
+      const rows = [...document.querySelectorAll(".qs-row")];
+      return {
+        rows: rows.length,
+        icons: rows.filter((row) =>
+          row.querySelector(".qs-favicon, .qs-favicon-fallback"),
+        ).length,
+      };
+    `);
+    assert(
+      result.checks.quickSearchIcons.rows >= 3 &&
+        result.checks.quickSearchIcons.icons ===
+          result.checks.quickSearchIcons.rows,
+      `Quick search rows are missing icons: ${JSON.stringify(result.checks.quickSearchIcons)}`,
+    );
+    checkpoint(result, "quick-search-icons", result.checks.quickSearchIcons);
     const quickSearchInput = await driver.findElement(By.css(".qs-input"));
     await quickSearchInput.sendKeys("Beta");
     await waitFor(
@@ -474,6 +490,51 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       "The sidebar did not expand the group containing the active tab",
     );
     checkpoint(result, "tree-reveal", result.checks.revealSetup);
+    result.checks.treeGuides = await driver.executeScript(`
+      const beta = [...document.querySelectorAll(".tn-tab-row")]
+        .find((row) => row.innerText.includes("Beta"));
+      const group = [...document.querySelectorAll(".tn-group-row")]
+        .find((row) => row.innerText.includes("Reveal test"));
+      const betaGuide = beta?.querySelector(".tn-guide");
+      const childGuide = group?.querySelector(".tn-guide-children");
+      const center = (element) => {
+        const rect = element?.getBoundingClientRect();
+        return rect ? rect.left + rect.width / 2 : -1;
+      };
+      return {
+        guides: beta?.querySelectorAll(".tn-guide").length ?? 0,
+        last: beta?.querySelectorAll(".tn-guide-last").length ?? 0,
+        total: document.querySelectorAll(".tn-guide").length,
+        betaColor: betaGuide?.style.getPropertyValue("--tn-guide-color") ?? "",
+        childGuide: childGuide ? 1 : 0,
+        childColor: childGuide?.style.getPropertyValue("--tn-guide-color") ?? "",
+        guideCenter: center(betaGuide),
+        childCenter: center(childGuide),
+        chevronCenter: center(group?.querySelector(".tn-chevron")),
+        lastConnectorBottom: betaGuide
+          ? getComputedStyle(betaGuide, "::after").bottom
+          : "",
+      };
+    `);
+    assert(
+      result.checks.treeGuides.guides === 1 &&
+        result.checks.treeGuides.last === 1 &&
+        result.checks.treeGuides.total > 0 &&
+        result.checks.treeGuides.betaColor.includes("tn-group-blue") &&
+        result.checks.treeGuides.childGuide === 1 &&
+        result.checks.treeGuides.childColor.includes("tn-group-blue") &&
+        Math.abs(
+          result.checks.treeGuides.guideCenter -
+            result.checks.treeGuides.chevronCenter,
+        ) <= 1 &&
+        Math.abs(
+          result.checks.treeGuides.childCenter -
+            result.checks.treeGuides.chevronCenter,
+        ) <= 1 &&
+        result.checks.treeGuides.lastConnectorBottom === "0px",
+      `Tree guide lines were not rendered: ${JSON.stringify(result.checks.treeGuides)}`,
+    );
+    checkpoint(result, "tree-guides", result.checks.treeGuides);
 
     result.checks.activateOnClick = await driver.executeScript(`
       const row = [...document.querySelectorAll(".tn-tab-row")]
@@ -664,6 +725,38 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     assert(result.checks.tag.ok, `Tag UI failed: ${JSON.stringify(result.checks.tag)}`);
     assert(result.checks.tag.list.includes("e2e"), "Added tag did not appear in the inspector");
     checkpoint(result, "tag-verified");
+
+    result.checks.atTagSearch = await driver.executeScript(`
+      return (async () => {
+        const doc = document;
+        const win = window;
+        const search = doc.querySelector(".tn-search-input");
+        const setter = Object.getOwnPropertyDescriptor(
+          win.HTMLInputElement.prototype,
+          "value",
+        ).set;
+        setter.call(search, "@e2e");
+        search.dispatchEvent(new win.Event("input", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        const result = {
+          query: search.value,
+          rows: doc.querySelectorAll(".tn-result-row").length,
+          tagText: [...doc.querySelectorAll(".tn-result-row .tn-tag-chip")]
+            .map((chip) => chip.textContent?.trim())
+            .join(" "),
+        };
+        setter.call(search, "");
+        search.dispatchEvent(new win.Event("input", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return result;
+      })();
+    `);
+    assert(
+      result.checks.atTagSearch.rows >= 1 &&
+        result.checks.atTagSearch.tagText.includes("@e2e"),
+      `@tag search failed: ${JSON.stringify(result.checks.atTagSearch)}`,
+    );
+    checkpoint(result, "at-tag-search", result.checks.atTagSearch);
 
     result.checks.persisted = await driver.executeScript(`
       return (async () => {

@@ -1010,7 +1010,7 @@ For groups:
 query      := term*
 term       := exclusion? (tag | group | url | site | type | phrase | word)
 exclusion  := "-"
-tag        := "#" tagname | "tag:" value
+tag        := "@" tagname | "tag:" value
 group      := "group:" value
 url        := "url:" value
 site       := "site:" domain
@@ -1028,7 +1028,7 @@ Rules:
 - Case-insensitive.
 - Prefix matching is enabled for the last token.
 - Fuzzy matching is enabled with a small edit distance for words of four or more characters.
-- `#tag` and `tag:tag` are equivalent.
+- `@tag` and `tag:tag` are equivalent.
 - `group:work` matches a group title or any segment of a group path.
 - `site:example.com` matches the hostname and subdomains.
 - `is:group` restricts results to groups. `is:tab` restricts to tabs.
@@ -1037,9 +1037,9 @@ Examples:
 
 ```text
 react hooks
-#read-later
+@read-later
 group:"project alpha" is:tab
-site:github.com -#done
+site:github.com -@done
 "design doc" is:group
 ```
 
@@ -1430,7 +1430,7 @@ Anatomy:
 
 ```text
 [type icon] Title with highlighted match
-            Work / Project Alpha · #project/alpha
+            Work / Project Alpha · @project/alpha
 ```
 
 - Group results show a folder icon and "N tabs".

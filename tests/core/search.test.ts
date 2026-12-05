@@ -23,6 +23,7 @@ function searchFixture(): AppState {
     tabId: 1,
     title: "Firefox Tab Groups",
     url: "https://example.com/firefox",
+    favIconUrl: "https://example.com/favicon.ico",
     tags: ["read"],
     parentId: "g2",
   });
@@ -77,10 +78,12 @@ describe("buildSearchDocs", () => {
       groupPath: "Work / Research",
       tags: ["read", "work", "research", "docs"],
       active: true,
+      favIconUrl: "https://example.com/favicon.ico",
     });
     expect(docs.find((doc) => doc.id === "g2")).toMatchObject({
       kind: "group",
       groupPath: "Work / Research",
+      favIconUrl: "",
     });
   });
 });
@@ -89,18 +92,22 @@ describe("searchState", () => {
   it("finds tabs by title", () => {
     expect(ids("firefox")).toEqual(expect.arrayContaining(["t1", "t3"]));
     expect(ids("firefox")).not.toContain("t4");
+    const result = searchState(searchFixture(), "firefox", options).find(
+      (candidate) => candidate.doc.id === "t1",
+    );
+    expect(result?.doc.favIconUrl).toBe("https://example.com/favicon.ico");
   });
 
   it("finds nodes by inherited tags", () => {
-    expect(ids("#work")).toEqual(
+    expect(ids("@work")).toEqual(
       expect.arrayContaining(["g1", "g2", "t1", "t2"]),
     );
-    expect(ids("#work")).not.toContain("t3");
-    expect(ids("#research")).toEqual(expect.arrayContaining(["g2", "t1"]));
+    expect(ids("@work")).not.toContain("t3");
+    expect(ids("@research")).toEqual(expect.arrayContaining(["g2", "t1"]));
   });
 
   it("finds URL-scoped tags", () => {
-    expect(ids("#docs")).toEqual(["t1"]);
+    expect(ids("@docs")).toEqual(["t1"]);
   });
 
   it("filters by site and URL", () => {

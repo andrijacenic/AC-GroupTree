@@ -14,7 +14,7 @@ function highlight(text: string, query: string) {
     .map((token) =>
       token
         .replace(/^-/, "")
-        .replace(/^[#@]/, "")
+        .replace(/^@/, "")
         .replace(/^(?:site|group|type|is):.*$/i, ""),
     )
     .filter((token) => token.length > 1);
@@ -100,7 +100,7 @@ export default function SearchResults(props: SearchResultsProps) {
                   class="tn-tag-chip tn-tag-chip-static"
                   style={`--tn-tag-color:${tagColorFor(tag)}`}
                 >
-                  {tag}
+                  @{tag}
                 </span>
               )}
             </For>
@@ -127,7 +127,7 @@ export default function SearchResults(props: SearchResultsProps) {
             <div class="tn-empty tn-search-empty">
               <h2>No matches for “{store.searchQuery().trim()}”</h2>
               <p>
-                Try a title, URL, <code>#tag</code>, <code>group:name</code>,{" "}
+                Try a title, URL, <code>@tag</code>, <code>group:name</code>,{" "}
                 <code>site:example.com</code>, or <code>is:pinned</code>.
               </p>
               <button

@@ -187,13 +187,13 @@ The test harness is never shipped to the user.
 | ID | Case | Expected |
 | --- | --- | --- |
 | U-QP-001 | `react hooks` | Two plain terms. |
-| U-QP-002 | `#read-later` | Tag term `read-later`. |
+| U-QP-002 | `@read-later` | Tag term `read-later`. |
 | U-QP-003 | `tag:read-later` | Tag term `read-later`. |
 | U-QP-004 | `group:"project alpha"` | Group phrase `project alpha`. |
 | U-QP-005 | `site:github.com` | Site term. |
 | U-QP-006 | `is:tab` | Type filter tab. |
 | U-QP-007 | `is:pinned` | Flag filter pinned. |
-| U-QP-008 | `-#done` | Excluded tag. |
+| U-QP-008 | `-@done` | Excluded tag. |
 | U-QP-009 | `"design doc"` | Phrase term. |
 | U-QP-010 | `foo:bar` | Plain text, not an error. |
 | U-QP-011 | Unclosed quote | Treated as text, no crash. |
@@ -424,7 +424,7 @@ Components are rendered with a fake port client that supplies a deterministic sn
 | C-SEARCH-004 | Enter on a tab result | `tab.activate` command sent. |
 | C-SEARCH-005 | Enter on a group result | Group expands in the tree. |
 | C-SEARCH-006 | Escape | Query cleared, tree restored. |
-| C-SEARCH-007 | `#tag` suggestion | Autocomplete list shows matching tags. |
+| C-SEARCH-007 | `@tag` suggestion | Autocomplete list shows matching tags. |
 | C-SEARCH-008 | Scope toggle | Command includes `all-windows`. |
 | C-SEARCH-009 | Highlight | Matching text is wrapped in `<mark>`. |
 | C-SEARCH-010 | 200 results | Virtualized, no layout explosion. |
