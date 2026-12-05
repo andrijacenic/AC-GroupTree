@@ -74,7 +74,7 @@ The evidence is in [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md), with screensh
 
 ## Verification
 
-- `npm run verify` passes: TypeScript 7 typecheck, 123 unit and integration
+- `npm run verify` passes: TypeScript 7 typecheck, 124 unit and integration
   tests across 12 files, and a production Vite build.
 - `npm run test:e2e` installs the packaged extension into a temporary Firefox
   162 Developer Edition profile with Selenium, opens Alpha, Beta, and Gamma

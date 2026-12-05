@@ -33,18 +33,23 @@ export default function Inspector(props: InspectorProps) {
     const group = props.group;
     const tabs = () => store.descendantTabCount(group.id);
 
-    function requestDelete(): void {
+    function requestDelete(closeTabs: boolean): void {
       const count = tabs();
       const threshold =
         store.settings().behavior.closeGroupConfirmThreshold;
       const warning =
-        count > 0
+        count > 0 && closeTabs
           ? `Delete “${group.title}”? This closes ${count} tab${
               count === 1 ? "" : "s"
             } in the group.`
-          : `Delete “${group.title}”?`;
+          : count > 0
+            ? `Delete “${group.title}” and keep its ${count} tab${
+                count === 1 ? "" : "s"
+              }?`
+            : `Delete “${group.title}”?`;
       if (!window.confirm(warning)) return;
       if (
+        closeTabs &&
         count > 0 &&
         count > threshold &&
         !window.confirm(
@@ -53,7 +58,7 @@ export default function Inspector(props: InspectorProps) {
       ) {
         return;
       }
-      store.deleteGroup(group.id);
+      store.deleteGroup(group.id, closeTabs);
     }
 
     return (
@@ -137,9 +142,16 @@ export default function Inspector(props: InspectorProps) {
         <button
           type="button"
           class="tn-button tn-button-danger tn-delete-group"
-          onClick={requestDelete}
+          onClick={() => requestDelete(true)}
         >
           <TrashIcon size={12} /> Delete group and close tabs
+        </button>
+        <button
+          type="button"
+          class="tn-button tn-delete-group"
+          onClick={() => requestDelete(false)}
+        >
+          Delete group, keep tabs
         </button>
       </div>
     );

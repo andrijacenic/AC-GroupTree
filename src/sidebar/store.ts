@@ -244,14 +244,14 @@ export function createSidebarStore(api: SidebarApi) {
     });
   }
 
-  function deleteGroup(groupId: NodeId): void {
+  function deleteGroup(groupId: NodeId, closeTabs = true): void {
     const key = windowKey();
     if (!key) return;
     void runCommand("group:delete", {
       windowKey: key,
       groupId,
-      mode: "delete",
-      closeTabs: true,
+      mode: closeTabs ? "delete" : "reparent",
+      closeTabs,
     });
   }
 

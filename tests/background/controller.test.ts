@@ -206,6 +206,34 @@ describe("TabNestController", () => {
     expect((await api.tabs.get(1)).groupId).toBe(-1);
   });
 
+  it("deletes a group while keeping its tabs", async () => {
+    const { api, controller } = await initializedFixture();
+    const state = await publicState(controller);
+    const tree = state.state.windows[state.windowKey];
+    const tab = findTabByTabId(tree, 1);
+    if (!tab) throw new Error("missing tab");
+    const created = await command(controller, "group:create", {
+      windowKey: state.windowKey,
+      title: "Work",
+      tabIds: [tab.id],
+    });
+    if (!created.ok) throw new Error("failed");
+    const groupId = (created.data as { groupId: string }).groupId;
+    const deleted = await command(controller, "group:delete", {
+      windowKey: state.windowKey,
+      groupId,
+      mode: "reparent",
+      closeTabs: false,
+    });
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok || !deleted.publicState) throw new Error("failed");
+    const nextTree = deleted.publicState.state.windows[state.windowKey];
+    expect(nextTree.nodes[groupId]).toBeUndefined();
+    const kept = findTabByTabId(nextTree, 1);
+    expect(kept).toBeDefined();
+    expect((await api.tabs.get(1)).groupId).toBe(-1);
+  });
+
   it("restores persisted state across a controller restart", async () => {
     const { api, controller } = await initializedFixture();
     const state = await publicState(controller);
