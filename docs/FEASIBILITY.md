@@ -695,13 +695,13 @@ Cons:
 
 Verdict: not recommended.
 
-### 9.4 Use `userChrome.css` to hide the native tab strip
+### 9.4 Use `userChrome.css` to activate the vertical tab strip
 
-Power users can hide the horizontal tab strip with `userChrome.css`. The same
-block used by AC-GroupTree also detects `#vertical-tabs[visible]`, hides
+The block used by AC-GroupTree detects `#vertical-tabs[visible]`, hides
 `#sidebar-container` while the AC-GroupTree sidebar is open, and narrows the
-AC-GroupTree panel to 200px in vertical-tabs mode. Closing AC-GroupTree
-restores the native list.
+AC-GroupTree panel to 200px. Closing AC-GroupTree restores the native vertical
+list. When vertical tabs are off, the block hides the AC-GroupTree panel and
+leaves the native horizontal tab bar visible.
 
 Pros:
 
@@ -724,9 +724,10 @@ The architecture in `SPEC.md` is feasible with these constraints:
 
 1. Recursive groups live in extension state and render in the sidebar.
 2. Native groups represent the top level only.
-3. Native vertical tabs and the AC-GroupTree sidebar coexist side by side by
-   default. The optional userChrome block replaces the native strip while
-   AC-GroupTree is open and restores it when AC-GroupTree closes.
+3. AC-GroupTree is active only in vertical-tabs mode. The userChrome block
+   replaces the native vertical strip while AC-GroupTree is open, restores it
+   when AC-GroupTree closes, and hides AC-GroupTree when horizontal tabs are in
+   use.
 4. Persistence depends on the sessions API, with fingerprint fallback.
 5. Native group IDs must be remapped after restart.
 6. Native drag inside a top-level group is ambiguous for nested subgroups, so the sidebar is the authoritative editing surface.

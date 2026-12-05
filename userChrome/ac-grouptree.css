@@ -2,23 +2,22 @@
 /*
  * AC-GroupTree vertical tab strip.
  *
- * Hides Firefox's native tab list while the AC-GroupTree sidebar is open, so
- * AC-GroupTree is the only tab list in view. Closing AC-GroupTree brings the
- * native list back. Native tab groups still exist; only the tab-strip surface
- * is hidden.
+ * AC-GroupTree is active only when Firefox's native vertical tabs are enabled.
+ * While the AC-GroupTree sidebar is open it hides the native vertical strip and
+ * narrows itself to 200px. Closing AC-GroupTree restores the native strip.
+ * When Firefox uses horizontal tabs, the AC-GroupTree panel is hidden.
  *
  * This block belongs in <profile>/chrome/userChrome.css and requires
  * toolkit.legacyUserProfileCustomizations.stylesheets = true.
  */
 
-/* Firefox horizontal tabs. */
-:root:has(#sidebar-box[sidebarcommand="acgrouptree_andrijacenic_local-sidebar-action"][checked])
-  #TabsToolbar {
-  visibility: collapse !important;
+/* AC-GroupTree is a vertical-tabs replacement, not a horizontal-tabs add-on. */
+:root:not(:has(#vertical-tabs[visible]))
+  #sidebar-box[sidebarcommand="acgrouptree_andrijacenic_local-sidebar-action"] {
+  display: none !important;
 }
 
-/* Firefox vertical tabs. In vertical-tabs mode #sidebar-container holds the
- * native tab strip, so hide that surface while AC-GroupTree is open. */
+/* Hide Firefox's native vertical strip while AC-GroupTree is open. */
 :root:has(#sidebar-box[sidebarcommand="acgrouptree_andrijacenic_local-sidebar-action"][checked])
   #sidebar-container:has(#vertical-tabs[visible]) {
   display: none !important;

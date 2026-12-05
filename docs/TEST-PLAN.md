@@ -689,19 +689,21 @@ Steps:
 4. Query the sidebar DOM and native state.
 5. Open the Bookmarks sidebar.
 6. Query the native state again.
+7. Disable vertical tabs and show the AC-GroupTree sidebar again.
 
 Expected:
 
-- The native vertical tab strip stays visible.
-- The AC-GroupTree panel opens beside it.
-- Both are visible at the same time.
+- The native vertical tab strip is visible before AC-GroupTree opens.
+- While AC-GroupTree is open, the native vertical strip is hidden and the
+  AC-GroupTree panel is 200px wide.
 - All tabs are listed, including loose tabs.
 - Pinned tabs are at the top.
 - Group nesting is visible.
-- The AC-GroupTree panel is about 340px wide by default on a 1366px window.
-- The native vertical strip is about 249px wide.
-- Opening Bookmarks replaces the AC-GroupTree tool panel but does not remove the native vertical tab strip.
-- Closing AC-GroupTree leaves the native vertical tab strip visible.
+- Opening Bookmarks replaces the AC-GroupTree tool panel and restores the native
+  vertical strip.
+- Closing AC-GroupTree restores the native vertical tab strip.
+- With vertical tabs disabled, the AC-GroupTree panel is hidden and the native
+  horizontal tab bar is visible.
 
 #### I-009. Horizontal tabs mode
 
@@ -714,8 +716,8 @@ Steps:
 Expected:
 
 - The native horizontal tab strip remains visible.
-- The sidebar shows the full tree.
-- Changes in either surface sync to the other.
+- The AC-GroupTree panel is hidden.
+- The extension does not present a second tab list in horizontal-tabs mode.
 
 #### I-010. Search across windows
 
@@ -732,26 +734,32 @@ Expected:
 - The result shows the correct window label.
 - Activating the result focuses the correct window and tab.
 
-#### I-011. Tab-strip mode and native tab bar hiding
+#### I-011. Tab-strip mode and vertical-tabs replacement
 
 Steps:
 
 1. Run `npm run install:userchrome -- --profile <test profile>`.
-2. Launch Firefox with that profile and install the extension.
-3. Check `#TabsToolbar` in chrome context.
+2. Launch Firefox with that profile and `sidebar.verticalTabs=true`, then
+   install the extension.
+3. Check `#vertical-tabs` and `#sidebar-container` in chrome context.
 4. Open the AC-GroupTree sidebar and confirm the compact layout.
 5. Click a tab row once.
 6. Check the active native tab.
+7. Switch `sidebar.verticalTabs` to false and show the sidebar again.
 
 Expected:
 
-- `#TabsToolbar` has `visibility: collapse` and height 0.
+- `#vertical-tabs` has the `visible` attribute.
+- `#sidebar-container` has `display: none` while AC-GroupTree is open.
+- The AC-GroupTree sidebar is 200px wide.
 - The sidebar has the `tn-tabstrip` class.
 - The brand row and tab counts are hidden.
 - A single click activates the corresponding native tab.
 - The details panel stays closed until the info button is pressed.
 - The sidebar opens once at install through `open_at_install`.
 - The toolbar button and `Alt+Shift+T` reopen it after it is closed.
+- With vertical tabs off, the AC-GroupTree panel is hidden and `#TabsToolbar`
+  is visible with a non-zero height.
 
 #### I-012. Tag persistence
 
@@ -1436,8 +1444,9 @@ Confirmed findings applied to this plan:
 
 - Session values and extension storage survive a full restart with session restore.
 - Group events can be incomplete or delayed. Use a debounced full snapshot reconciliation.
-- Native vertical tabs and the AC-GroupTree sidebar are visible side by side.
-- A `userChrome.css` rule collapses `#TabsToolbar` to zero height.
+- Native vertical tabs and the AC-GroupTree sidebar are separate surfaces.
+- The `userChrome.css` rule hides the native vertical strip while AC-GroupTree
+  is open and hides AC-GroupTree in horizontal-tabs mode.
 - The extension sidebar opens at install time through `open_at_install`, but cannot call `sidebarAction.open()` at startup because it requires a user action.
 - Opening another tool replaces the AC-GroupTree panel but keeps the native vertical strip.
 - Chrome context requires `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`.

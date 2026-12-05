@@ -16,24 +16,31 @@
 
 ## 0. Decision summary
 
-These are the decisions that shape the product. The recommended defaults are used throughout this draft. Each item is open for change before implementation starts.
+These decisions shape the product. D1-D8 and D10 are accepted. D9 remains
+open.
 
-| # | Decision | Recommended default | Why it matters |
+| # | Decision | Accepted decision | Why it matters |
 | --- | --- | --- | --- |
 | D1 | How native groups map to the recursive tree | Top-level tree groups are real native tab groups. Nested groups are extension-owned and shown in the sidebar. | This is the only design that preserves native group behaviour while allowing true recursion. |
 | D2 | Primary tree surface | Firefox sidebar, with optional toolbar popup for quick search later. | WebExtensions cannot render inside the native tab strip. |
-| D3 | Primary tab surface | AC-GroupTree supports two layouts. Companion mode keeps native tabs visible and opens AC-GroupTree beside them. Tab-strip mode compacts the sidebar, activates tabs on a single click, and hides the native tab bar with a one-time `userChrome.css` block. | The extension cannot draw inside or hide browser chrome. `userChrome.css` is the supported path for the Zen-style replacement, and it remains an explicit user setup step. |
+| D3 | Primary tab surface | AC-GroupTree is the vertical tab surface. While its sidebar is open it replaces Firefox's native vertical tab strip, activates tabs on a single click, and narrows to 200px. | The extension cannot draw inside or hide browser chrome. `userChrome.css` is the supported path for the replacement. |
 | D4 | Tab tag scope | Tab instance by default, with an option to apply the tag to every tab with the same URL. | Tab-instance tags follow the user's mental model and survive restore through the sessions API. |
 | D5 | Search scope | Current window by default, with a "search all windows" toggle. | Keeps the common case fast and predictable. |
 | D6 | Visual language | Match Firefox 161 Nova by default, with a Classic appearance option. | The installed Firefox uses Nova design tokens. |
 | D7 | Private browsing | Tree works in memory. Nothing from private windows is written to `storage.local`. | Avoids accidental persistence of private browsing data. |
 | D8 | Native group deleted outside AC-GroupTree | Keep the extension group as a virtual folder with a "not in tab strip" badge. | Prevents silent loss of nested structure. |
-| D9 | Distribution | Local unsigned development build through `web-ext`, optional AMO signing for daily use. | Personal-use extension, no store review required. |
+| D9 | Distribution | Open. Local unsigned development build through `web-ext` works; AMO signing is undecided. | Personal-use extension, no store review required. |
 | D10 | Framework | SolidJS + TypeScript 7 + Vite, Vitest, `@solidjs/testing-library`, fast-check, Selenium for end-to-end tests. | Fine-grained reactivity suits a dense sidebar, the runtime is small, and the stack stays fully typed and testable. |
+| D11 | Activation mode | Vertical-tabs only. AC-GroupTree is active only when Firefox's native vertical tabs are enabled. With horizontal tabs, the AC-GroupTree panel is hidden and native horizontal tabs remain. | The product replaces the native vertical tab surface rather than acting as a companion in every layout. WebExtensions cannot read the `sidebar.verticalTabs` pref, so the userChrome block enforces the visual on/off state. |
 
-The top five questions for the product owner are collected in [section 14](#14-open-questions).
+The remaining distribution question is tracked in
+[section 14](#14-open-questions).
 
-The M0 feasibility spike is complete. It validated session persistence and native vertical-tab coexistence, and it corrected the earlier assumption that AC-GroupTree could replace the native vertical tab strip through the extension API alone. The tab-strip mode adds the missing `userChrome.css` step. See [`docs/SPIKE-RESULTS.md`](docs/SPIKE-RESULTS.md).
+The M0 feasibility spike is complete. It validated session persistence and the
+native vertical-tab surface, and it corrected the earlier assumption that
+AC-GroupTree could replace the native vertical tab strip through the extension
+API alone. The `userChrome.css` step fills that gap. See
+[`docs/SPIKE-RESULTS.md`](docs/SPIKE-RESULTS.md).
 
 ---
 
@@ -170,42 +177,35 @@ The recommended design embraces this. Native groups become the top level of the 
 
 ### 6.3 Sidebar and vertical tabs
 
-Firefox 136 introduced native vertical tabs. In the revamped sidebar, the native vertical tab strip lives in the main sidebar column. Extension sidebars open in an adjacent tool panel.
+Firefox 136 introduced native vertical tabs. In the revamped sidebar, the
+native vertical tab strip lives in the main sidebar column. AC-GroupTree targets
+that layout only.
 
-Live testing on Firefox 161 and Firefox 162 Beta confirmed the actual behaviour:
+- AC-GroupTree is enabled only when Firefox's native vertical tabs are enabled.
+- While the AC-GroupTree sidebar is open, the `userChrome.css` block hides the
+  native vertical strip and narrows AC-GroupTree to 200px.
+- Closing AC-GroupTree restores the native vertical strip.
+- When Firefox uses horizontal tabs, the `userChrome.css` block hides the
+  AC-GroupTree panel and leaves the native horizontal tab bar visible.
+- WebExtensions cannot read or write `sidebar.verticalTabs`, so activation is
+  enforced by the userChrome block rather than by a runtime API check.
+- Opening another sidebar tool replaces the AC-GroupTree tool panel. The
+  native vertical strip returns when AC-GroupTree is closed.
 
-- With `sidebar.verticalTabs=true`, the native vertical tab strip stays visible at about 249px wide on a 1366px window.
-- Opening the AC-GroupTree sidebar adds an adjacent panel at about 340px wide.
-- Both panels are visible at the same time.
-- Opening another sidebar tool, such as Bookmarks, replaces the AC-GroupTree tool panel, but the native vertical tab strip stays visible.
-- In horizontal tabs mode, the native tab strip stays at the top and the AC-GroupTree panel opens on the side.
-
-Consequences:
-
-- Native vertical tabs and AC-GroupTree coexist by default, because the
-  extension API cannot hide browser chrome. The optional `userChrome.css` block
-  hides the native vertical strip while AC-GroupTree is open and restores it
-  when AC-GroupTree closes.
-- The sidebar should be designed for a narrow adjacent panel, not for the full width of the window.
-- AC-GroupTree still shows every tab, because the user may collapse or hide the native strip and because the tree is the primary place for nested groups.
-- The extension cannot force the native vertical tab strip to hide or to appear
-  by itself. The `userChrome.css` block handles that visual replacement.
-- The extension can detect whether its own sidebar is open by keeping a long-lived runtime port from the sidebar document. If the port disconnects, the tool panel was closed or replaced by another tool.
-- The layout is the same in principle for horizontal and vertical native tabs. The difference is where Firefox draws the native tab strip.
-
-The screenshots in [`docs/assets/`](docs/assets/) show both layouts.
-
-This is the supported way to deliver a recursive tree that works in both orientations.
+The implementation still shows every tab, including loose tabs, because
+AC-GroupTree is the primary vertical list while open. The tree adds recursion,
+tags, and search on top of that list.
 
 ### 6.4 Tab-strip mode
 
-Tab-strip mode is the closest supported approximation of a Zen-style tab strip:
+Tab-strip mode is the product surface:
 
 - `appearance.tabStripMode` compacts the sidebar, hides the brand row, hides tab counts, and activates a tab on a single click.
 - The sidebar remains a normal Firefox sidebar document. Firefox's sidebar frame cannot be removed by an extension.
-- `userChrome/ac-grouptree.css` collapses `#TabsToolbar` to zero height. A profile preference enables userChrome styles.
+- `userChrome/ac-grouptree.css` hides the native vertical strip while AC-GroupTree is open and narrows AC-GroupTree to 200px. A profile preference enables userChrome styles.
+- When Firefox uses horizontal tabs, the same block hides the AC-GroupTree panel and leaves the native horizontal tab bar visible.
 - `npm run install:userchrome` appends the block safely, backs up an existing `userChrome.css`, and sets the preference in `user.js`.
-- The native tab groups still exist in Firefox's group model. Only the native tab-bar surface is hidden.
+- The native tab groups still exist in Firefox's group model. Only the native tab surface is replaced visually.
 - The tab strip is not opened automatically at every startup because `sidebarAction.open()` requires a user action. `open_at_install` opens it once, and `Alt+Shift+T` or the toolbar button opens it later.
 
 ### 6.5 Persistence
@@ -254,7 +254,9 @@ Everything else in the request is achievable:
 - Recursive groups: yes, in extension state and sidebar.
 - Groups inside groups: yes, in the tree.
 - Native group look and feel: yes, through theme tokens and custom CSS.
-- Vertical and horizontal tab layouts: yes. Native vertical tabs stay visible and AC-GroupTree opens beside them.
+- Vertical-tabs layout: yes. AC-GroupTree replaces the native vertical strip
+  while it is open. Horizontal-tabs mode is not a target and hides the
+  AC-GroupTree panel.
 - Tags on tabs and groups: yes.
 - Search by tags and titles: yes.
 - Automated tests: yes, with the strategy in `docs/TEST-PLAN.md`.
@@ -348,7 +350,10 @@ Use the sidebar as a complete tab strip, like Sidebery or Tree Style Tab. Hide o
 
 **Effort:** high.
 
-**Verdict:** selected as an optional tab-strip mode. The sidebar tree, tab activation, close buttons, drag and drop, and search provide the core replacement. Hiding the native bar remains an explicit userChrome setup step.
+**Verdict:** selected as the product surface, with a vertical-tabs-only
+activation rule. The sidebar tree, tab activation, close buttons, drag and drop,
+and search provide the core replacement. Hiding the native vertical strip
+remains an explicit userChrome setup step.
 
 ### Option comparison
 
@@ -438,43 +443,44 @@ Native drag and drop inside a projected top-level group cannot express nested bo
 
 ### 8.4 Horizontal native tabs
 
-In companion mode, the native horizontal tab strip stays visible. The AC-GroupTree sidebar is an auxiliary tree next to the page. This is the classic Tree Style Tab arrangement.
+Horizontal-tabs mode is outside the product target. When Firefox's native
+vertical tabs are off, the `userChrome.css` block hides the AC-GroupTree panel
+and the native horizontal tab bar remains in use.
 
 Expected behaviour:
 
-- Native groups appear in the strip as usual.
-- The sidebar shows the full tree, including nested groups.
-- Selecting a tab in either surface activates it in both.
-- Reordering or grouping natively updates the sidebar.
-- Reordering or grouping in the sidebar updates the native strip.
-- Closing the sidebar leaves native tabs and native top-level groups intact.
-
-In tab-strip mode, the native horizontal tab bar is hidden with `userChrome.css`. The sidebar becomes the primary tab list. The same tree, activation, close, drag, and search behaviour applies.
+- AC-GroupTree does not open as a horizontal-tabs companion.
+- The native horizontal tab bar and native groups remain visible.
+- The extension keeps its persisted tree, but does not present a second tab
+  list.
+- Re-enabling Firefox vertical tabs makes the AC-GroupTree panel available and
+  restores the vertical replacement layout.
 
 ### 8.5 Vertical native tabs
 
-When the user enables Firefox vertical tabs, the native tab strip moves into the sidebar. The revamped sidebar keeps that strip visible in its main column and opens AC-GroupTree in an adjacent tool panel.
+AC-GroupTree is enabled only when Firefox's native vertical tabs are enabled.
 
-Default behaviour without the optional `userChrome.css` block:
-
-- The user opens AC-GroupTree from the sidebar tool list.
-- The native vertical tab strip remains visible.
-- AC-GroupTree opens beside it, at about 340px by default on a 1366px window.
-- AC-GroupTree shows every tab in the window, including loose tabs, so it can function as a complete vertical overview.
+- The user enables Firefox vertical tabs and opens AC-GroupTree from the sidebar
+  tool list.
+- While AC-GroupTree is open, the `userChrome.css` block hides the native
+  vertical strip and forces the AC-GroupTree panel to 200px.
+- AC-GroupTree shows every tab in the window, including loose tabs, so it is the
+  complete vertical overview while open.
 - The tree adds recursion, tags, and search on top of that list.
-- The user can resize the AC-GroupTree panel with Firefox's sidebar splitter.
-- If the user opens another sidebar tool, AC-GroupTree closes and the other tool appears in the same tool panel. The native vertical tab strip stays visible.
-- If the user disables vertical tabs, the native horizontal strip returns and the AC-GroupTree sidebar can remain open as an auxiliary tree.
+- If the user opens another sidebar tool, AC-GroupTree closes and the native
+  vertical strip returns.
+- If the user disables vertical tabs, the AC-GroupTree panel is hidden and the
+  native horizontal strip returns.
 
-The optional `userChrome.css` block supports a single vertical surface. While
-AC-GroupTree is open it hides the native vertical strip, narrows the AC-GroupTree
-panel to 200px, and restores the native strip when AC-GroupTree closes. The
-responsive rules in section 8.6 apply. The block is user-installed because an
-extension cannot modify browser chrome itself.
+The block is user-installed because an extension cannot modify browser chrome
+itself. WebExtensions also cannot read `sidebar.verticalTabs`, so the block is
+the activation boundary: vertical-tabs mode shows AC-GroupTree, horizontal-tabs
+mode hides it.
 
 ### 8.6 Narrow and wide sidebar
 
-The sidebar must work at widths from roughly 180px to 600px.
+The sidebar must work at widths from roughly 180px to 600px. Vertical-tabs mode
+uses the 200px narrow layout.
 
 - **Narrow (< 240px):** hide tag chips and URLs, show favicon, title, count. Group colour becomes a left rail.
 - **Medium (240px to 360px):** full row layout, tag chips truncated, group pills.
@@ -1309,9 +1315,9 @@ First-run panel content:
 5. A link to settings.
 6. A "Don't show again" checkbox.
 
-If native vertical tabs are enabled, add a note: "AC-GroupTree replaces the
-native vertical strip while it is open when the userChrome block is installed.
-Closing AC-GroupTree brings the native strip back."
+Add a note: "AC-GroupTree requires Firefox's native vertical tabs. While it is
+open it replaces the native vertical strip. If vertical tabs are off, the
+AC-GroupTree panel is hidden and native horizontal tabs remain."
 
 ### 10.13 Status bar
 
@@ -1571,8 +1577,8 @@ Custom group iconography should not copy Firefox's proprietary SVG assets. Use s
 | ID | Requirement |
 | --- | --- |
 | FR-U1 | Render a sidebar per window. |
-| FR-U2 | Work when native tabs are horizontal. |
-| FR-U3 | Open beside the native vertical-tabs strip when the AC-GroupTree sidebar is shown and vertical tabs are enabled. |
+| FR-U2 | Hide the AC-GroupTree panel when Firefox uses horizontal tabs. |
+| FR-U3 | Replace the native vertical-tabs strip while the AC-GroupTree sidebar is shown and vertical tabs are enabled. |
 | FR-U4 | Match Firefox tab and group appearance. |
 | FR-U5 | Follow the active Firefox theme and system contrast settings. |
 | FR-U6 | Offer density and group-label style settings. |
@@ -1633,20 +1639,21 @@ Custom group iconography should not copy Firefox's proprietary SVG assets. Use s
 
 ## 14. Open questions
 
-These need a product decision. The recommended default is listed first. If no answer is given, the default is used.
+The decision-summary items are resolved. The remaining open items are Q9, Q10,
+Q12, Q13, and Q14.
 
 ### Q1. Native hierarchy model
 
 Should top-level groups be real native groups, with nested groups existing only in the sidebar? Or should all groups be virtual, with native groups optional?
 
-- **Recommended:** top-level native, nested virtual. This is Option A.
+- **Decided:** top-level native, nested virtual. This is Option A.
 - Alternative: all virtual. Simpler sync, weaker native integration.
 
 ### Q2. Primary UI surface
 
 Is a Firefox sidebar acceptable as the primary tree? It is the only surface that can show a persistent recursive tree next to the page.
 
-- **Recommended:** sidebar, with an optional compact tab-strip layout and a quick-search popup later.
+- **Decided:** Firefox sidebar with the compact vertical tab-strip layout.
 - Alternative: a floating window, which is not dockable.
 - Alternative: a full-page dashboard, which is not always visible.
 
@@ -1654,45 +1661,48 @@ Is a Firefox sidebar acceptable as the primary tree? It is the only surface that
 
 Should AC-GroupTree coexist with Firefox's native vertical tabs, or replace the native tab surface?
 
-- **Recommended:** support both. Companion mode keeps native tabs visible. Tab-strip mode compacts the sidebar, hides the native horizontal tab bar with `userChrome.css`, and leaves Firefox's native vertical tabs disabled. The user gets one vertical list.
-- Alternative: keep native vertical tabs visible and use AC-GroupTree as an
-  adjacent panel. The optional userChrome block can hide the native list while
-  AC-GroupTree is open.
+- **Decided:** replace the native vertical tab surface. AC-GroupTree is active
+  only when Firefox's native vertical tabs are enabled. While its sidebar is
+  open, the native vertical strip is hidden and AC-GroupTree is 200px wide.
+  With horizontal tabs, the AC-GroupTree panel is hidden and native horizontal
+  tabs remain.
+- Alternative: keep native vertical tabs visible beside AC-GroupTree with the
+  show-native-tabs userChrome variant.
 - Alternative: replace the sidebar with a custom browser build. That is outside a WebExtension.
 
 ### Q4. Tab tag scope
 
 Should a tag belong to the tab instance or to the URL?
 
-- **Recommended:** tab instance by default, with an "apply to all tabs with this URL" option.
+- **Decided:** tab instance by default, with an "apply to all tabs with this URL" option.
 - Alternative: URL by default. Tags survive close and reopen more naturally but apply to duplicates unexpectedly.
 
 ### Q5. Search scope
 
 Should search cover the current window or all windows by default?
 
-- **Recommended:** current window by default, with a visible all-windows toggle.
+- **Decided:** current window by default, with a visible all-windows toggle.
 - Alternative: all windows by default. More powerful, but results can be noisy.
 
 ### Q6. Visual appearance
 
 Should the default look match Firefox 161 Nova or the older Classic tab group style?
 
-- **Recommended:** Nova, with a Classic option in settings.
+- **Decided:** Nova, with a Classic option in settings.
 - Alternative: Classic first.
 
 ### Q7. Native group deletion
 
 When a native group is removed outside AC-GroupTree, should the tree group be dissolved or kept as a virtual folder?
 
-- **Recommended:** keep as a virtual folder with a badge. This prevents silent loss of nested structure.
+- **Decided:** keep as a virtual folder with a badge. This prevents silent loss of nested structure.
 - Alternative: dissolve and promote children. Fewer empty groups, but data loss.
 
 ### Q8. Private windows
 
 Should private-window trees persist?
 
-- **Recommended:** no. In-memory only, with a banner.
+- **Decided:** no. In-memory only, with a banner.
 - Alternative: persist locally. This may surprise users and is a privacy risk.
 
 ### Q9. Cross-window moves
@@ -1706,14 +1716,15 @@ Should v1 support dragging tabs or groups between browser windows?
 
 Will the extension be used only locally, or signed for daily use?
 
-- **Recommended:** local unsigned development build through `web-ext`, with optional AMO signing.
-- This affects whether the manifest includes an AMO-compatible ID and whether test builds use temporary add-ons.
+- **Open:** local unsigned development builds work. AMO signing is not decided.
+- This affects whether the manifest uses an AMO-compatible ID and whether test
+  builds stay temporary add-ons.
 
 ### Q11. Framework
 
 Is SolidJS + TypeScript 7 acceptable?
 
-- **Recommended:** yes. Solid's fine-grained reactivity fits a frequently updating tab tree, and the UI has no virtual DOM overhead.
+- **Decided:** yes. Solid's fine-grained reactivity fits a frequently updating tab tree, and the UI has no virtual DOM overhead.
 - Alternative: Preact for a smaller bundle, or Svelte for less runtime. Both would require rewriting the UI layer.
 
 ### Q12. Native group collapse
@@ -1750,10 +1761,11 @@ The spike was run on 2026-12-05 with Firefox 161.0 release and Firefox 162.0b5 D
 Validated:
 
 - `sessions.setTabValue` survives a full browser restart with session restore.
-- Native vertical tabs and the AC-GroupTree sidebar are visible side by side by
-  default, or the native strip hides while AC-GroupTree is open when the
-  userChrome block is installed.
-- Opening another sidebar tool replaces the AC-GroupTree panel but keeps the native vertical strip.
+- The native vertical strip hides while AC-GroupTree is open and returns when
+  AC-GroupTree closes.
+- Switching to horizontal tabs hides the AC-GroupTree panel and restores the
+  native horizontal tab bar.
+- Opening another sidebar tool replaces the AC-GroupTree panel.
 - Selenium can install the extension temporarily and inspect chrome context.
 - Chrome context can create native groups with `gBrowser.addTabGroup`.
 - `tabs.group` silently unpins pinned tabs, so the guard is mandatory.
@@ -1904,8 +1916,8 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
 3. Add a tab to a nested group and verify native order.
 4. Create, rename, and ungroup a native group outside AC-GroupTree and verify adoption.
 5. Restart Firefox and verify tree, tags, and native group mapping.
-6. Run with native vertical tabs enabled and verify the AC-GroupTree sidebar opens beside the native strip without replacing it.
-7. Run with native horizontal tabs and verify coexistence.
+6. Run with native vertical tabs enabled and verify the native strip hides while AC-GroupTree is open and returns when it closes.
+7. Run with native horizontal tabs and verify the AC-GroupTree panel is hidden and the native horizontal bar remains.
 8. Search across windows, activate a result, and verify the correct tab is focused.
 9. Tag a tab, restart, and verify the tag persists.
 10. Export, clear, and import data.

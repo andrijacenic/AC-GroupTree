@@ -227,18 +227,19 @@ function OptionsApp() {
                 </label>
               </div>
               <Toggle
-                label="Use AC-GroupTree as the vertical tab strip"
+                label="Compact vertical tab-strip layout"
                 checked={current().appearance.tabStripMode}
                 onChange={(value) =>
                   updateSection("appearance", { tabStripMode: value })
                 }
               />
               <p class="hint">
-                Single-click tabs activate directly and the details panel stays
-                closed until requested. To hide Firefox's native tab bar, run
-                <code>npm run install:userchrome</code> and restart Firefox.
-                Keep Firefox's own vertical tabs disabled to avoid two vertical
-                lists.
+                AC-GroupTree is built for Firefox's native vertical-tabs mode.
+                Enable vertical tabs in Firefox. While the panel is open it
+                replaces the native vertical strip and narrows to 200px. With
+                horizontal tabs the panel is hidden. Run{" "}
+                <code>npm run install:userchrome</code> and restart Firefox to
+                apply the userChrome block.
               </p>
               <Toggle
                 label="Show favicons"
@@ -281,8 +282,10 @@ function OptionsApp() {
               />
               <p class="hint">
                 In vertical-tabs mode AC-GroupTree narrows to 200px while it is
-                open. Closing AC-GroupTree restores the native tab list. You can
-                also apply this on the command line:{" "}
+                open. Closing AC-GroupTree restores the native tab list.
+                Horizontal-tabs mode always hides AC-GroupTree. Use{" "}
+                <code>--native-tabs=show</code> to keep the native vertical
+                strip visible. Apply on the command line:{" "}
                 <code>{`npm run install:userchrome -- --native-tabs=${
                   current().appearance.hideNativeTabs ? "hide" : "show"
                 }`}</code>

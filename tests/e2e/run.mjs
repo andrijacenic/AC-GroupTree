@@ -164,7 +164,7 @@ user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
 user_pref("xpinstall.signatures.required", false);
 user_pref("extensions.autoDisableScopes", 0);
 user_pref("sidebar.revamp", true);
-user_pref("sidebar.verticalTabs", false);
+user_pref("sidebar.verticalTabs", true);
 user_pref("browser.nova.enabled", true);
 user_pref("browser.tabs.warnOnClose", false);
 user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
@@ -181,7 +181,7 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     .setPreference("xpinstall.signatures.required", false)
     .setPreference("extensions.autoDisableScopes", 0)
     .setPreference("sidebar.revamp", true)
-    .setPreference("sidebar.verticalTabs", false)
+    .setPreference("sidebar.verticalTabs", true)
     .setPreference("toolkit.legacyUserProfileCustomizations.stylesheets", true)
     .setPreference("browser.nova.enabled", true);
 
@@ -205,21 +205,21 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       `return WebExtensionPolicy.getByID(${JSON.stringify(EXT_ID)}).extension.baseURL;`,
     );
     checkpoint(result, "extension-policy", result.baseURL);
-    result.checks.tabBarHidden = await driver.executeScript(`
-      const toolbar = document.getElementById("TabsToolbar");
-      return toolbar
-        ? {
-            visibility: getComputedStyle(toolbar).visibility,
-            height: toolbar.getBoundingClientRect().height,
-          }
-        : null;
+    result.checks.verticalStart = await driver.executeScript(`
+      const strip = document.getElementById("vertical-tabs");
+      const container = document.getElementById("sidebar-container");
+      return {
+        verticalVisible: strip?.hasAttribute("visible") ?? false,
+        containerDisplay: container
+          ? getComputedStyle(container).display
+          : null,
+      };
     `);
     assert(
-      result.checks.tabBarHidden?.visibility === "collapse" &&
-        result.checks.tabBarHidden?.height === 0,
-      "userChrome.css did not collapse the native tab bar",
+      result.checks.verticalStart.verticalVisible,
+      "The E2E profile did not start in vertical-tabs mode",
     );
-    checkpoint(result, "native-tab-bar-hidden", result.checks.tabBarHidden);
+    checkpoint(result, "vertical-tabs-start", result.checks.verticalStart);
     result.checks.autoOpen = await waitFor(
       driver,
       `return window.SidebarController?.currentID
@@ -670,8 +670,6 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     );
     result.checks.verticalTabs = await driver.executeScript(`
       return (async () => {
-        Services.prefs.setBoolPref("sidebar.verticalTabs", true);
-        await new Promise((resolve) => setTimeout(resolve, 700));
         await window.SidebarController.show(${JSON.stringify(EXT_COMMAND)});
         await new Promise((resolve) => setTimeout(resolve, 700));
         const container = document.getElementById("sidebar-container");
@@ -684,13 +682,23 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
             : null,
           boxWidth: box ? box.getBoundingClientRect().width : null,
         };
-        window.SidebarController.hide();
+        Services.prefs.setBoolPref("sidebar.verticalTabs", false);
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        await window.SidebarController.show(${JSON.stringify(EXT_COMMAND)});
         await new Promise((resolve) => setTimeout(resolve, 500));
+        const toolbar = document.getElementById("TabsToolbar");
+        const boxAfter = document.getElementById("sidebar-box");
         return {
           open,
-          closed: {
-            containerDisplay: container
-              ? getComputedStyle(container).display
+          horizontal: {
+            boxDisplay: boxAfter
+              ? getComputedStyle(boxAfter).display
+              : null,
+            toolbarVisibility: toolbar
+              ? getComputedStyle(toolbar).visibility
+              : null,
+            toolbarHeight: toolbar
+              ? toolbar.getBoundingClientRect().height
               : null,
           },
         };
@@ -700,7 +708,10 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       result.checks.verticalTabs.open.verticalVisible &&
         result.checks.verticalTabs.open.containerDisplay === "none" &&
         Math.round(result.checks.verticalTabs.open.boxWidth) === 200 &&
-        result.checks.verticalTabs.closed.containerDisplay !== "none",
+        result.checks.verticalTabs.horizontal.boxDisplay === "none" &&
+        result.checks.verticalTabs.horizontal.toolbarVisibility !==
+          "collapse" &&
+        result.checks.verticalTabs.horizontal.toolbarHeight > 0,
       `Vertical tabs did not hide or narrow correctly: ${JSON.stringify(result.checks.verticalTabs)}`,
     );
     checkpoint(result, "vertical-tabs", result.checks.verticalTabs);

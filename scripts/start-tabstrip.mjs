@@ -5,9 +5,9 @@
  *
  * The profile lives under artifacts/tabstrip-profile and is safe to delete.
  * The extension is installed temporarily by web-ext, so it disappears when
- * Firefox closes. Run `npm run build` first. Set VERTICAL_TABS=1 to launch
- * with Firefox's vertical tabs enabled, or NATIVE_TABS=show to keep native
- * tabs visible.
+ * Firefox closes. Run `npm run build` first. Vertical tabs are enabled by
+ * default; set VERTICAL_TABS=0 to test horizontal mode. Set NATIVE_TABS=show
+ * to keep the native vertical tabs visible.
  */
 
 import { spawn } from "node:child_process";
@@ -24,7 +24,7 @@ const CSS_SOURCE = path.join(
   SHOW_NATIVE_TABS ? "ac-grouptree-show-native-tabs.css" : "ac-grouptree.css",
 );
 const FIREFOX = process.env.FIREFOX_BIN ?? "/usr/bin/firefox";
-const VERTICAL_TABS = process.env.VERTICAL_TABS === "1";
+const VERTICAL_TABS = process.env.VERTICAL_TABS !== "0";
 
 fs.mkdirSync(path.join(PROFILE, "chrome"), { recursive: true });
 fs.copyFileSync(CSS_SOURCE, path.join(PROFILE, "chrome", "userChrome.css"));
