@@ -253,6 +253,49 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
     `);
     await driver.setContext("content");
     checkpoint(result, "tab-strip-click-activated", "Beta");
+    await driver.setContext("chrome");
+    result.checks.createTabBefore = await driver.executeScript(
+      `return gBrowser.tabs.length;`,
+    );
+    await driver.setContext("content");
+    result.checks.createTab = await driver.executeScript(`
+      const rows = document.querySelectorAll(".tn-tab-row").length;
+      const button = document.querySelector('button[aria-label="Create a new tab"]');
+      button?.click();
+      return { clicked: !!button, rows };
+    `);
+    assert(result.checks.createTab.clicked, "Could not find the new-tab button");
+    await driver.sleep(700);
+    await driver.setContext("chrome");
+    result.checks.createTabAfter = await driver.executeScript(`
+      return {
+        count: gBrowser.tabs.length,
+        url: gBrowser.selectedTab.linkedBrowser.currentURI.spec,
+      };
+    `);
+    assert(
+      result.checks.createTabAfter.count === result.checks.createTabBefore + 1,
+      "The new-tab button did not create a native tab",
+    );
+    assert(
+      result.checks.createTabAfter.url.startsWith("about:"),
+      `New tab opened an unexpected URL: ${result.checks.createTabAfter.url}`,
+    );
+    await driver.executeScript(`
+      const sidebar = [...gBrowser.tabs].find((tab) =>
+        tab.linkedBrowser.currentURI.spec.includes("/sidebar.html"),
+      );
+      if (sidebar) gBrowser.selectedTab = sidebar;
+    `);
+    await driver.setContext("content");
+    result.checks.createTabToast = await driver.executeScript(
+      `return document.querySelector(".tn-toast")?.innerText ?? null;`,
+    );
+    assert(
+      result.checks.createTabToast === null,
+      `New tab showed an error: ${result.checks.createTabToast}`,
+    );
+    checkpoint(result, "new-tab-created", result.checks.createTabAfter.url);
     assert(
       result.checks.sidebarText.includes("Alpha") &&
         result.checks.sidebarText.includes("Beta") &&

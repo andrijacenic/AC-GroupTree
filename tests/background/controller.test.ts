@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBrowser } from "@/browser/fake/FakeBrowser";
 import { TabNestController } from "@/background/controller";
 import { findTabByTabId } from "@/core/tree";
@@ -76,6 +76,20 @@ describe("TabNestController", () => {
     expect(api.sidebarOpen).toBe(true);
     api.action.onClicked.emit({} as never);
     expect(api.sidebarOpen).toBe(false);
+  });
+
+  it("lets Firefox choose the new-tab URL", async () => {
+    const { api, controller } = await initializedFixture();
+    const state = await publicState(controller);
+    const create = vi.spyOn(api.tabs, "create");
+    const response = await command(controller, "tab:create", {
+      windowKey: state.windowKey,
+      active: false,
+    });
+    expect(response.ok).toBe(true);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0][0]).not.toHaveProperty("url");
+    create.mockRestore();
   });
 
   it("creates a group from selected tabs and projects it natively", async () => {

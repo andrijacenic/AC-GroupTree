@@ -133,14 +133,14 @@ screenshots in [docs/assets](docs/assets).
 
 ## Verification
 
-- `npm run verify` passes: TypeScript 7 typecheck, 126 unit and integration
+- `npm run verify` passes: TypeScript 7 typecheck, 127 unit and integration
   tests across 12 files, and a production Vite build.
 - `npm run test:e2e` installs the packaged extension into a temporary Firefox
   162 Developer Edition profile with Selenium, opens Alpha, Beta, and Gamma
   tabs, verifies that `userChrome.css` collapses the native tab bar, checks
-  that a single click activates a tab, loads the real sidebar panel, creates a
-  native Firefox group, runs a search, adds a tag, and verifies the state
-  persisted to `storage.local`.
+  that a single click activates a tab, creates a new tab from the plus button,
+  loads the real sidebar panel, creates a native Firefox group, runs a search,
+  adds a tag, and verifies the state persisted to `storage.local`.
 - `web-ext lint` reports no errors or notices. The only warning is Solid's
   runtime assigning to `innerHTML`, which is a false positive for this build.
 

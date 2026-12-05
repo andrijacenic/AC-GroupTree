@@ -546,10 +546,10 @@ export class TabNestController {
     const windowKey = requireString(args, "windowKey");
     const tree = this.requireTree(windowKey);
     const parentId = optionalString(args, "parentId") ?? null;
-    const url = optionalString(args, "url") ?? "about:newtab";
+    const url = optionalString(args, "url");
     const created = await this.api.tabs.create({
       windowId: tree.windowId,
-      url,
+      ...(url ? { url } : {}),
       active: args.active !== false,
     });
     const result = createTab(cloneWindowTree(tree), {
