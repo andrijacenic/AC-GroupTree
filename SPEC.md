@@ -16,8 +16,7 @@
 
 ## 0. Decision summary
 
-These decisions shape the product. D1-D8 and D10 are accepted. D9 remains
-open.
+These decisions shape the product. D1-D11 are accepted.
 
 | # | Decision | Accepted decision | Why it matters |
 | --- | --- | --- | --- |
@@ -29,12 +28,9 @@ open.
 | D6 | Visual language | Match Firefox 161 Nova by default, with a Classic appearance option. | The installed Firefox uses Nova design tokens. |
 | D7 | Private browsing | Tree works in memory. Nothing from private windows is written to `storage.local`. | Avoids accidental persistence of private browsing data. |
 | D8 | Native group deleted outside AC-GroupTree | Keep the extension group as a virtual folder with a "not in tab strip" badge. | Prevents silent loss of nested structure. |
-| D9 | Distribution | Open. Local unsigned development build through `web-ext` works; AMO signing is undecided. | Personal-use extension, no store review required. |
+| D9 | Distribution | Public AMO release. GPL-3.0-only. | First listed release is `1.0.0`, with the source repository public at release. |
 | D10 | Framework | SolidJS + TypeScript 7 + Vite, Vitest, `@solidjs/testing-library`, fast-check, Selenium for end-to-end tests. | Fine-grained reactivity suits a dense sidebar, the runtime is small, and the stack stays fully typed and testable. |
 | D11 | Activation mode | Vertical-tabs only. AC-GroupTree is active only when Firefox's native vertical tabs are enabled. With horizontal tabs, the AC-GroupTree panel is hidden and native horizontal tabs remain. | The product replaces the native vertical tab surface rather than acting as a companion in every layout. WebExtensions cannot read the `sidebar.verticalTabs` pref, so the userChrome block enforces the visual on/off state. |
-
-The remaining distribution question is tracked in
-[section 14](#14-open-questions).
 
 The M0 feasibility spike is complete. It validated session persistence and the
 native vertical-tab surface, and it corrected the earlier assumption that
@@ -208,7 +204,7 @@ Tab-strip mode is the product surface:
 - When Firefox uses horizontal tabs, the same block hides the AC-GroupTree panel and leaves the native horizontal tab bar visible.
 - `npm run install:userchrome` appends the block safely, backs up an existing `userChrome.css`, and sets the preference in `user.js`.
 - The native tab groups still exist in Firefox's group model. Only the native tab surface is replaced visually.
-- The tab strip is not opened automatically at every startup because `sidebarAction.open()` requires a user action. `open_at_install` opens it once, and `Alt+Shift+T` or the toolbar button opens it later.
+- The tab strip does not open automatically. `Alt+Shift+T`, the toolbar action, or the options page opens it. A setup checklist tracks the optional userChrome configuration and recommended session-restore setting.
 
 ### 6.5 Persistence
 
@@ -533,7 +529,7 @@ Manifest V3 is the forward-compatible choice. Firefox supports background script
 - Rebuild the in-memory index from persisted state on wake.
 - Treat every command as idempotent where possible.
 
-If event-page suspension proves too disruptive during the feasibility spike, a Manifest V2 persistent background page is an acceptable temporary fallback for personal use. The domain model must not depend on which background model is used.
+If event-page suspension proves too disruptive during the feasibility spike, a Manifest V2 persistent background page is an acceptable temporary fallback during development. The domain model must not depend on which background model is used.
 
 ### 9.3 Module layout
 
@@ -1719,9 +1715,10 @@ Should v1 support dragging tabs or groups between browser windows?
 
 Will the extension be used only locally, or signed for daily use?
 
-- **Open:** local unsigned development builds work. AMO signing is not decided.
-- This affects whether the manifest uses an AMO-compatible ID and whether test
-  builds stay temporary add-ons.
+- **Decided:** public listed AMO release under GPL-3.0-only. The extension ID is
+  `acgrouptree@andrijacenic.github.io`, and the first public version is `1.0.0`.
+- Development builds remain temporary add-ons; release builds are signed
+  through AMO.
 
 ### Q11. Framework
 
@@ -1969,11 +1966,11 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
 {
   "manifest_version": 3,
   "name": "AC-GroupTree",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "AC-GroupTree: recursive tab groups, tags, and search for Firefox.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "acgrouptree@andrijacenic.local",
+      "id": "acgrouptree@andrijacenic.github.io",
       "strict_min_version": "161.0"
     }
   },
@@ -1993,7 +1990,6 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
     "default_title": "AC-GroupTree",
     "default_panel": "sidebar.html",
     "default_icon": "icons/sidebar.svg",
-    "open_at_install": true
   },
   "action": {
     "default_title": "Toggle AC-GroupTree",
@@ -2027,7 +2023,7 @@ Notes:
 - `tabHide` is not requested in v1.
 - Host permissions are not requested.
 - The background script is bundled as a single file even if the source uses modules.
-- `open_at_install` is true for onboarding. It can be set to false if the first-run experience moves to a welcome page.
+- The sidebar does not open on install. The first-run setup checklist lives in the options page and the header shows a dismissible warning until setup is acknowledged.
 
 ### 18.3 Settings sketch
 

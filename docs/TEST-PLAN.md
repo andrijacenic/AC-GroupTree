@@ -15,7 +15,7 @@
 This plan is the detailed companion to section 17 of [SPEC.md](../SPEC.md). It covers pure unit tests, property tests, component tests, real-Firefox end-to-end tests, manual QA, accessibility, performance, and privacy.
 
 The example test extension ID `tabnest-test@local` is historical. Current
-builds use `acgrouptree@andrijacenic.local`.
+builds use `acgrouptree@andrijacenic.github.io`.
 
 ---
 
@@ -773,7 +773,7 @@ Expected:
 - The brand label is absent and tab counts are hidden.
 - A single click activates the corresponding native tab.
 - The details panel stays closed until the info button is pressed.
-- The sidebar opens once at install through `open_at_install`.
+- The sidebar does not open automatically after install; the toolbar action or shortcut opens it.
 - The toolbar button and `Alt+Shift+T` reopen it after it is closed.
 - With vertical tabs off, the AC-GroupTree panel is hidden and `#TabsToolbar`
   is visible with a non-zero height.
@@ -1464,7 +1464,7 @@ Confirmed findings applied to this plan:
 - Native vertical tabs and the AC-GroupTree sidebar are separate surfaces.
 - The `userChrome.css` rule hides the native vertical strip while AC-GroupTree
   is open and hides AC-GroupTree in horizontal-tabs mode.
-- The extension sidebar opens at install time through `open_at_install`, but cannot call `sidebarAction.open()` at startup because it requires a user action.
+- The extension sidebar does not open automatically at install or startup. It opens from the toolbar action, the sidebar shortcut, or the options page. The setup checklist tracks whether the warning should remain visible.
 - Opening another tool replaces the AC-GroupTree panel but keeps the native vertical strip.
 - Chrome context requires `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`.
 - Chrome group IDs are strings, while the WebExtension API uses numbers.

@@ -10,7 +10,7 @@ const ROOT = path.resolve(".");
 const ARTIFACTS = path.join(ROOT, "artifacts");
 const PROFILE = path.join(ARTIFACTS, "e2e-profile");
 const XPI = path.join(ARTIFACTS, "ac-grouptree-e2e.xpi");
-const EXT_ID = "acgrouptree@andrijacenic.local";
+const EXT_ID = "acgrouptree@andrijacenic.github.io";
 const EXT_COMMAND = `${EXT_ID.replace(/[@.]/g, "_")}-sidebar-action`;
 const GECKO =
   process.env.GECKODRIVER ??
@@ -124,8 +124,8 @@ try {
     stdio: "inherit",
     env: process.env,
   });
-  const zipPath = path.join(ARTIFACTS, "ac-grouptree-0.1.0.zip");
-  assert(fs.existsSync(zipPath), "web-ext did not produce ac-grouptree-0.1.0.zip");
+  const zipPath = path.join(ARTIFACTS, "ac-grouptree-1.0.0.zip");
+  assert(fs.existsSync(zipPath), "web-ext did not produce ac-grouptree-1.0.0.zip");
   fs.copyFileSync(zipPath, XPI);
 
   fs.rmSync(PROFILE, { recursive: true, force: true });
@@ -203,18 +203,24 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       "The E2E profile did not start in vertical-tabs mode",
     );
     checkpoint(result, "vertical-tabs-start", result.checks.verticalStart);
-    result.checks.autoOpen = await waitFor(
-      driver,
-      `return window.SidebarController?.currentID
-        ? { currentID: window.SidebarController.currentID, visible: null }
-        : false;`,
-      5000,
-    ).catch(() => ({ currentID: null, visible: null }));
+    await driver.sleep(800);
+    result.checks.autoOpen = await driver.executeScript(
+      `return { currentID: window.SidebarController?.currentID ?? null };`,
+    );
     checkpoint(result, "auto-open", result.checks.autoOpen);
     assert(
-      result.checks.autoOpen.currentID === EXT_COMMAND,
-      "The AC-GroupTree sidebar did not open after install",
+      result.checks.autoOpen.currentID !== EXT_COMMAND,
+      "AC-GroupTree opened its sidebar automatically after install",
     );
+    await driver.executeScript(`
+      window.SidebarController.show(${JSON.stringify(EXT_COMMAND)});
+    `);
+    await waitFor(
+      driver,
+      `return window.SidebarController?.currentID === ${JSON.stringify(EXT_COMMAND)};`,
+      5000,
+    );
+    checkpoint(result, "sidebar-opened");
     await driver.executeScript(`window.SidebarController.hide();`);
     await driver.sleep(300);
 
@@ -362,6 +368,7 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       const newTab = document.querySelector(".tn-header .tn-new-tab-button");
       const plus = document.querySelector('button[aria-label="Create a new group"]');
       const settings = document.querySelector('button[aria-label="Open AC-GroupTree options"]');
+      const setup = document.querySelector('button[aria-label="Setup incomplete"]');
       const close = document.querySelector('button[aria-label="Close sidebar"]');
       if (
         !icon ||
@@ -372,6 +379,7 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         !newTab ||
         !plus ||
         !settings ||
+        !setup ||
         !close
       ) {
         return false;
@@ -393,6 +401,7 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         appLinkTarget: appLink.getAttribute("target") === "_blank",
         brandLabelRemoved: !document.querySelector(".tn-brand-name"),
         search: true,
+        setupWarning: Boolean(setup),
         newTabInHeader: Boolean(newTab.closest(".tn-header")),
         footerNewTabRemoved: !document.querySelector(
           ".tn-status-bar .tn-new-tab-button",
@@ -431,6 +440,7 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         result.checks.sidebarHeader.appLinkHref &&
         result.checks.sidebarHeader.appLinkTarget &&
         result.checks.sidebarHeader.brandLabelRemoved &&
+        result.checks.sidebarHeader.setupWarning &&
         result.checks.sidebarHeader.markBeforeSearch &&
         result.checks.sidebarHeader.searchBeforePlus &&
         result.checks.sidebarHeader.searchLeftOfPlus &&
@@ -445,6 +455,89 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       `Sidebar header controls are missing or misplaced: ${JSON.stringify(result.checks.sidebarHeader)}`,
     );
     checkpoint(result, "sidebar-header", result.checks.sidebarHeader);
+
+    await driver.get(result.baseURL + "options.html");
+    result.checks.optionsSetup = await waitFor(
+      driver,
+      `const setup = document.getElementById("setup");
+       const text = setup?.innerText ?? "";
+       return setup &&
+         text.includes("Open previous windows and tabs") &&
+         text.includes("Copy userChrome block") &&
+         text.includes("Copy user.js preference") &&
+         document.querySelector("#setup input[type=checkbox]") &&
+         document.querySelector("#setup a[href*='docs/INSTALL.md']") &&
+         document.querySelector(".css-preview pre")?.textContent?.includes(
+           "acgrouptree_andrijacenic_github_io-sidebar-action",
+         )
+         ? { ok: true, text: text.slice(0, 400) }
+         : false;`,
+      5000,
+    );
+    assert(
+      result.checks.optionsSetup.ok,
+      `Options setup checklist is incomplete: ${JSON.stringify(result.checks.optionsSetup)}`,
+    );
+    checkpoint(result, "options-setup", result.checks.optionsSetup);
+    const copyCssButton = await driver.findElement(
+      By.xpath(
+        "//*[@id='setup']//button[normalize-space()='Copy userChrome block']",
+      ),
+    );
+    await copyCssButton.click();
+    result.checks.copyChromeCss = { clicked: true };
+    await waitFor(
+      driver,
+      `return document.querySelector("#setup")?.innerText.includes("Copied. Replace the AC-GroupTree block");`,
+      5000,
+    );
+    const copyPreferenceButton = await driver.findElement(
+      By.xpath(
+        "//*[@id='setup']//button[normalize-space()='Copy user.js preference']",
+      ),
+    );
+    await copyPreferenceButton.click();
+    result.checks.copyPreference = { clicked: true };
+    await waitFor(
+      driver,
+      `return document.querySelector("#setup")?.innerText.includes("Copied the preference");`,
+      5000,
+    );
+    checkpoint(result, "options-setup-copy");
+    result.checks.setupToggle = await driver.executeScript(`
+      const toggle = document.querySelector("#setup input[type=checkbox]");
+      toggle?.click();
+      const save = [...document.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === "Save",
+      );
+      save?.click();
+      return { checkbox: Boolean(toggle), save: Boolean(save) };
+    `);
+    assert(
+      result.checks.setupToggle.checkbox && result.checks.setupToggle.save,
+      `Could not save setup completion: ${JSON.stringify(result.checks.setupToggle)}`,
+    );
+    await waitFor(
+      driver,
+      `return document.querySelector('[role="status"]')?.textContent === "Saved";`,
+      5000,
+    );
+    await driver.get(result.baseURL + "sidebar.html");
+    await waitFor(
+      driver,
+      `return document.querySelectorAll(".tn-row").length >= 3;`,
+      5000,
+    );
+    result.checks.setupWarningCleared = await waitFor(
+      driver,
+      `return !document.querySelector('button[aria-label="Setup incomplete"]');`,
+      5000,
+    );
+    assert(
+      result.checks.setupWarningCleared,
+      "Setup warning stayed visible after marking setup complete",
+    );
+    checkpoint(result, "setup-warning-cleared");
 
     await driver.setContext("chrome");
     const tabsBeforeRepo = await driver.executeScript(

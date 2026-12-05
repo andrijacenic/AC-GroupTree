@@ -8,6 +8,7 @@
   --accent: #0060df;
   --accent-text: #ffffff;
   --danger: #d70022;
+  --warning: #8a5a00;
   --focus: #0060df;
   --radius: 10px;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -23,6 +24,7 @@
     --accent: #a6c8ff;
     --accent-text: #0b1b33;
     --danger: #ff8a9d;
+    --warning: #ffd479;
     --focus: #a6c8ff;
   }
 }
@@ -124,6 +126,62 @@ button.secondary {
 .card h2 {
   margin: 0 0 12px;
   font-size: 16px;
+}
+
+.setup-card {
+  border-color: color-mix(in srgb, var(--warning) 28%, var(--border));
+}
+
+.setup-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.setup-heading .hint {
+  margin-bottom: 0;
+}
+
+.setup-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  padding: 4px 9px;
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.setup-steps {
+  display: grid;
+  gap: 14px;
+  margin: 16px 0;
+  padding-left: 22px;
+}
+
+.setup-steps li {
+  padding-left: 4px;
+}
+
+.setup-steps .card-actions {
+  margin: 8px 0;
+}
+
+.setup-steps .hint {
+  margin: 8px 0;
+}
+
+.setup-steps .toggle {
+  margin-top: 6px;
+}
+
+a {
+  color: var(--accent);
 }
 
 .grid {

@@ -10,6 +10,7 @@ manual QA for AC-GroupTree.
 - Firefox 161 or later for manual testing.
 - `web-ext` for temporary runs and packaging.
 - geckodriver and Selenium for end-to-end tests.
+- 7-Zip for creating the AMO source review archive.
 
 ## Setup
 
@@ -38,6 +39,8 @@ and custom Firefox binary support, use `npm run start:tabstrip` instead.
 | `npm run build:demo` | Build the demo seed used by the tab-strip launcher |
 | `npm run build:test` | Build the test bundle |
 | `npm run package` | Build and create a zip package under `artifacts/` |
+| `npm run package:source` | Create the source review archive under `artifacts/` |
+| `npm run lint` | Run `web-ext lint` against the built extension |
 | `npm start` | Launch a temporary extension session with `web-ext` |
 | `npm run start:tabstrip` | Launch the demo profile with userChrome and vertical tabs |
 | `npm run install:userchrome` | Install or update the userChrome block |
@@ -55,7 +58,7 @@ and custom Firefox binary support, use `npm run start:tabstrip` instead.
 `npm run verify` currently covers:
 
 - TypeScript 7 typechecking.
-- 167 unit and integration tests across 17 files.
+- 170 unit and integration tests across 18 files.
 - A production Vite build.
 
 The tests are split by responsibility:
@@ -129,7 +132,7 @@ copy it yourself when using the AddonManager install flow.
 assigning to `innerHTML`, which is a false positive for this build:
 
 ```bash
-npx web-ext lint --source-dir dist
+npm run lint
 ```
 
 ## Debugging
@@ -163,4 +166,6 @@ See [TEST-PLAN.md](TEST-PLAN.md) for the full manual matrix and
 - [Installation](INSTALL.md)
 - [Usage](USAGE.md)
 - [Architecture](ARCHITECTURE.md)
+- [Release guide](RELEASE.md)
+- [Privacy policy](PRIVACY.md)
 - [Test plan](TEST-PLAN.md)

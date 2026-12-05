@@ -61,6 +61,9 @@ const child = spawn("npx", args, {
   stdio: "inherit",
   env: process.env,
 });
+console.log(
+  "AC-GroupTree demo profile launched. Open the sidebar from the toolbar action or with Alt+Shift+T.",
+);
 child.on("exit", (code, signal) => {
   if (signal) process.kill(process.pid, signal);
   else process.exit(code ?? 0);

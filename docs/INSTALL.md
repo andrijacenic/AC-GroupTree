@@ -1,9 +1,9 @@
 # Installation
 
-AC-GroupTree runs as a Firefox sidebar and replaces the native vertical tab
-strip while the sidebar is open. This guide covers the demo profile, a temporary
-install in your own profile, the userChrome stylesheet, persistent unsigned
-installs, updates, and uninstall steps.
+AC-GroupTree runs as a Firefox sidebar. With the optional userChrome setup it
+also replaces the native vertical tab strip while the sidebar is open. This guide
+covers the public setup, the demo profile, temporary and persistent installs,
+updates, and uninstall steps.
 
 ## Requirements
 
@@ -12,8 +12,11 @@ installs, updates, and uninstall steps.
 - Node.js 22 LTS or later and npm 10 or later to build from source.
 - Firefox's vertical-tabs mode for the full tab-strip experience.
 
-The add-on uses the extension ID `acgrouptree@andrijacenic.local`. It is a new
+The add-on uses the extension ID `acgrouptree@andrijacenic.github.io`. It is a new
 ID, so it installs separately from the old TabNest build.
+
+The public AMO listing is pending. The demo and temporary-install sections below
+are for testing the release candidate from source.
 
 ## Quick demo
 
@@ -30,7 +33,8 @@ The script:
 - creates or reuses `artifacts/tabstrip-profile`,
 - installs the userChrome block and required preference,
 - enables vertical tabs,
-- launches Firefox with AC-GroupTree loaded.
+- launches Firefox with AC-GroupTree loaded. Open it from the toolbar action or
+  with `Alt+Shift+T`; it does not open automatically.
 
 The demo window is reseeded on every launch. Changes made while exploring are
 not preserved. Branches start collapsed so the main groups fit in the first
@@ -49,7 +53,7 @@ FIREFOX_BIN=/path/to/firefox npm run start:tabstrip
 The extension is installed temporarily by `web-ext`, so it disappears when
 Firefox closes. The profile itself remains for the next run.
 
-## Temporary install in your profile
+## Development: temporary install
 
 Use this when you want AC-GroupTree in your normal Firefox profile. The add-on
 must be loaded again after every Firefox restart.
@@ -97,13 +101,41 @@ npm run package
 flow below expects an `.xpi`, so copy and rename the package first:
 
 ```bash
-cp artifacts/ac-grouptree-0.1.0.zip artifacts/ac-grouptree-0.1.0.xpi
+cp artifacts/ac-grouptree-1.0.0.zip artifacts/ac-grouptree-1.0.0.xpi
 ```
 
-## Apply the vertical tab strip stylesheet
+## Set up the full tab strip
 
-Firefox extensions cannot hide browser chrome, so AC-GroupTree needs one
-userChrome block. The block:
+Extensions cannot hide browser chrome, so the full vertical-strip experience
+needs a one-time userChrome setup. The AC-GroupTree options page contains the
+same checklist, copy buttons, and downloadable snippets.
+
+1. Open the AC-GroupTree options page and find **Setup**.
+2. Enable Firefox's vertical-tabs mode.
+3. Open `about:support`, click **Open Folder** next to Profile Folder, and create
+   `chrome/userChrome.css` if it does not exist.
+4. Copy the **userChrome block** from Setup and append it to
+   `chrome/userChrome.css`. Replace any previous AC-GroupTree block.
+5. Add the userChrome preference to `user.js`, or set it to `true` in
+   `about:config`:
+
+   ```js
+   user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
+   ```
+
+6. Restart Firefox.
+7. In Firefox Settings → General → Startup, enable **Open previous windows and
+   tabs**. This is required for tabs and native groups to return after Firefox
+   quits.
+8. Return to the Setup checklist and mark setup complete. This only hides the
+   setup warning; it does not change Firefox settings.
+
+The AC-GroupTree sidebar does not open automatically after install. Open it from
+the toolbar action, with `Alt+Shift+T`, or from the options page.
+
+### What the userChrome block does
+
+The block:
 
 - hides Firefox's native vertical tab strip while AC-GroupTree is open,
 - opens the AC-GroupTree panel at 200px,
@@ -111,7 +143,9 @@ userChrome block. The block:
 - hides the AC-GroupTree panel in horizontal-tabs mode and leaves the native
   horizontal tab bar visible.
 
-Install it with:
+### Development installer
+
+The repository includes a command-line installer for development profiles:
 
 ```bash
 npm run install:userchrome
@@ -138,7 +172,8 @@ npm run install:userchrome -- --native-tabs=show
 `--native-tabs=show` keeps the native vertical strip visible beside
 AC-GroupTree. Horizontal-tabs mode still hides AC-GroupTree.
 
-Restart Firefox after changing the stylesheet or preference.
+Restart Firefox after changing the stylesheet or preference. Add-on users who
+cannot run npm should use the Setup section in the options page instead.
 
 ### Undo the userChrome change
 
@@ -171,7 +206,7 @@ For Developer Edition or Nightly:
 
    ```bash
    npm run package
-   cp artifacts/ac-grouptree-0.1.0.zip artifacts/ac-grouptree-0.1.0.xpi
+   cp artifacts/ac-grouptree-1.0.0.zip artifacts/ac-grouptree-1.0.0.xpi
    ```
 
 2. In `about:config`, set:
@@ -185,7 +220,7 @@ For Developer Edition or Nightly:
    path through the AddonManager:
 
    ```js
-   const xpiPath = "/absolute/path/to/artifacts/ac-grouptree-0.1.0.xpi";
+   const xpiPath = "/absolute/path/to/artifacts/ac-grouptree-1.0.0.xpi";
    const { AddonManager } = ChromeUtils.importESModule(
      "resource://gre/modules/AddonManager.sys.mjs"
    );

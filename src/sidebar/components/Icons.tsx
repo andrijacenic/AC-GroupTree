@@ -200,6 +200,15 @@ export function InfoIcon(props: IconProps) {
   );
 }
 
+export function WarningIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M8 2.1 14.1 13H1.9Z" />
+      <path d="M8 6.1v3.2M8 11.5v.2" />
+    </svg>
+  );
+}
+
 export function TrashIcon(props: IconProps) {
   return (
     <svg {...baseProps(props)}>

@@ -1,4 +1,4 @@
-# AC-GroupTree
+# <img src="public/icons/icon-128.png" alt="AC-GroupTree icon" width="44" height="44"> AC-GroupTree
 
 Recursive tab groups, tags, and search for Firefox's vertical tab strip.
 
@@ -14,7 +14,8 @@ search live in the sidebar.
 [![CI](https://github.com/andrijacenic/AC-GroupTree/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/andrijacenic/AC-GroupTree/actions/workflows/ci.yml)
 ![Firefox 161+](https://img.shields.io/badge/Firefox-161%2B-ff7139)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-7c3aed)
-![Status](https://img.shields.io/badge/status-personal%20use-lightgrey)
+![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
+![Status](https://img.shields.io/badge/status-release%20candidate-lightgrey)
 
 ## Highlights
 
@@ -44,7 +45,8 @@ npm run start:tabstrip
 
 This builds the extension, prepares a dedicated Firefox profile with the
 userChrome block, and launches AC-GroupTree with a rich demo workspace. The demo
-window is reseeded on each launch.
+window is reseeded on each launch. The sidebar does not open automatically; use
+the toolbar action or `Alt+Shift+T`.
 
 Useful variants:
 
@@ -76,9 +78,13 @@ NATIVE_TABS=show npm run start:tabstrip  # keep native tabs beside AC-GroupTree
 
 4. Restart Firefox. AC-GroupTree opens when the sidebar is shown from the
    toolbar button, `Alt+Shift+T`, or the options page.
+5. In the options page, complete the setup checklist. Enable **Open previous
+   windows and tabs** in Firefox settings so tabs and native groups return after
+   a restart.
 
 Temporary add-ons must be loaded again after Firefox restarts. Persistent
-unsigned installs require Developer Edition or Nightly. See the
+unsigned installs require Developer Edition or Nightly. Once the AMO listing is
+live, the signed build installs normally in release Firefox. See the
 [installation guide](docs/INSTALL.md) for profile options, native-tab mode,
 updates, undo steps, and troubleshooting.
 
@@ -105,6 +111,8 @@ and keyboard shortcut.
 | [docs/USAGE.md](docs/USAGE.md) | Tree interactions, context menus, details panel, tags, search, shortcuts, native sync |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Firefox constraints, two-surface design, native group model, code layout |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Local setup, commands, tests, CI, packaging, manual QA |
+| [docs/RELEASE.md](docs/RELEASE.md) | AMO listing copy, reviewer notes, signing, and release checklist |
+| [docs/PRIVACY.md](docs/PRIVACY.md) | Local data handling and permissions |
 | [SPEC.md](SPEC.md) | Full product and technical specification |
 | [docs/TEST-PLAN.md](docs/TEST-PLAN.md) | Unit, integration, end-to-end, and manual test plan |
 | [docs/FEASIBILITY.md](docs/FEASIBILITY.md) | Firefox API research and feasibility findings |
@@ -112,10 +120,15 @@ and keyboard shortcut.
 
 ## Project status
 
-AC-GroupTree is a personal-use extension, not an addons.mozilla.org listing.
-It targets Firefox 161+ and is built with SolidJS, TypeScript 7, and Vite.
-`npm run verify` covers typechecking, 167 unit and integration tests, and a
+AC-GroupTree is being prepared for a public addons.mozilla.org release. It
+targets Firefox 161+ and is built with SolidJS, TypeScript 7, and Vite.
+`npm run verify` covers typechecking, 170 unit and integration tests, and a
 production build. GitHub Actions also runs the full Selenium suite in real
 Firefox.
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) to build, test, or package it.
+
+## License
+
+AC-GroupTree is free software under the GNU General Public License, version 3
+only. See [LICENSE](LICENSE).

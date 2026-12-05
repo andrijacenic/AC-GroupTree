@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "AC-GroupTree",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "AC-GroupTree: recursive tab groups, tags, and search for Firefox.",
+  "homepage_url": "https://github.com/andrijacenic/AC-GroupTree",
   "browser_specific_settings": {
     "gecko": {
-      "id": "acgrouptree@andrijacenic.local",
+      "id": "acgrouptree@andrijacenic.github.io",
       "strict_min_version": "161.0",
       "data_collection_permissions": {
         "required": ["none"]
@@ -25,10 +26,13 @@
     "default_title": "AC-GroupTree",
     "default_panel": "sidebar.html",
     "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
       "48": "icons/icon-48.png",
-      "96": "icons/icon-96.png"
+      "96": "icons/icon-96.png",
+      "128": "icons/icon-128.png"
     },
-    "open_at_install": true
+    "open_at_install": false
   },
   "options_ui": {
     "page": "options.html",
@@ -37,8 +41,11 @@
   "action": {
     "default_title": "AC-GroupTree",
     "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
       "48": "icons/icon-48.png",
-      "96": "icons/icon-96.png"
+      "96": "icons/icon-96.png",
+      "128": "icons/icon-128.png"
     }
   },
   "commands": {
@@ -57,7 +64,10 @@
     }
   },
   "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
     "48": "icons/icon-48.png",
-    "96": "icons/icon-96.png"
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
   }
 }

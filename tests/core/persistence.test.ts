@@ -110,6 +110,7 @@ describe("persistence", () => {
     expect(settings.appearance.density).toBe("comfortable");
     expect(settings.appearance.tabStripMode).toBe(true);
     expect(settings.appearance.hideNativeTabs).toBe(true);
+    expect(settings.onboarding.setupComplete).toBe(false);
     expect(settings.behavior.maxGroupDepth).toBe(8);
     expect(settings.search.resultLimit).toBe(20);
     expect(validateSettings(settings)).toEqual([]);
@@ -140,6 +141,17 @@ describe("persistence", () => {
       normalizeSettings({ appearance: { hideNativeTabs: "no" } }).appearance
         .hideNativeTabs,
     ).toBe(true);
+  });
+
+  it("normalizes setup completion as a boolean", () => {
+    expect(
+      normalizeSettings({ onboarding: { setupComplete: true } }).onboarding
+        .setupComplete,
+    ).toBe(true);
+    expect(
+      normalizeSettings({ onboarding: { setupComplete: "yes" } }).onboarding
+        .setupComplete,
+    ).toBe(false);
   });
 
   it("clones private windows for in-memory use", () => {

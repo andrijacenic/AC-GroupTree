@@ -31,12 +31,22 @@ native horizontal tab bar remains.
 The footer's info button toggles the details panel in tab-strip mode. In normal
 sidebar mode the details panel is always visible.
 
+Until setup is marked complete, a warning triangle appears beside the header
+search button. It opens the options page's Setup checklist, which covers
+vertical tabs, the userChrome block, the required preference, and Firefox's
+**Open previous windows and tabs** setting. The warning is an acknowledgment
+tracker because Firefox does not expose whether userChrome or session restore is
+active to extensions.
+
 ## Settings
 
 Open the options page from Firefox's add-on manager or the sidebar's settings
 button. Changes apply when you press **Save**; **Reset defaults** restores the
 form and **Open tab strip** opens the sidebar.
 
+- **Setup.** Enable vertical tabs, apply the userChrome block and preference,
+  enable **Open previous windows and tabs**, and mark setup complete. Copy and
+  download buttons provide the required snippets.
 - **Appearance.** Visual mode (Firefox Nova, Classic, Custom), theme, density,
   group label style, compact tab-strip layout, favicons, URLs under titles, and
   tag chips.
@@ -252,6 +262,8 @@ group:research @frontend
 - Detached top-level groups stay as virtual folders and are not projected into
   native groups.
 - Private windows stay in memory only and are not projected into native groups.
+- Tabs and native groups return after quitting only when **Open previous windows
+  and tabs** is enabled in Firefox Settings → General → Startup.
 
 ## Vertical and horizontal modes
 

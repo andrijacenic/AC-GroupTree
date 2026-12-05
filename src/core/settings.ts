@@ -54,6 +54,7 @@ export function normalizeSettings(input: unknown): Settings {
   const defaults = cloneDefaults();
   if (!isRecord(input)) return defaults;
 
+  const onboarding = isRecord(input.onboarding) ? input.onboarding : {};
   const appearance = isRecord(input.appearance) ? input.appearance : {};
   const behavior = isRecord(input.behavior) ? input.behavior : {};
   const tags = isRecord(input.tags) ? input.tags : {};
@@ -61,6 +62,12 @@ export function normalizeSettings(input: unknown): Settings {
   const data = isRecord(input.data) ? input.data : {};
 
   return {
+    onboarding: {
+      setupComplete: pickBoolean(
+        onboarding.setupComplete,
+        defaults.onboarding.setupComplete,
+      ),
+    },
     appearance: {
       mode: pickEnum(appearance.mode, ["nova", "classic", "custom"], defaults.appearance.mode),
       theme: pickEnum(appearance.theme, ["auto", "light", "dark"], defaults.appearance.theme),

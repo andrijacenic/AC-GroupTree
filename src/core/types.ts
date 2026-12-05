@@ -88,6 +88,9 @@ export interface Tombstone {
 }
 
 export interface Settings {
+  onboarding: {
+    setupComplete: boolean;
+  };
   appearance: {
     mode: "nova" | "classic" | "custom";
     theme: "auto" | "light" | "dark";
@@ -235,6 +238,9 @@ export interface SearchResult {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  onboarding: {
+    setupComplete: false,
+  },
   appearance: {
     mode: "nova",
     theme: "auto",
@@ -274,6 +280,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export function cloneSettings(settings: Settings): Settings {
   return {
+    onboarding: { ...settings.onboarding },
     appearance: { ...settings.appearance },
     behavior: { ...settings.behavior },
     tags: { ...settings.tags },

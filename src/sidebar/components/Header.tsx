@@ -1,3 +1,4 @@
+import { Show } from "solid-js";
 import type { SidebarStore } from "../store";
 import {
   CloseIcon,
@@ -5,6 +6,7 @@ import {
   PlusIcon,
   SearchIcon,
   SettingsIcon,
+  WarningIcon,
 } from "./Icons";
 
 const REPOSITORY_URL = "https://github.com/andrijacenic/AC-GroupTree";
@@ -43,6 +45,17 @@ export default function Header(props: HeaderProps) {
         >
           <SearchIcon />
         </button>
+        <Show when={!store.settings().onboarding.setupComplete}>
+          <button
+            type="button"
+            class="tn-icon-button tn-setup-warning"
+            aria-label="Setup incomplete"
+            title="Setup incomplete: open options for setup instructions"
+            onClick={() => store.openOptions()}
+          >
+            <WarningIcon />
+          </button>
+        </Show>
         <span class="tn-header-spacer" />
         <button
           type="button"

@@ -7,11 +7,16 @@ import {
   type Settings,
 } from "@/core/types";
 import type { CommandResponse } from "@/shared/messages";
+import { WarningIcon } from "@/sidebar/components/Icons";
 import hideNativeTabsCss from "../../userChrome/ac-grouptree.css?raw";
 import showNativeTabsCss from "../../userChrome/ac-grouptree-show-native-tabs.css?raw";
 import "./styles.css";
 
 const api = getBrowserApi();
+const SETUP_GUIDE_URL =
+  "https://github.com/andrijacenic/AC-GroupTree/blob/main/docs/INSTALL.md#set-up-the-full-tab-strip";
+const USER_CHROME_PREF =
+  'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);';
 
 async function sendCommand(
   command: string,
@@ -118,15 +123,52 @@ function OptionsApp() {
       : showNativeTabsCss;
   }
 
+  function downloadText(
+    filename: string,
+    text: string,
+    type: string,
+  ): void {
+    const blob = new Blob([text], { type });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function copyText(text: string): Promise<boolean> {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Fall through to the legacy copy path.
+    }
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "true");
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    const copied = document.execCommand("copy");
+    textarea.remove();
+    return copied;
+  }
+
   async function copyChromeCss(): Promise<void> {
     const current = settings();
     if (!current) return;
-    try {
-      await navigator.clipboard.writeText(selectedChromeCss(current));
+    if (await copyText(selectedChromeCss(current))) {
       setChromeCssStatus(
         "Copied. Replace the AC-GroupTree block in chrome/userChrome.css, then restart Firefox.",
       );
-    } catch {
+    } else {
       setChromeCssStatus("Could not copy. Use Download instead.");
     }
   }
@@ -134,19 +176,34 @@ function OptionsApp() {
   function downloadChromeCss(): void {
     const current = settings();
     if (!current) return;
-    const blob = new Blob([selectedChromeCss(current)], {
-      type: "text/css",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "ac-grouptree-userChrome-block.css";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadText(
+      "ac-grouptree-userChrome-block.css",
+      selectedChromeCss(current),
+      "text/css",
+    );
     setChromeCssStatus(
       "Downloaded. Replace the AC-GroupTree block in chrome/userChrome.css, then restart Firefox.",
+    );
+  }
+
+  async function copyPreference(): Promise<void> {
+    if (await copyText(USER_CHROME_PREF)) {
+      setChromeCssStatus(
+        "Copied the preference. Add it to user.js or enable it in about:config, then restart Firefox.",
+      );
+    } else {
+      setChromeCssStatus("Could not copy. Use Download instead.");
+    }
+  }
+
+  function downloadPreference(): void {
+    downloadText(
+      "ac-grouptree-user.js-snippet.txt",
+      `${USER_CHROME_PREF}\n`,
+      "text/plain",
+    );
+    setChromeCssStatus(
+      "Downloaded the preference snippet. Add the line to user.js or enable it in about:config.",
     );
   }
 
@@ -155,7 +212,7 @@ function OptionsApp() {
       <header class="options-header">
         <div>
           <h1>AC-GroupTree Options</h1>
-          <p>Personal Firefox extension settings. Changes apply to this profile.</p>
+          <p>Firefox tab tree settings for this profile.</p>
         </div>
         <div class="header-actions">
           <button
@@ -177,6 +234,107 @@ function OptionsApp() {
       <Show when={settings()} fallback={<p class="loading">Loading settings...</p>}>
         {(current) => (
           <div class="sections">
+            <section class="card setup-card" id="setup">
+              <div class="setup-heading">
+                <div>
+                  <h2>Setup</h2>
+                  <p class="hint">
+                    One-time Firefox setup unlocks the full vertical tab-strip
+                    experience. Extensions cannot apply these settings for you.
+                  </p>
+                </div>
+                <Show when={!current().onboarding.setupComplete}>
+                  <span class="setup-badge">
+                    <WarningIcon size={14} />
+                    Setup incomplete
+                  </span>
+                </Show>
+              </div>
+              <ol class="setup-steps">
+                <li>
+                  <strong>Use Firefox vertical tabs.</strong> Enable vertical
+                  tabs in Firefox settings. AC-GroupTree is designed for the
+                  vertical tab strip.
+                </li>
+                <li>
+                  <strong>Apply the userChrome block.</strong> Open{" "}
+                  <code>about:support</code>, click <strong>Open Folder</strong>{" "}
+                  next to Profile Folder, and create a{" "}
+                  <code>chrome/userChrome.css</code> file if needed. Append this
+                  block, replacing any earlier AC-GroupTree block:
+                  <div class="card-actions">
+                    <button
+                      type="button"
+                      class="secondary"
+                      onClick={() => void copyChromeCss()}
+                    >
+                      Copy userChrome block
+                    </button>
+                    <button
+                      type="button"
+                      class="secondary"
+                      onClick={downloadChromeCss}
+                    >
+                      Download userChrome block
+                    </button>
+                  </div>
+                  <p class="hint">
+                    Also add{" "}
+                    <code>toolkit.legacyUserProfileCustomizations.stylesheets</code>{" "}
+                    to <code>user.js</code>, or set it to <code>true</code> in{" "}
+                    <code>about:config</code>, then restart Firefox.
+                  </p>
+                  <div class="card-actions">
+                    <button
+                      type="button"
+                      class="secondary"
+                      onClick={() => void copyPreference()}
+                    >
+                      Copy user.js preference
+                    </button>
+                    <button
+                      type="button"
+                      class="secondary"
+                      onClick={downloadPreference}
+                    >
+                      Download preference snippet
+                    </button>
+                  </div>
+                </li>
+                <li>
+                  <strong>Keep tabs after restart.</strong> In Firefox Settings
+                  → General → Startup, enable{" "}
+                  <strong>Open previous windows and tabs</strong>. Without it,
+                  Firefox will not restore the tabs and native groups that
+                  AC-GroupTree expects.
+                </li>
+                <li>
+                  <strong>Mark setup complete.</strong> Check the box, then press{" "}
+                  <strong>Save</strong> at the top of the page. This only controls
+                  the setup warning; it does not enable or disable any Firefox
+                  setting.
+                  <Toggle
+                    label="I have completed these steps"
+                    checked={current().onboarding.setupComplete}
+                    onChange={(value) =>
+                      updateSection("onboarding", { setupComplete: value })
+                    }
+                  />
+                </li>
+              </ol>
+              <Show when={chromeCssStatus()}>
+                <p class="hint">{chromeCssStatus()}</p>
+              </Show>
+              <p class="hint">
+                Full instructions:{" "}
+                <a href={SETUP_GUIDE_URL} target="_blank" rel="noopener noreferrer">
+                  AC-GroupTree setup guide
+                </a>
+                . The <code>npm run install:userchrome</code> command is only for
+                local development and is not available to add-on users.
+              </p>
+            </section>
+
             <section class="card">
               <h2>Appearance</h2>
               <div class="grid">
@@ -253,9 +411,8 @@ function OptionsApp() {
                 Enable vertical tabs in Firefox. While the panel is open it
                 replaces the native vertical strip and opens at 200px. Drag the
                 sidebar splitter to resize it. With horizontal tabs the panel
-                is hidden. Run{" "}
-                <code>npm run install:userchrome</code> and restart Firefox to
-                apply the userChrome block.
+                is hidden. Apply the userChrome block from the Setup section,
+                then restart Firefox.
               </p>
               <Toggle
                 label="Show favicons"
@@ -300,12 +457,9 @@ function OptionsApp() {
                 In vertical-tabs mode AC-GroupTree opens at 200px and can be
                 resized with the sidebar splitter. Closing AC-GroupTree restores
                 the native tab list. Horizontal-tabs mode always hides
-                AC-GroupTree. Use{" "}
-                <code>--native-tabs=show</code> to keep the native vertical
-                strip visible. Apply on the command line:{" "}
-                <code>{`npm run install:userchrome -- --native-tabs=${
-                  current().appearance.hideNativeTabs ? "hide" : "show"
-                }`}</code>
+                AC-GroupTree. After changing this option, copy or download the
+                updated userChrome block and replace the AC-GroupTree block in{" "}
+                <code>chrome/userChrome.css</code>.
               </p>
               <div class="card-actions">
                 <button

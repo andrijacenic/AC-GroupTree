@@ -162,6 +162,15 @@ body {
   color: var(--tn-text);
 }
 
+.tn-setup-warning {
+  color: var(--tn-group-orange);
+}
+
+.tn-setup-warning:hover {
+  background: color-mix(in srgb, var(--tn-group-orange) 16%, transparent);
+  color: var(--tn-group-orange);
+}
+
 /* Header ------------------------------------------------------------------ */
 
 .tn-header {
