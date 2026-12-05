@@ -4,10 +4,10 @@
  * already hidden. This is the fastest way to try the tab-strip experience.
  *
  * The profile lives under artifacts/tabstrip-profile and is safe to delete.
- * The extension is installed temporarily by web-ext, so it disappears when
- * Firefox closes. Run `npm run build` first. Vertical tabs are enabled by
- * default; set VERTICAL_TABS=0 to test horizontal mode. Set NATIVE_TABS=show
- * to keep the native vertical tabs visible.
+ * The npm script builds the demo bundle first, then web-ext installs it
+ * temporarily, so the extension disappears when Firefox closes. Vertical tabs
+ * are enabled by default; set VERTICAL_TABS=0 to test horizontal mode. Set
+ * NATIVE_TABS=show to keep the native vertical tabs visible.
  */
 
 import { spawn } from "node:child_process";

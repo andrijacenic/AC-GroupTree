@@ -7,10 +7,11 @@
   "scripts": {
     "dev": "vite build --watch",
     "build": "tsc --noEmit && vite build",
+    "build:demo": "tsc --noEmit && vite build --mode demo",
     "build:test": "vite build --mode test",
     "package": "npm run build && web-ext build --source-dir dist --artifacts-dir artifacts --overwrite-dest",
     "start": "web-ext run --source-dir dist --firefox /usr/bin/firefox",
-    "start:tabstrip": "npm run build && node scripts/start-tabstrip.mjs",
+    "start:tabstrip": "npm run build:demo && node scripts/start-tabstrip.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

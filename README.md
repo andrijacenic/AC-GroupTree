@@ -65,9 +65,11 @@ boundary.
 For a one-command trial, run `npm run start:tabstrip`. It builds the extension,
 creates `artifacts/tabstrip-profile` with the userChrome block installed, and
 launches Firefox with AC-GroupTree loaded and vertical tabs enabled. The profile
-is reused between runs. Set `VERTICAL_TABS=0` to verify that AC-GroupTree hides
-in horizontal mode. Set `NATIVE_TABS=show` to keep the native vertical tab list
-visible beside AC-GroupTree.
+is reused between runs. The demo build seeds a workspace with nested groups for
+GitHub, Google Workspace, papers, reference sites, and news, so there is
+something to explore immediately. Set `VERTICAL_TABS=0` to verify that
+AC-GroupTree hides in horizontal mode. Set `NATIVE_TABS=show` to keep the native
+vertical tab list visible beside AC-GroupTree.
 
 For daily use in your own profile:
 
