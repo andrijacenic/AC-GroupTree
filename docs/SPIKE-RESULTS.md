@@ -292,10 +292,8 @@ Native horizontal tab strip: ~44px tall, visible at top
 AC-GroupTree extension panel:     ~340px wide, visible on the left
 ```
 
-Screenshots:
-
-- `docs/assets/vertical-tabs-with-acgrouptree.png`
-- `docs/assets/horizontal-tabs-with-acgrouptree.png`
+The original spike screenshots are not retained in the repository. Current demo
+visuals are in `docs/assets/tabs.gif` and `docs/assets/tabs.png`.
 
 Implications:
 

@@ -210,7 +210,7 @@ This means:
 - The extension sidebar must be compact because it consumes additional width beside the native vertical list.
 - In horizontal mode, the native strip remains the primary tab surface and AC-GroupTree is an auxiliary tree.
 
-The screenshots are in `docs/assets/vertical-tabs-with-acgrouptree.png` and `docs/assets/horizontal-tabs-with-acgrouptree.png`.
+See `docs/assets/tabs.gif` and `docs/assets/tabs.png` for current app visuals.
 
 ### 3.3 Native vertical tabs preference
 
