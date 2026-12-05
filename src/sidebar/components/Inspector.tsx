@@ -11,10 +11,19 @@ import { GROUP_COLORS } from "@/core/types";
 import { getHostname, tagColor } from "@/core/tags";
 import type { SidebarStore } from "../store";
 import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   CloseIcon,
+  FolderMinusIcon,
+  FolderPlusIcon,
+  LinkIcon,
   NewTabIcon,
+  PlayIcon,
+  PlusIcon,
   TagIcon,
   TrashIcon,
+  UnlinkIcon,
 } from "./Icons";
 
 interface InspectorProps {
@@ -31,7 +40,6 @@ export default function Inspector(props: InspectorProps) {
 
   function GroupDetails(props: { group: GroupNode }) {
     const group = props.group;
-    const tabs = () => store.descendantTabCount(group.id);
     let titleInput: HTMLInputElement | undefined;
 
     createEffect(() => {
@@ -42,34 +50,6 @@ export default function Inspector(props: InspectorProps) {
         store.clearPendingRename();
       }, 0);
     });
-
-    function requestDelete(closeTabs: boolean): void {
-      const count = tabs();
-      const threshold =
-        store.settings().behavior.closeGroupConfirmThreshold;
-      const warning =
-        count > 0 && closeTabs
-          ? `Delete “${group.title}”? This closes ${count} tab${
-              count === 1 ? "" : "s"
-            } in the group.`
-          : count > 0
-            ? `Delete “${group.title}” and keep its ${count} tab${
-                count === 1 ? "" : "s"
-              }?`
-            : `Delete “${group.title}”?`;
-      if (!window.confirm(warning)) return;
-      if (
-        closeTabs &&
-        count > 0 &&
-        count > threshold &&
-        !window.confirm(
-          `“${group.title}” contains ${count} tabs. Permanently close all of them?`,
-        )
-      ) {
-        return;
-      }
-      store.deleteGroup(group.id, closeTabs);
-    }
 
     return (
       <div class="tn-inspector-section">
@@ -93,8 +73,13 @@ export default function Inspector(props: InspectorProps) {
             aria-label="Group name"
             maxLength={120}
           />
-          <button type="submit" class="tn-button">
-            Rename
+          <button
+            type="submit"
+            class="tn-button tn-button-icon"
+            aria-label="Rename group"
+            title="Rename group"
+          >
+            <CheckIcon size={14} />
           </button>
         </form>
 
@@ -109,7 +94,7 @@ export default function Inspector(props: InspectorProps) {
                   style={`--tn-swatch:var(--tn-group-${color})`}
                   aria-label={`Set group color to ${color}`}
                   aria-pressed={group.color === color}
-                  title={color}
+                  title={`Set group color to ${color}`}
                   onClick={() => store.setGroupColor(group.id, color)}
                 />
               )}
@@ -120,11 +105,19 @@ export default function Inspector(props: InspectorProps) {
         <div class="tn-action-grid">
           <button
             type="button"
-            class="tn-button"
+            class="tn-button tn-button-icon"
+            aria-label={
+              group.collapsed ? "Expand group" : "Collapse group"
+            }
+            title={group.collapsed ? "Expand group" : "Collapse group"}
             aria-pressed={group.collapsed}
             onClick={() => store.toggleGroup(group)}
           >
-            {group.collapsed ? "Expand group" : "Collapse group"}
+            {group.collapsed ? (
+              <ChevronDownIcon size={14} />
+            ) : (
+              <ChevronUpIcon size={14} />
+            )}
           </button>
           <Show
             when={group.parentId === null}
@@ -136,35 +129,64 @@ export default function Inspector(props: InspectorProps) {
           >
             <button
               type="button"
-              class="tn-button"
+              class="tn-button tn-button-icon"
+              aria-label={
+                group.detached
+                  ? "Attach native sync"
+                  : "Detach native sync"
+              }
+              title={
+                group.detached
+                  ? "Attach native sync"
+                  : "Detach native sync"
+              }
               aria-pressed={group.detached}
               onClick={() => store.setGroupDetached(group.id, !group.detached)}
             >
-              {group.detached ? "Attach native sync" : "Detach native sync"}
+              {group.detached ? (
+                <LinkIcon size={14} />
+              ) : (
+                <UnlinkIcon size={14} />
+              )}
             </button>
           </Show>
           <button
             type="button"
-            class="tn-button"
+            class="tn-button tn-button-icon"
+            aria-label="New tab in group"
+            title="New tab in group"
             onClick={() => void store.createTab(group.id)}
           >
-            <NewTabIcon size={12} /> New tab in group
+            <NewTabIcon size={14} />
+          </button>
+          <button
+            type="button"
+            class="tn-button tn-button-icon"
+            aria-label="New subgroup"
+            title="New subgroup"
+            onClick={() => void store.createSubgroup(group.id)}
+          >
+            <FolderPlusIcon size={14} />
           </button>
         </div>
 
         <button
           type="button"
-          class="tn-button tn-button-danger tn-delete-group"
-          onClick={() => requestDelete(true)}
+          class="tn-button tn-button-icon tn-button-danger tn-delete-group"
+          aria-label="Delete group and close tabs"
+          title="Delete group and close tabs"
+          onClick={() => store.requestDeleteGroup(group, true)}
         >
-          <TrashIcon size={12} /> Delete group and close tabs
+          <TrashIcon size={14} />
         </button>
         <button
           type="button"
-          class="tn-button tn-delete-group"
-          onClick={() => requestDelete(false)}
+          class="tn-button tn-button-icon tn-delete-group"
+          aria-label="Delete group, keep tabs"
+          title="Delete group, keep tabs"
+          onClick={() => store.requestDeleteGroup(group, false)}
         >
-          Delete group, keep tabs
+          <FolderMinusIcon size={14} />
         </button>
       </div>
     );
@@ -181,25 +203,31 @@ export default function Inspector(props: InspectorProps) {
         <div class="tn-action-grid">
           <button
             type="button"
-            class="tn-button tn-button-primary"
+            class="tn-button tn-button-icon tn-button-primary"
+            aria-label="Activate tab"
+            title="Activate tab"
             onClick={() => store.activateTab(tab.tabId)}
           >
-            Activate tab
+            <PlayIcon size={14} />
           </button>
           <button
             type="button"
-            class="tn-button"
+            class="tn-button tn-button-icon"
+            aria-label="Close tab"
+            title="Close tab"
             onClick={() => store.closeTab(tab)}
           >
-            Close tab
+            <CloseIcon size={14} />
           </button>
           <Show when={tab.parentId}>
             <button
               type="button"
-              class="tn-button"
+              class="tn-button tn-button-icon"
+              aria-label="New tab in group"
+              title="New tab in group"
               onClick={() => void store.createTab(tab.parentId)}
             >
-              <NewTabIcon size={12} /> New tab in group
+              <NewTabIcon size={14} />
             </button>
           </Show>
         </div>
@@ -347,8 +375,13 @@ export default function Inspector(props: InspectorProps) {
               }
             }}
           />
-          <button type="submit" class="tn-button" aria-label="Add tag">
-            Add
+          <button
+            type="submit"
+            class="tn-button tn-button-icon"
+            aria-label="Add tag"
+            title="Add tag"
+          >
+            <PlusIcon size={14} />
           </button>
         </form>
         <datalist id="tn-tag-suggestions">

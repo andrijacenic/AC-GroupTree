@@ -903,6 +903,181 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       "Sidebar did not show the new group",
     );
 
+    const openGroupMenu = async () =>
+      driver.executeScript(`
+        const row = [...document.querySelectorAll(".tn-group-row")]
+          .find((candidate) => candidate.innerText.includes("Work"));
+        if (!row) return { ok: false };
+        row.scrollIntoView({ block: "nearest" });
+        const rect = row.getBoundingClientRect();
+        row.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: rect.left + 18,
+            clientY: rect.top + 10,
+            button: 2,
+          }),
+        );
+        return { ok: true };
+      `);
+    const clickGroupMenuItem = async (label) =>
+      driver.executeScript(`
+        const menu = document.querySelector(".tn-context-menu");
+        const item = menu
+          ? [...menu.querySelectorAll('[role="menuitem"]')].find(
+              (candidate) => candidate.textContent.trim() === ${JSON.stringify(label)},
+            )
+          : null;
+        if (!item) return { ok: false };
+        item.click();
+        return { ok: true };
+      `);
+
+    result.checks.groupMenuOpen = await openGroupMenu();
+    assert(result.checks.groupMenuOpen.ok, "Could not open the group context menu");
+    result.checks.groupMenuItems = await waitFor(
+      driver,
+      `const menu = document.querySelector(".tn-context-menu");
+       if (!menu) return false;
+       return {
+         label: menu.getAttribute("aria-label"),
+         items: [...menu.querySelectorAll('[role="menuitem"]')].map((item) => ({
+           label: item.textContent.trim(),
+           icon: !!item.querySelector("svg"),
+         })),
+       };`,
+      5000,
+    );
+    const groupMenuLabels = result.checks.groupMenuItems.items.map(
+      (item) => item.label,
+    );
+    for (const label of [
+      "Edit group",
+      "New tab in group",
+      "New subgroup",
+      "Collapse group",
+      "Collapse all groups",
+      "Detach native sync",
+      "Delete group, keep tabs",
+      "Delete group and close tabs",
+    ]) {
+      assert(
+        groupMenuLabels.includes(label),
+        `Group context menu is missing ${label}: ${JSON.stringify(result.checks.groupMenuItems)}`,
+      );
+    }
+    assert(
+      result.checks.groupMenuItems.items.every((item) => item.icon),
+      `Group context menu items are missing icons: ${JSON.stringify(result.checks.groupMenuItems)}`,
+    );
+    assert(
+      !groupMenuLabels.includes("Collapse all children"),
+      `Collapse all children appeared without descendant groups: ${JSON.stringify(result.checks.groupMenuItems)}`,
+    );
+    checkpoint(result, "group-context-menu", result.checks.groupMenuItems);
+
+    result.checks.groupMenuEdit = await clickGroupMenuItem("Edit group");
+    assert(result.checks.groupMenuEdit.ok, "Could not click Edit group");
+    result.checks.groupEditDetails = await waitFor(
+      driver,
+      `const input = document.querySelector('.tn-inspector input[name="title"]');
+       const inspector = document.querySelector(".tn-inspector");
+       return inspector && input?.value === "Work"
+         ? { value: input.value, focused: document.activeElement === input }
+         : false;`,
+      5000,
+    );
+    assert(
+      result.checks.groupEditDetails.focused,
+      `Edit group did not focus the details name field: ${JSON.stringify(result.checks.groupEditDetails)}`,
+    );
+    result.checks.groupDetailIcons = await driver.executeScript(`
+      return {
+        buttons: [...document.querySelectorAll(".tn-inspector button[aria-label]")]
+          .map((button) => ({
+            label: button.getAttribute("aria-label"),
+            title: button.getAttribute("title"),
+            text: button.textContent.trim(),
+            icon: !!button.querySelector("svg"),
+          })),
+      };
+    `);
+    const detailButtons = new Map(
+      result.checks.groupDetailIcons.buttons.map((button) => [
+        button.label,
+        button,
+      ]),
+    );
+    for (const label of [
+      "Rename group",
+      "Collapse group",
+      "Detach native sync",
+      "New tab in group",
+      "New subgroup",
+      "Delete group and close tabs",
+      "Delete group, keep tabs",
+      "Add tag",
+    ]) {
+      const button = detailButtons.get(label);
+      assert(
+        button &&
+          button.title === label &&
+          button.icon &&
+          button.text === "",
+        `Details action ${label} is not an icon with a tooltip: ${JSON.stringify(button)}`,
+      );
+    }
+    checkpoint(result, "group-detail-icons", result.checks.groupDetailIcons);
+
+    result.checks.groupMenuCollapseOpen = await openGroupMenu();
+    result.checks.groupMenuCollapse = await clickGroupMenuItem("Collapse group");
+    assert(result.checks.groupMenuCollapse.ok, "Could not click Collapse group");
+    await waitFor(
+      driver,
+      `const row = [...document.querySelectorAll(".tn-group-row")]
+        .find((candidate) => candidate.innerText.includes("Work"));
+       return row?.getAttribute("aria-expanded") === "false";`,
+      5000,
+    );
+    result.checks.groupMenuExpandOpen = await openGroupMenu();
+    result.checks.groupMenuExpand = await clickGroupMenuItem("Expand group");
+    assert(result.checks.groupMenuExpand.ok, "Could not click Expand group");
+    await waitFor(
+      driver,
+      `const row = [...document.querySelectorAll(".tn-group-row")]
+        .find((candidate) => candidate.innerText.includes("Work"));
+       return row?.getAttribute("aria-expanded") === "true";`,
+      5000,
+    );
+
+    result.checks.groupMenuEscapeOpen = await openGroupMenu();
+    result.checks.groupMenuEscape = await driver.executeScript(`
+      const menu = document.querySelector(".tn-context-menu");
+      if (!menu) return { ok: false };
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      return { ok: !document.querySelector(".tn-context-menu") };
+    `);
+    assert(
+      result.checks.groupMenuEscape.ok,
+      "Escape did not close the group context menu",
+    );
+    await driver.executeScript(`
+      document.querySelector('.tn-inspector button[aria-label="Close details"]')?.click();
+    `);
+    await waitFor(
+      driver,
+      `return !document.querySelector(".tn-inspector");`,
+      5000,
+    );
+    checkpoint(result, "group-menu-actions");
+
     result.checks.dragSetup = await driver.executeScript(`
       return (async () => {
         const response = await window.browser.runtime.sendMessage({
@@ -1153,12 +1328,18 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
           win.HTMLInputElement.prototype,
           "value",
         ).set;
-        const tabRow = doc.querySelector(".tn-tab-row");
+        const tabRow =
+          [...doc.querySelectorAll(".tn-tab-row")].find((row) =>
+            row.innerText.includes("Gamma"),
+          ) ?? doc.querySelector(".tn-tab-row");
         tabRow.click();
-        await new Promise((resolve) => setTimeout(resolve, 200));
+        await new Promise((resolve) => setTimeout(resolve, 250));
         const details = doc.querySelector('[aria-label="Toggle tab details"]');
-        details?.click();
-        await new Promise((resolve) => setTimeout(resolve, 200));
+        if (!doc.querySelector(".tn-inspector")) details?.click();
+        for (let attempt = 0; attempt < 20; attempt += 1) {
+          if (doc.querySelector(".tn-tag-form input")) break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
         const input = doc.querySelector(".tn-tag-form input");
         if (!input) return { ok: false, error: "tag input missing" };
         setter.call(input, "e2e");
@@ -1168,12 +1349,229 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         return {
           ok: true,
           list: doc.querySelector(".tn-tag-list")?.innerText ?? "",
+          icons: [...doc.querySelectorAll(".tn-inspector button[aria-label]")]
+            .map((button) => ({
+              label: button.getAttribute("aria-label"),
+              title: button.getAttribute("title"),
+              text: button.textContent.trim(),
+              icon: !!button.querySelector("svg"),
+            })),
         };
       })();
     `);
     assert(result.checks.tag.ok, `Tag UI failed: ${JSON.stringify(result.checks.tag)}`);
     assert(result.checks.tag.list.includes("e2e"), "Added tag did not appear in the inspector");
+    const tabDetailButtons = new Map(
+      result.checks.tag.icons.map((button) => [button.label, button]),
+    );
+    for (const label of ["Activate tab", "Close tab", "Add tag"]) {
+      const button = tabDetailButtons.get(label);
+      assert(
+        button &&
+          button.title === label &&
+          button.icon &&
+          button.text === "",
+        `Tab details action ${label} is not an icon with a tooltip: ${JSON.stringify(button)}`,
+      );
+    }
     checkpoint(result, "tag-verified");
+
+    result.checks.collapseSetup = await driver.executeScript(`
+      return (async () => {
+        const response = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!response.ok) return { ok: false, error: response.error };
+        const publicState = response.publicState;
+        const tree = publicState.state.windows[publicState.windowKey];
+        const work = Object.values(tree.nodes).find(
+          (node) => node.kind === "group" && node.title === "Work",
+        );
+        if (!work) return { ok: false, error: "Work group missing" };
+        await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "group:collapse",
+          args: {
+            windowKey: publicState.windowKey,
+            groupId: work.id,
+            collapsed: false,
+          },
+        });
+        const created = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "group:create",
+          args: {
+            windowKey: publicState.windowKey,
+            parentId: work.id,
+            title: "Nested child",
+          },
+        });
+        if (!created.ok) return { ok: false, error: created.error };
+        const grandchild = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "group:create",
+          args: {
+            windowKey: publicState.windowKey,
+            parentId: created.data.groupId,
+            title: "Grandchild",
+          },
+        });
+        if (!grandchild.ok) return { ok: false, error: grandchild.error };
+        return {
+          ok: true,
+          windowKey: publicState.windowKey,
+          workId: work.id,
+          childId: created.data.groupId,
+          grandchildId: grandchild.data.groupId,
+        };
+      })();
+    `);
+    assert(
+      result.checks.collapseSetup.ok,
+      `Could not set up collapse test: ${JSON.stringify(result.checks.collapseSetup)}`,
+    );
+    await waitFor(
+      driver,
+      `return !!document.getElementById("tn-node-${result.checks.collapseSetup.childId}") &&
+        !!document.getElementById("tn-node-${result.checks.collapseSetup.grandchildId}");`,
+      5000,
+    );
+
+    await openGroupMenu();
+    result.checks.collapseChildrenClick = await clickGroupMenuItem(
+      "Collapse all children",
+    );
+    assert(
+      result.checks.collapseChildrenClick.ok,
+      "Could not click Collapse all children",
+    );
+    result.checks.collapseChildren = await waitFor(
+      driver,
+      `return (async () => {
+        const response = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!response.ok) return false;
+        const publicState = response.publicState;
+        const tree = publicState.state.windows[publicState.windowKey];
+        const work = tree.nodes[${JSON.stringify(result.checks.collapseSetup.workId)}];
+        const child = tree.nodes[${JSON.stringify(result.checks.collapseSetup.childId)}];
+        const grandchild = tree.nodes[${JSON.stringify(result.checks.collapseSetup.grandchildId)}];
+        const unrelated = Object.values(tree.nodes).find(
+          (node) => node.kind === "group" && node.title === "Drag Target",
+        );
+        const workRow = document.getElementById(
+          "tn-node-${result.checks.collapseSetup.workId}",
+        );
+        const childRow = document.getElementById(
+          "tn-node-${result.checks.collapseSetup.childId}",
+        );
+        return work?.collapsed === false &&
+          child?.collapsed === true &&
+          grandchild?.collapsed === true &&
+          unrelated?.collapsed === false &&
+          workRow?.getAttribute("aria-expanded") === "true" &&
+          childRow?.getAttribute("aria-expanded") === "false" &&
+          !document.getElementById(
+            "tn-node-${result.checks.collapseSetup.grandchildId}",
+          )
+          ? {
+              workCollapsed: work.collapsed,
+              childCollapsed: child.collapsed,
+              grandchildCollapsed: grandchild.collapsed,
+              unrelatedCollapsed: unrelated.collapsed,
+              workExpanded: workRow.getAttribute("aria-expanded"),
+              childExpanded: childRow.getAttribute("aria-expanded"),
+            }
+          : false;
+      })();`,
+      5000,
+    );
+    checkpoint(result, "collapse-children", result.checks.collapseChildren);
+
+    await openGroupMenu();
+    result.checks.collapseAllClick = await clickGroupMenuItem(
+      "Collapse all groups",
+    );
+    assert(result.checks.collapseAllClick.ok, "Could not click Collapse all groups");
+    result.checks.collapseAll = await waitFor(
+      driver,
+      `return (async () => {
+        const response = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!response.ok) return false;
+        const publicState = response.publicState;
+        const tree = publicState.state.windows[publicState.windowKey];
+        const groups = Object.values(tree.nodes).filter(
+          (node) => node.kind === "group",
+        );
+        const workRow = document.getElementById(
+          "tn-node-${result.checks.collapseSetup.workId}",
+        );
+        return groups.length > 0 &&
+          groups.every((group) => group.collapsed) &&
+          workRow?.getAttribute("aria-expanded") === "false"
+          ? {
+              groups: groups.map((group) => ({
+                title: group.title,
+                collapsed: group.collapsed,
+              })),
+              workExpanded: workRow.getAttribute("aria-expanded"),
+            }
+          : false;
+      })();`,
+      5000,
+    );
+    checkpoint(result, "collapse-all", result.checks.collapseAll);
+
+    await openGroupMenu();
+    result.checks.collapseRestoreClick = await clickGroupMenuItem("Expand group");
+    assert(result.checks.collapseRestoreClick.ok, "Could not expand Work again");
+    result.checks.collapseRestore = await waitFor(
+      driver,
+      `return (async () => {
+        const response = await window.browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "state:get",
+          args: {},
+        });
+        if (!response.ok) return false;
+        const publicState = response.publicState;
+        const tree = publicState.state.windows[publicState.windowKey];
+        const work = tree.nodes[${JSON.stringify(result.checks.collapseSetup.workId)}];
+        const child = tree.nodes[${JSON.stringify(result.checks.collapseSetup.childId)}];
+        const grandchild = tree.nodes[${JSON.stringify(result.checks.collapseSetup.grandchildId)}];
+        const workRow = document.getElementById(
+          "tn-node-${result.checks.collapseSetup.workId}",
+        );
+        const childRow = document.getElementById(
+          "tn-node-${result.checks.collapseSetup.childId}",
+        );
+        return work?.collapsed === false &&
+          child?.collapsed === true &&
+          grandchild?.collapsed === true &&
+          workRow?.getAttribute("aria-expanded") === "true" &&
+          childRow?.getAttribute("aria-expanded") === "false" &&
+          !document.getElementById(
+            "tn-node-${result.checks.collapseSetup.grandchildId}",
+          )
+          ? {
+              workExpanded: workRow.getAttribute("aria-expanded"),
+              childExpanded: childRow.getAttribute("aria-expanded"),
+              grandchildCollapsed: grandchild.collapsed,
+            }
+          : false;
+      })();`,
+      5000,
+    );
+    checkpoint(result, "collapse-restore", result.checks.collapseRestore);
 
     result.checks.persisted = await driver.executeScript(`
       return (async () => {

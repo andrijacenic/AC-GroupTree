@@ -61,6 +61,40 @@ export function ChevronIcon(props: IconProps) {
   );
 }
 
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="m3.5 6 4.5 4.5L12.5 6" />
+    </svg>
+  );
+}
+
+export function ChevronUpIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="m3.5 10 4.5-4.5L12.5 10" />
+    </svg>
+  );
+}
+
+export function CollapseChildrenIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M2.5 4h4M2.5 8h4M2.5 12h4" />
+      <path d="m8.5 9.5 2.5-2.5 2.5 2.5" />
+    </svg>
+  );
+}
+
+export function CollapseAllIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="m3.5 8 4.5-4.5L12.5 8" />
+      <path d="m3.5 13 4.5-4.5 4.5 4.5" />
+    </svg>
+  );
+}
+
 export function PinIcon(props: IconProps) {
   return (
     <svg {...baseProps(props)}>
@@ -113,11 +147,46 @@ export function FolderIcon(props: IconProps) {
   );
 }
 
+export function FolderPlusIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M2.5 4.5h4l1.3 1.4h5.7v7.6h-11Z" />
+      <path d="M8 8.3v3.4M6.3 10h3.4" />
+    </svg>
+  );
+}
+
+export function FolderMinusIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M2.5 4.5h4l1.3 1.4h5.7v7.6h-11Z" />
+      <path d="M6.3 10h3.4" />
+    </svg>
+  );
+}
+
 export function TagIcon(props: IconProps) {
   return (
     <svg {...baseProps(props)}>
       <path d="M2.5 2.5h5.2l5.8 5.8-5.2 5.2-5.8-5.8Z" />
       <circle cx="5.6" cy="5.6" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function EditIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="m3 11.5-.3 2 2-.3 7.8-7.8-1.7-1.7Z" />
+      <path d="m9.7 5.8 1.7 1.7" />
+    </svg>
+  );
+}
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="m3.2 8.3 3 3 6.6-6.6" />
     </svg>
   );
 }
@@ -139,12 +208,30 @@ export function TrashIcon(props: IconProps) {
   );
 }
 
+export function PlayIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M5.5 3.8 12 8l-6.5 4.2Z" />
+    </svg>
+  );
+}
+
 export function LinkIcon(props: IconProps) {
   return (
     <svg {...baseProps(props)}>
       <path d="M6.4 9.6 9.6 6.4" />
       <path d="M5.2 11.2 4 12.4a2.4 2.4 0 0 1-3.4-3.4L2.8 6.8a2.4 2.4 0 0 1 3.4 0" transform="translate(1.5 -0.2) scale(0.9)" />
       <path d="m10.4 4.8 1.2-1.2a2.4 2.4 0 0 1 3.4 3.4l-2.2 2.2a2.4 2.4 0 0 1-3.4 0" transform="translate(-1.5 0.2) scale(0.9)" />
+    </svg>
+  );
+}
+
+export function UnlinkIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="m6.2 5.1 1.5-1.5a2.6 2.6 0 0 1 3.7 3.7L9.9 8.8" />
+      <path d="m9.8 10.9-1.5 1.5a2.6 2.6 0 0 1-3.7-3.7l1.5-1.5" />
+      <path d="M3 3.2 3.6 4M13 12.8l.6.8M13 3.2 12.4 4M3 12.8l-.6.8" />
     </svg>
   );
 }

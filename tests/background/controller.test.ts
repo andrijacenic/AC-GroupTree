@@ -385,6 +385,68 @@ describe("ACGroupTreeController", () => {
     expect(nativeGroups[0]?.title).toBe("Work");
   });
 
+  it("collapses descendant groups or every group on request", async () => {
+    const { controller } = await initializedFixture();
+    const state = await publicState(controller);
+    const parent = await command(controller, "group:create", {
+      windowKey: state.windowKey,
+      title: "Parent",
+    });
+    if (!parent.ok || !parent.data) throw new Error("parent create failed");
+    const parentId = (parent.data as { groupId: string }).groupId;
+    const child = await command(controller, "group:create", {
+      windowKey: state.windowKey,
+      title: "Child",
+      parentId,
+    });
+    if (!child.ok || !child.data) throw new Error("child create failed");
+    const childId = (child.data as { groupId: string }).groupId;
+    const grandchild = await command(controller, "group:create", {
+      windowKey: state.windowKey,
+      title: "Grandchild",
+      parentId: childId,
+    });
+    if (!grandchild.ok || !grandchild.data) {
+      throw new Error("grandchild create failed");
+    }
+    const grandchildId = (grandchild.data as { groupId: string }).groupId;
+    const other = await command(controller, "group:create", {
+      windowKey: state.windowKey,
+      title: "Other",
+    });
+    if (!other.ok || !other.data) throw new Error("other create failed");
+    const otherId = (other.data as { groupId: string }).groupId;
+
+    const descendants = await command(controller, "group:collapse", {
+      windowKey: state.windowKey,
+      groupId: parentId,
+      collapsed: true,
+      scope: "descendants",
+    });
+    expect(descendants.ok).toBe(true);
+    if (!descendants.ok || !descendants.publicState) {
+      throw new Error("descendant collapse failed");
+    }
+    let tree = descendants.publicState.state.windows[state.windowKey];
+    expect(tree.nodes[parentId]).toMatchObject({ collapsed: false });
+    expect(tree.nodes[childId]).toMatchObject({ collapsed: true });
+    expect(tree.nodes[grandchildId]).toMatchObject({ collapsed: true });
+    expect(tree.nodes[otherId]).toMatchObject({ collapsed: false });
+
+    const all = await command(controller, "group:collapse", {
+      windowKey: state.windowKey,
+      groupId: parentId,
+      collapsed: true,
+      scope: "all",
+    });
+    expect(all.ok).toBe(true);
+    if (!all.ok || !all.publicState) throw new Error("collapse all failed");
+    tree = all.publicState.state.windows[state.windowKey];
+    for (const groupId of [parentId, childId, grandchildId, otherId]) {
+      expect(tree.nodes[groupId]).toMatchObject({ collapsed: true });
+    }
+  });
+
   it("renames a group and updates the native title", async () => {
     const { api, controller } = await initializedFixture();
     const state = await publicState(controller);

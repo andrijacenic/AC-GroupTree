@@ -113,6 +113,13 @@ details panel, and focuses the group name field so it can be named immediately.
 The first menu is native Firefox UI opened through `menus.overrideContext`, so
 it renders outside the sidebar instead of being clipped by its width.
 
+Right-click a group for **Edit group**, which opens the details panel and
+focuses the group name, plus new tab, new subgroup, collapse/expand, native
+sync, and delete actions. **Collapse all children** folds every nested group
+without closing the current group, and **Collapse all groups** folds the whole
+window. Action buttons in the details panel are compact icons with hover
+tooltips and accessible labels.
+
 If you want to keep Firefox's native vertical tab strip visible beside
 AC-GroupTree, choose **Native tabs** in the AC-GroupTree options and turn off
 **Hide Firefox's native tabs while AC-GroupTree is open**, then apply the

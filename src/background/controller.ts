@@ -24,6 +24,7 @@ import {
   createGroup,
   createTab,
   deleteNode,
+  getDescendantGroups,
   getDescendantTabs,
   groupTabs,
   moveNode,
@@ -473,12 +474,41 @@ export class ACGroupTreeController {
     if (typeof collapsed !== "boolean") {
       throw new CommandError("Missing boolean argument \"collapsed\"");
     }
-    const tree = setGroupCollapsed(
-      this.requireTree(windowKey),
+    const rawScope = args.scope;
+    if (
+      rawScope !== undefined &&
+      rawScope !== "group" &&
+      rawScope !== "descendants" &&
+      rawScope !== "all"
+    ) {
+      throw new CommandError("Invalid collapse scope");
+    }
+    const scope = rawScope ?? "group";
+    let tree = this.requireTree(windowKey);
+    const group = tree.nodes[groupId];
+    if (!group || !isGroup(group)) {
+      throw new CommandError(`Group ${groupId} not found`);
+    }
+    const targetIds =
+      scope === "all"
+        ? Object.values(tree.nodes)
+            .filter(isGroup)
+            .map((candidate) => candidate.id)
+        : scope === "descendants"
+          ? getDescendantGroups(tree, groupId).map((candidate) => candidate.id)
+          : [groupId];
+    for (const targetId of targetIds) {
+      const target = tree.nodes[targetId];
+      if (isGroup(target) && target.collapsed !== collapsed) {
+        tree = setGroupCollapsed(tree, targetId, collapsed);
+      }
+    }
+    return this.finishMutation(windowKey, tree, {
       groupId,
       collapsed,
-    );
-    return this.finishMutation(windowKey, tree, { groupId, collapsed });
+      scope,
+      groupIds: targetIds,
+    });
   }
 
   private async commandDeleteGroup(

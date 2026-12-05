@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { createSidebarStore } from "@/sidebar/store";
 import type { SidebarApi } from "@/sidebar/api";
 import { createInitialState } from "@/core/persistence";
-import { cloneWindowTree } from "@/core/tree";
+import {
+  cloneWindowTree,
+  createGroup as createTreeGroup,
+  getDescendantGroups,
+} from "@/core/tree";
 import type { WindowTree } from "@/core/types";
 import type { PublicState } from "@/shared/messages";
 import { emptyTree, withGroup, withTab } from "../core/helpers";
@@ -43,6 +47,29 @@ function hiddenTabFixture(): {
   };
 }
 
+function nestedGroupFixture(): PublicState {
+  const top = withGroup(emptyTree("w1", 1), { id: "g1", title: "Work" });
+  const child = withGroup(top.tree, {
+    id: "g2",
+    title: "Child",
+    parentId: "g1",
+  });
+  const grandchild = withGroup(child.tree, {
+    id: "g3",
+    title: "Grandchild",
+    parentId: "g2",
+  });
+  const other = withGroup(grandchild.tree, { id: "g4", title: "Other" });
+  const state = createInitialState();
+  state.windows.w1 = other.tree;
+  return {
+    state,
+    windowKey: "w1",
+    windowId: 1,
+    activeTabId: null,
+  };
+}
+
 function createFakeApi(initialState: PublicState): {
   api: SidebarApi;
   emitState: (next: PublicState) => void;
@@ -64,7 +91,20 @@ function createFakeApi(initialState: PublicState): {
         const tree = cloneWindowTree(current.state.windows.w1);
         const group = tree.nodes[groupId];
         if (group && group.kind === "group") {
-          tree.nodes[groupId] = { ...group, collapsed };
+          const targetIds =
+            args.scope === "all"
+              ? Object.values(tree.nodes)
+                  .filter((node) => node.kind === "group")
+                  .map((node) => node.id)
+              : args.scope === "descendants"
+                ? getDescendantGroups(tree, groupId).map((node) => node.id)
+                : [groupId];
+          for (const targetId of targetIds) {
+            const target = tree.nodes[targetId];
+            if (target && target.kind === "group") {
+              tree.nodes[targetId] = { ...target, collapsed };
+            }
+          }
         }
         current = {
           ...current,
@@ -72,6 +112,25 @@ function createFakeApi(initialState: PublicState): {
             ...current.state,
             windows: { ...current.state.windows, w1: tree },
           },
+        };
+      } else if (command === "group:create") {
+        const tree = cloneWindowTree(current.state.windows.w1);
+        const created = createTreeGroup(tree, {
+          id: "g-new",
+          title: "New group",
+          parentId: typeof args.parentId === "string" ? args.parentId : null,
+        });
+        current = {
+          ...current,
+          state: {
+            ...current.state,
+            windows: { ...current.state.windows, w1: created.tree },
+          },
+        };
+        return {
+          ok: true,
+          data: { groupId: created.group.id },
+          publicState: current,
         };
       }
       return { ok: true, publicState: current };
@@ -179,6 +238,133 @@ describe("sidebar quick search", () => {
         expect(sidebarClosed()).toBe(true);
       });
     } finally {
+      cleanup();
+    }
+  });
+});
+
+describe("sidebar group actions", () => {
+  it("collapses every descendant group without collapsing the parent", async () => {
+    const initialState = nestedGroupFixture();
+    const { store, sent, cleanup } = createTestStore(initialState);
+    try {
+      await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+
+      store.collapseGroupChildren("g1");
+
+      await vi.waitFor(() => {
+        expect(store.tree()?.nodes.g2).toMatchObject({ collapsed: true });
+        expect(store.tree()?.nodes.g3).toMatchObject({ collapsed: true });
+      });
+      expect(store.tree()?.nodes.g1).toMatchObject({ collapsed: false });
+      expect(store.tree()?.nodes.g4).toMatchObject({ collapsed: false });
+      expect(
+        sent.some(
+          (entry) =>
+            entry.command === "group:collapse" &&
+            entry.args.scope === "descendants" &&
+            entry.args.groupId === "g1",
+        ),
+      ).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("collapses every group in the window", async () => {
+    const initialState = nestedGroupFixture();
+    const { store, sent, cleanup } = createTestStore(initialState);
+    try {
+      await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+
+      store.collapseAllGroups("g1");
+
+      await vi.waitFor(() => {
+        for (const groupId of ["g1", "g2", "g3", "g4"]) {
+          expect(store.tree()?.nodes[groupId]).toMatchObject({
+            collapsed: true,
+          });
+        }
+      });
+      expect(
+        sent.some(
+          (entry) =>
+            entry.command === "group:collapse" &&
+            entry.args.scope === "all" &&
+            entry.args.groupId === "g1",
+        ),
+      ).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("opens the group details from Edit group", async () => {
+    const { initialState } = hiddenTabFixture();
+    const { store, cleanup } = createTestStore(initialState);
+    try {
+      await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+
+      store.editGroup("g1");
+
+      expect(store.selectedId()).toBe("g1");
+      expect(store.detailsOpen()).toBe(true);
+      expect(store.pendingRenameId()).toBe("g1");
+      expect(store.scrollTarget()).toEqual({ nodeId: "g1", focus: false });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("creates a subgroup and opens its details", async () => {
+    const { initialState } = hiddenTabFixture();
+    const { store, sent, cleanup } = createTestStore(initialState);
+    try {
+      await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+
+      const id = await store.createSubgroup("g1");
+
+      expect(id).toBe("g-new");
+      expect(
+        sent.some(
+          (entry) =>
+            entry.command === "group:create" && entry.args.parentId === "g1",
+        ),
+      ).toBe(true);
+      expect(store.detailsOpen()).toBe(true);
+      expect(store.selectedId()).toBe("g-new");
+      expect(store.pendingRenameId()).toBe("g-new");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("asks before deleting a group and can keep its tabs", async () => {
+    const { initialState } = hiddenTabFixture();
+    const { store, sent, cleanup } = createTestStore(initialState);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+      const group = store.tree()?.nodes.g1;
+      if (!group || group.kind !== "group") throw new Error("missing group");
+
+      store.requestDeleteGroup(group, false);
+
+      expect(confirm).toHaveBeenCalledWith(
+        'Delete “Work” and keep its 1 tab?',
+      );
+      await vi.waitFor(() => {
+        expect(
+          sent.some(
+            (entry) =>
+              entry.command === "group:delete" &&
+              entry.args.mode === "reparent" &&
+              entry.args.closeTabs === false,
+          ),
+        ).toBe(true);
+      });
+    } finally {
+      confirm.mockRestore();
       cleanup();
     }
   });

@@ -247,15 +247,49 @@ export function createSidebarStore(api: SidebarApi) {
     });
   }
 
-  async function createGroup(parentId: NodeId | null = null): Promise<void> {
+  function collapseGroupChildren(groupId: NodeId): void {
     const key = windowKey();
     if (!key) return;
+    void runCommand("group:collapse", {
+      windowKey: key,
+      groupId,
+      collapsed: true,
+      scope: "descendants",
+    });
+  }
+
+  function collapseAllGroups(groupId: NodeId): void {
+    const key = windowKey();
+    if (!key) return;
+    void runCommand("group:collapse", {
+      windowKey: key,
+      groupId,
+      collapsed: true,
+      scope: "all",
+    });
+  }
+
+  async function createGroup(
+    parentId: NodeId | null = null,
+  ): Promise<NodeId | null> {
+    const key = windowKey();
+    if (!key) return null;
     const result = await runCommand("group:create", {
       windowKey: key,
       parentId,
     });
     const id = result.ok ? extractNodeId(result.data) : null;
     if (id) setSelectedId(id);
+    return id;
+  }
+
+  async function createSubgroup(parentId: NodeId): Promise<NodeId | null> {
+    const id = await createGroup(parentId);
+    if (!id) return null;
+    setDetailsOpen(true);
+    setSelectedId(id);
+    setPendingRenameId(id);
+    return id;
   }
 
   async function createTab(parentId: NodeId | null = null): Promise<void> {
@@ -305,6 +339,42 @@ export function createSidebarStore(api: SidebarApi) {
       mode: closeTabs ? "delete" : "reparent",
       closeTabs,
     });
+  }
+
+  function requestDeleteGroup(group: GroupNode, closeTabs: boolean): void {
+    const count = descendantTabCount(group.id);
+    const threshold = settings().behavior.closeGroupConfirmThreshold;
+    const warning =
+      count > 0 && closeTabs
+        ? `Delete “${group.title}”? This closes ${count} tab${
+            count === 1 ? "" : "s"
+          } in the group.`
+        : count > 0
+          ? `Delete “${group.title}” and keep its ${count} tab${
+              count === 1 ? "" : "s"
+            }?`
+          : `Delete “${group.title}”?`;
+    if (!window.confirm(warning)) return;
+    if (
+      closeTabs &&
+      count > 0 &&
+      count > threshold &&
+      !window.confirm(
+        `“${group.title}” contains ${count} tabs. Permanently close all of them?`,
+      )
+    ) {
+      return;
+    }
+    deleteGroup(group.id, closeTabs);
+  }
+
+  function editGroup(groupId: NodeId): void {
+    const group = tree()?.nodes[groupId];
+    if (!group || !isGroup(group)) return;
+    setDetailsOpen(true);
+    setSelectedId(groupId);
+    setPendingRenameId(groupId);
+    setScrollTarget({ nodeId: groupId, focus: false });
   }
 
   function moveNode(
@@ -529,12 +599,17 @@ export function createSidebarStore(api: SidebarApi) {
     select,
     selectRelative,
     toggleGroup,
+    collapseGroupChildren,
+    collapseAllGroups,
     createGroup,
+    createSubgroup,
     createTab,
     renameGroup,
     setGroupColor,
     setGroupDetached,
     deleteGroup,
+    requestDeleteGroup,
+    editGroup,
     moveNode,
     activateTab,
     closeTab,

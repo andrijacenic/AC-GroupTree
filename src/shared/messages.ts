@@ -121,6 +121,7 @@ export interface SetGroupCollapsedArgs {
   windowKey: WindowKey;
   groupId: NodeId;
   collapsed: boolean;
+  scope?: "group" | "descendants" | "all";
 }
 
 export interface DeleteGroupArgs {

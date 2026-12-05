@@ -18,6 +18,7 @@ import {
   UnloadedIcon,
 } from "./Icons";
 import GroupPicker from "./GroupPicker";
+import GroupContextMenu from "./GroupContextMenu";
 
 type DropPosition = "before" | "after" | "into";
 type RowDragEvent = DragEvent & { currentTarget: HTMLDivElement };
@@ -44,6 +45,11 @@ export default function TreeView(props: TreeViewProps) {
   let dragId: string | null = null;
   const [overId, setOverId] = createSignal<string | null>(null);
   const [dropPosition, setDropPosition] = createSignal<DropPosition>("before");
+  const [groupMenu, setGroupMenu] = createSignal<{
+    group: GroupNode;
+    x: number;
+    y: number;
+  } | null>(null);
 
   function tagColorFor(tag: string): string {
     return store.tagRegistry()[tag]?.color ?? tagColor(tag);
@@ -98,6 +104,26 @@ export default function TreeView(props: TreeViewProps) {
   function handleContextMenu(event: MouseEvent): void {
     const target = event.target;
     if (!(target instanceof Element)) return;
+    if (target.closest(".tn-context-menu")) {
+      event.preventDefault();
+      return;
+    }
+    const groupRow = target.closest<HTMLElement>(".tn-group-row");
+    if (groupRow) {
+      event.preventDefault();
+      event.stopPropagation();
+      const nodeId = groupRow.id.startsWith("tn-node-")
+        ? groupRow.id.slice("tn-node-".length)
+        : "";
+      const node = store.tree()?.nodes[nodeId];
+      if (!node || node.kind !== "group") return;
+      const rect = groupRow.getBoundingClientRect();
+      const x = event.clientX || rect.left + 24;
+      const y = event.clientY || rect.top + rect.height / 2;
+      store.select(node.id);
+      setGroupMenu({ group: node, x, y });
+      return;
+    }
     const row = target.closest<HTMLElement>(".tn-tab-row");
     if (!row) return;
     const nodeId = row.id.startsWith("tn-node-")
@@ -217,6 +243,7 @@ export default function TreeView(props: TreeViewProps) {
         }}
         style={rowStyle()}
         role="treeitem"
+        aria-haspopup="menu"
         aria-level={props.depth + 1}
         aria-selected={store.selectedId() === group.id}
         aria-expanded={!group.collapsed}
@@ -468,6 +495,21 @@ export default function TreeView(props: TreeViewProps) {
             store={store}
             tab={tab()}
             onClose={() => store.closeGroupPicker()}
+          />
+        )}
+      </Show>
+      <Show when={groupMenu()}>
+        {(menu) => (
+          <GroupContextMenu
+            store={store}
+            group={menu().group}
+            x={menu().x}
+            y={menu().y}
+            onClose={() => {
+              const groupId = menu().group.id;
+              setGroupMenu(null);
+              document.getElementById(`tn-node-${groupId}`)?.focus();
+            }}
           />
         )}
       </Show>

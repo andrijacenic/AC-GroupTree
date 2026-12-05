@@ -402,6 +402,8 @@ Components are rendered with a fake port client that supplies a deterministic sn
 | C-ACT-009 | Click new group | `group.create` command sent. |
 | C-ACT-010 | Click new subgroup | `group.create` with parent ID sent. |
 | C-ACT-011 | Click header new tab | `tab.create` command sent. |
+| C-ACT-012 | Collapse all children | Every descendant group collapses, the parent stays expanded, and sibling groups are unchanged. |
+| C-ACT-013 | Collapse all groups | Every group in the window collapses, including nested groups. |
 
 ### 6.3 Drag reducer
 
