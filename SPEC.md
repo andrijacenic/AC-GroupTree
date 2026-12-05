@@ -4,10 +4,10 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Draft v0.1 |
+| Status | Draft v0.2 |
 | Date | 2026-12-05 |
 | Working name | TabNest |
-| Target browser | Firefox 139+ desktop |
+| Target browser | Firefox 161+ desktop. Tested on 161.0 release and 162.0b5 Developer Edition. |
 | Extension platform | Manifest V3 |
 | Primary UI | Firefox sidebar |
 | Repository | `/home/andrijacenic/Documents/Development/TabExtention` |
@@ -22,7 +22,7 @@ These are the decisions that shape the product. The recommended defaults are use
 | --- | --- | --- | --- |
 | D1 | How native groups map to the recursive tree | Top-level tree groups are real native tab groups. Nested groups are extension-owned and shown in the sidebar. | This is the only design that preserves native group behaviour while allowing true recursion. |
 | D2 | Primary tree surface | Firefox sidebar, with optional toolbar popup for quick search later. | WebExtensions cannot render inside the native tab strip. |
-| D3 | Behaviour when Firefox native vertical tabs are enabled | TabNest replaces the native vertical-tabs panel while its sidebar is open. TabNest shows every tab, not only grouped tabs. | Firefox allows one sidebar panel at a time. |
+| D3 | Behaviour when Firefox native vertical tabs are enabled | TabNest opens as an adjacent sidebar panel while the native vertical tab strip stays visible. TabNest shows every tab, not only grouped tabs. | Live testing on Firefox 161 and 162 confirmed that both panels can be visible at once. The extension cannot hide the native vertical tab strip. |
 | D4 | Tab tag scope | Tab instance by default, with an option to apply the tag to every tab with the same URL. | Tab-instance tags follow the user's mental model and survive restore through the sessions API. |
 | D5 | Search scope | Current window by default, with a "search all windows" toggle. | Keeps the common case fast and predictable. |
 | D6 | Visual language | Match Firefox 161 Nova by default, with a Classic appearance option. | The installed Firefox uses Nova design tokens. |
@@ -32,6 +32,8 @@ These are the decisions that shape the product. The recommended defaults are use
 | D10 | Framework | React + TypeScript + Vite, Vitest, Testing Library, fast-check, Selenium for end-to-end tests. | Familiar, well supported, and testable. |
 
 The top five questions for the product owner are collected in [section 14](#14-open-questions).
+
+The M0 feasibility spike is complete. It validated session persistence and native vertical-tab coexistence, and it corrected the earlier assumption that TabNest would replace the native vertical tab strip. See [`docs/SPIKE-RESULTS.md`](docs/SPIKE-RESULTS.md).
 
 ---
 
@@ -144,7 +146,7 @@ The following table is based on Firefox 161, the installed browser, and the MDN 
 | Render inside the native tab strip | No | Extensions cannot modify browser chrome. |
 | Style or hide the native tab strip | No | Requires unsupported `userChrome.css`. |
 | Add a sidebar | Yes | `sidebar_action` manifest key and `sidebarAction` API. |
-| Show two sidebars at once | No | Firefox shows one sidebar panel at a time. Native vertical tabs occupy that panel. |
+| Show native vertical tabs and an extension sidebar at once | Yes | In the revamped sidebar, the native vertical tab strip stays in the main column and one tool panel opens beside it. Opening another tool replaces that tool panel, not the native tab strip. |
 | Detect native tab orientation | No | No public API exposes whether tabs are horizontal or vertical. |
 | Persist per-tab data across restore | Yes | `sessions.setTabValue` and `sessions.getTabValue`. The sessions documentation explicitly mentions tab grouping as a use case. |
 | Read the active theme | Yes | `theme.getCurrent()` and `theme.onUpdated` without the `theme` permission. |
@@ -168,17 +170,28 @@ The recommended design embraces this. Native groups become the top level of the 
 
 ### 6.3 Sidebar and vertical tabs
 
-Firefox 136 introduced native vertical tabs. Vertical tabs are a sidebar panel. Firefox displays one sidebar panel per window at a time.
+Firefox 136 introduced native vertical tabs. In the revamped sidebar, the native vertical tab strip lives in the main sidebar column. Extension sidebars open in an adjacent tool panel.
+
+Live testing on Firefox 161 and Firefox 162 Beta confirmed the actual behaviour:
+
+- With `sidebar.verticalTabs=true`, the native vertical tab strip stays visible at about 249px wide on a 1366px window.
+- Opening the TabNest sidebar adds an adjacent panel at about 340px wide.
+- Both panels are visible at the same time.
+- Opening another sidebar tool, such as Bookmarks, replaces the TabNest tool panel, but the native vertical tab strip stays visible.
+- In horizontal tabs mode, the native tab strip stays at the top and the TabNest panel opens on the side.
 
 Consequences:
 
-- When native vertical tabs are enabled, opening the TabNest sidebar replaces the native vertical-tabs panel.
-- TabNest therefore has to show all tabs, not only grouped tabs, to serve as a usable vertical tab list.
-- When native vertical tabs are disabled, the native horizontal tab strip stays visible and TabNest acts as an auxiliary tree.
-- The extension cannot programmatically switch between horizontal and vertical native tabs. The user controls that in Firefox settings.
-- The extension can detect whether its own sidebar is open by keeping a long-lived runtime port from the sidebar document. If the port disconnects, the sidebar was closed or replaced.
+- TabNest does not replace native vertical tabs. It coexists with them.
+- The sidebar should be designed for a narrow adjacent panel, not for the full width of the window.
+- TabNest still shows every tab, because the user may collapse or hide the native strip and because the tree is the primary place for nested groups.
+- The extension cannot force the native vertical tab strip to hide or to appear.
+- The extension can detect whether its own sidebar is open by keeping a long-lived runtime port from the sidebar document. If the port disconnects, the tool panel was closed or replaced by another tool.
+- The layout is the same in principle for horizontal and vertical native tabs. The difference is where Firefox draws the native tab strip.
 
-This is the only supported way to deliver a vertical tree that also works in horizontal mode.
+The screenshots in [`docs/assets/`](docs/assets/) show both layouts.
+
+This is the supported way to deliver a recursive tree that works in both orientations.
 
 ### 6.4 Persistence
 
@@ -226,7 +239,7 @@ Everything else in the request is achievable:
 - Recursive groups: yes, in extension state and sidebar.
 - Groups inside groups: yes, in the tree.
 - Native group look and feel: yes, through theme tokens and custom CSS.
-- Vertical and horizontal tab layouts: yes, with the sidebar replacement behaviour described above.
+- Vertical and horizontal tab layouts: yes. Native vertical tabs stay visible and TabNest opens beside them.
 - Tags on tabs and groups: yes.
 - Search by tags and titles: yes.
 - Automated tests: yes, with the strategy in `docs/TEST-PLAN.md`.
@@ -331,7 +344,7 @@ Use the sidebar as a complete tab strip, like Sidebery or Tree Style Tab. Hide o
 | Native look and feel | High | Medium | High | High |
 | Tags and search | Yes | Yes | Partial | Yes |
 | Horizontal native tabs | Yes | Yes | Yes | Duplicate UI |
-| Vertical native tabs | Replacement mode | Replacement mode | Native only | Replacement mode |
+| Vertical native tabs | Side-by-side panel | Side-by-side panel | Native only | Side-by-side or hidden |
 | Native sync complexity | High | Low | Low | Medium |
 | Data-loss risk on uninstall | Nested metadata lost | All groups lost | Low | All groups lost |
 | Effort | Medium-high | Medium | Low | High |
@@ -423,19 +436,20 @@ Expected behaviour:
 
 ### 8.5 Vertical native tabs
 
-When the user enables Firefox vertical tabs, the native tab strip moves into the sidebar. TabNest cannot be shown at the same time as the native vertical-tabs panel.
+When the user enables Firefox vertical tabs, the native tab strip moves into the sidebar. The revamped sidebar keeps that strip visible in its main column and opens TabNest in an adjacent tool panel.
 
 Recommended behaviour:
 
 - The user opens TabNest from the sidebar tool list.
-- TabNest replaces the native vertical-tabs panel.
-- TabNest shows every tab in the window, including loose tabs, so it functions as a complete vertical tab list.
+- The native vertical tab strip remains visible.
+- TabNest opens beside it, at about 340px by default on a 1366px window.
+- TabNest shows every tab in the window, including loose tabs, so it can function as a complete vertical overview.
 - The tree adds recursion, tags, and search on top of that list.
-- The sidebar header includes a "new tab" action and the standard tab actions.
-- If the user switches back to the native vertical-tabs panel, the TabNest sidebar closes. State is preserved.
+- The user can resize the TabNest panel with Firefox's sidebar splitter.
+- If the user opens another sidebar tool, TabNest closes and the other tool appears in the same tool panel. The native vertical tab strip stays visible.
 - If the user disables vertical tabs, the native horizontal strip returns and the TabNest sidebar can remain open as an auxiliary tree.
 
-TabNest cannot force this switch. The onboarding flow explains where to find vertical tabs and how to choose TabNest in the sidebar tool list.
+Because both the native vertical list and the TabNest tree can be visible, the TabNest layout must stay compact. The responsive rules in section 8.6 apply. The extension should not attempt to hide or restyle the native vertical tab strip.
 
 ### 8.6 Narrow and wide sidebar
 
@@ -1274,7 +1288,7 @@ First-run panel content:
 5. A link to settings.
 6. A "Don't show again" checkbox.
 
-If native vertical tabs are enabled, add a note: "You are using Firefox vertical tabs. TabNest replaces the vertical tab panel while it is open. Use the sidebar tool menu to switch back."
+If native vertical tabs are enabled, add a note: "Firefox keeps its vertical tab strip visible. TabNest opens beside it. Resize or close either panel as needed."
 
 ### 10.13 Status bar
 
@@ -1534,7 +1548,7 @@ Custom group iconography should not copy Firefox's proprietary SVG assets. Use s
 | --- | --- |
 | FR-U1 | Render a sidebar per window. |
 | FR-U2 | Work when native tabs are horizontal. |
-| FR-U3 | Replace the native vertical-tabs panel when the TabNest sidebar is open and vertical tabs are enabled. |
+| FR-U3 | Open beside the native vertical-tabs strip when the TabNest sidebar is shown and vertical tabs are enabled. |
 | FR-U4 | Match Firefox tab and group appearance. |
 | FR-U5 | Follow the active Firefox theme and system contrast settings. |
 | FR-U6 | Offer density and group-label style settings. |
@@ -1583,7 +1597,7 @@ Custom group iconography should not copy Firefox's proprietary SVG assets. Use s
 | NFR-5 | No unhandled promise rejections in normal operation. |
 | NFR-6 | WCAG 2.1 AA for the sidebar and options page. |
 | NFR-7 | No network access, telemetry, or remote code. |
-| NFR-8 | Works on Firefox 139 and later desktop, Linux, macOS, and Windows. |
+| NFR-8 | Works on Firefox 161 and later desktop, Linux, macOS, and Windows. Firefox 139 to 160 is untested. |
 | NFR-9 | UI strings are externalized for future translation. |
 | NFR-10 | Core domain code has at least 90% line and branch coverage. |
 | NFR-11 | Every browser API call has an injectable fake for tests. |
@@ -1614,10 +1628,11 @@ Is a Firefox sidebar acceptable as the primary tree? It is the only surface that
 
 ### Q3. Vertical tabs behaviour
 
-When native vertical tabs are enabled, Firefox shows one sidebar panel at a time. Is it acceptable for TabNest to replace the native vertical-tabs panel while its sidebar is open?
+Firefox keeps native vertical tabs visible and opens the TabNest sidebar as an adjacent panel. Both lists are visible at the same time. Is that acceptable?
 
-- **Recommended:** yes. TabNest shows every tab and adds hierarchy, tags, and search.
-- Alternative: keep native vertical tabs and use a separate popup or window for the tree. Less integrated.
+- **Recommended:** yes. TabNest adds hierarchy, tags, and search without trying to replace the native list. The user can resize or close the TabNest panel.
+- Alternative: design a compact "focus mode" that reduces the TabNest panel to a narrow tree while the native list stays open. More work, added later.
+- Alternative: instruct the user to collapse the native vertical tab strip with Firefox's own sidebar controls. The extension cannot do this programmatically.
 
 ### Q4. Tab tag scope
 
@@ -1702,19 +1717,24 @@ Should a search for a group tag return tabs inside that group?
 
 Estimates assume one developer working part-time. They are rough and should be revised after the feasibility spike.
 
-### M0. Feasibility spike (2 to 3 days)
+### M0. Feasibility spike (complete)
 
-Prove the risky assumptions before building the full product.
+The spike was run on 2026-12-05 with Firefox 161.0 release and Firefox 162.0b5 Developer Edition. Results are in [`docs/SPIKE-RESULTS.md`](docs/SPIKE-RESULTS.md).
 
-- Build a minimal MV3 extension with a sidebar and `tabs`, `tabGroups`, `sessions`, `storage` permissions.
-- Create a native group and add tabs from the sidebar.
-- Verify `tabs.onUpdated` with `changeInfo.groupId`, `tabGroups` events, and event ordering.
-- Verify `sessions.setTabValue` survives a full browser restart with session restore.
-- Verify the TabNest sidebar replaces the native vertical-tabs panel when `sidebar.verticalTabs` is true.
-- Verify Selenium can install the extension temporarily and inspect both the extension and chrome context.
-- Verify a native group can be created from chrome context with `gBrowser.addTabGroup` for tests.
+Validated:
 
-**Exit criteria:** a short report with go/no-go for each assumption and any fallback needed.
+- `sessions.setTabValue` survives a full browser restart with session restore.
+- Native vertical tabs and the TabNest sidebar are visible side by side.
+- Opening another sidebar tool replaces the TabNest panel but keeps the native vertical strip.
+- Selenium can install the extension temporarily and inspect chrome context.
+- Chrome context can create native groups with `gBrowser.addTabGroup`.
+- `tabs.group` silently unpins pinned tabs, so the guard is mandatory.
+
+Open items carried into M2:
+
+- Group events can be delayed or incomplete. Use a debounced full snapshot reconciliation.
+- Native group IDs were stable in one restart but are still treated as unstable.
+- Split-view behaviour is not yet tested.
 
 ### M1. Core domain model (1 week)
 
@@ -1801,7 +1821,7 @@ Total: roughly 6 to 8 weeks part-time. The core risk is native reconciliation, n
 | Native group sync enters an event loop | Medium | High | Async queue, expected snapshots, debounce, idempotent projection, scenario tests. |
 | Native group IDs change after restart | High | Medium | Sessions tab UUIDs, Jaccard matching, title and position fallback, repair banner. |
 | Sessions values do not survive full restart | Medium | High | Verify in M0. Fall back to URL and position fingerprints. |
-| Sidebar conflicts with native vertical tabs | High | Medium | Replacement mode, onboarding explanation, optional quick-search popup. |
+| Sidebar and native vertical tabs reduce page width | High | Medium | Compact responsive layout, resizable panel, onboarding guidance, optional focus mode later. |
 | Native drag inside a nested group is ambiguous | High | Medium | Deterministic adoption rules, sidebar-first nested editing, user documentation. |
 | Pinned tabs are silently unpinned by `tabs.group` | Medium | High | Guard all grouping commands, require confirmation, test. |
 | Split-view pairs are separated | Medium | Medium | Atomic pair handling, rejection rules, test. |
@@ -1856,11 +1876,13 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
 3. Add a tab to a nested group and verify native order.
 4. Create, rename, and ungroup a native group outside TabNest and verify adoption.
 5. Restart Firefox and verify tree, tags, and native group mapping.
-6. Run with native vertical tabs enabled and verify the TabNest sidebar replaces the native panel.
+6. Run with native vertical tabs enabled and verify the TabNest sidebar opens beside the native strip without replacing it.
 7. Run with native horizontal tabs and verify coexistence.
 8. Search across windows, activate a result, and verify the correct tab is focused.
 9. Tag a tab, restart, and verify the tag persists.
 10. Export, clear, and import data.
+11. Pin a tab, attempt to group it, cancel, then confirm the unpin and verify undo.
+12. Create groups from the extension and from chrome context, then verify the tree converges despite delayed or missing group events.
 
 ### 17.5 Manual QA matrix
 
@@ -1910,7 +1932,7 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
   "browser_specific_settings": {
     "gecko": {
       "id": "tabnest@local",
-      "strict_min_version": "139.0"
+      "strict_min_version": "161.0"
     }
   },
   "permissions": [

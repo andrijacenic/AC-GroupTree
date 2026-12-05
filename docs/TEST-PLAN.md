@@ -49,7 +49,8 @@ The test pyramid is intentionally top-light. Most behaviour is covered by unit a
 
 - Node.js 22 LTS or later.
 - npm 10 or later.
-- Firefox 139 or later. The development machine currently has Firefox 161.
+- Firefox 161 or later. The development machine currently has Firefox 161. Firefox 139 to 160 is untested.
+- Firefox Developer Edition or Nightly for restart-persistence tests. Release Firefox rejects persistent unsigned installs.
 - geckodriver matching Firefox.
 - `web-ext` CLI.
 - xvfb on Linux for end-to-end tests.
@@ -493,6 +494,8 @@ The token is generated at build time and passed to the test process. The harness
 ### 7.2 Setup
 
 ```js
+process.env.MOZ_REMOTE_ALLOW_SYSTEM_ACCESS = "1";
+
 import { Builder } from "selenium-webdriver";
 import firefox from "selenium-webdriver/firefox.js";
 
@@ -520,10 +523,10 @@ await driver.setContext("chrome");
 const nativeState = await driver.executeScript(`
   const gBrowser = window.gBrowser;
   return {
-    tabs: [...gBrowser.tabs].map(t => ({
+    tabs: [...gBrowser.tabs].map((t, index) => ({
       label: t.label,
       groupId: t.group ? t.group.id : -1,
-      index: t._tPos,
+      index,
     })),
     groups: [...gBrowser.tabGroups].map(g => ({
       id: g.id,
@@ -535,7 +538,35 @@ const nativeState = await driver.executeScript(`
 `);
 ```
 
-The actual DOM property names may differ. The M0 spike will record the correct accessors and update this harness.
+The M0 spike confirmed these accessors with one caveat: chrome group IDs are strings such as `"1796476757140-50"`, while the WebExtension API uses numeric IDs such as `1796476757140050`. `t._tPos` was null in headless mode, so use the array index or the extension API for ordering.
+
+Restart-persistence tests need a persistent extension install. Release Firefox rejects unsigned persistent installs. Use Developer Edition or Nightly and install through the AddonManager:
+
+```js
+await driver.setContext("chrome");
+await driver.executeScript(`
+  return (async () => {
+    const { AddonManager } = ChromeUtils.importESModule(
+      "resource://gre/modules/AddonManager.sys.mjs"
+    );
+    const { FileUtils } = ChromeUtils.importESModule(
+      "resource://gre/modules/FileUtils.sys.mjs"
+    );
+    const install = await AddonManager.getInstallForFile(
+      new FileUtils.File(arguments[0])
+    );
+    return await new Promise((resolve) => {
+      install.addListener({
+        onInstallEnded: (inst, addon) => resolve({ id: addon.id }),
+        onInstallFailed: (inst, error) => resolve({ error: String(error) }),
+      });
+      install.install();
+    });
+  })();
+`, "/abs/path/tabnest-test.xpi");
+```
+
+The extension sidebar command ID follows the pattern `<extension id with @ replaced by _>-sidebar-action`. For `tabnest-test@local`, it is `tabnest-test_local-sidebar-action`. Use this with `SidebarController.show()` in chrome-context tests.
 
 ### 7.3 Scenarios
 
@@ -650,18 +681,24 @@ Expected:
 Steps:
 
 1. Launch with `sidebar.verticalTabs=true`.
-2. Confirm the native vertical tabs panel is visible.
+2. Confirm the native vertical tab strip is visible.
 3. Open the TabNest sidebar.
 4. Query the sidebar DOM and native state.
+5. Open the Bookmarks sidebar.
+6. Query the native state again.
 
 Expected:
 
-- TabNest replaces the native vertical-tabs panel.
+- The native vertical tab strip stays visible.
+- The TabNest panel opens beside it.
+- Both are visible at the same time.
 - All tabs are listed, including loose tabs.
 - Pinned tabs are at the top.
 - Group nesting is visible.
-- The native panel is not visible at the same time.
-- Closing TabNest restores the native vertical-tabs panel.
+- The TabNest panel is about 340px wide by default on a 1366px window.
+- The native vertical strip is about 249px wide.
+- Opening Bookmarks replaces the TabNest tool panel but does not remove the native vertical tab strip.
+- Closing TabNest leaves the native vertical tab strip visible.
 
 #### I-009. Horizontal tabs mode
 
@@ -781,6 +818,41 @@ Expected:
 - No duplicate state or duplicate native groups.
 - The sidebar receives a fresh snapshot on reconnect.
 
+#### I-017. Event timing and snapshot reconciliation
+
+Steps:
+
+1. Create a group from two tabs through the extension API.
+2. Read events after 400ms.
+3. Read the native snapshot after 2 seconds.
+4. Repeat the operation from chrome context with `gBrowser.addTabGroup`.
+
+Expected:
+
+- The tree converges to the correct group membership in both cases.
+- A missing `tabs.updated` event for one tab does not leave the tree stale.
+- A delayed `tabGroups.onCreated` event does not duplicate the group.
+- The reconciler uses the full snapshot, not event replay alone.
+
+This test is based on the M0 finding that group events can be incomplete or delayed.
+
+#### I-018. Pinned tab grouping guard
+
+Steps:
+
+1. Pin a tab.
+2. Attempt to move it into a group through the UI.
+3. Cancel the confirmation.
+4. Attempt again and confirm the unpin.
+5. Undo.
+
+Expected:
+
+- The first attempt leaves the tab pinned and at the root.
+- The second attempt unpins, groups, and moves the tab.
+- Undo restores the pinned state and root position.
+- The command layer rejects grouping a pinned tab without an explicit `allowUnpin` flag.
+
 ### 7.4 End-to-end stability rules
 
 - Each scenario gets a fresh Firefox profile unless the scenario is explicitly a restart test.
@@ -803,7 +875,7 @@ Expected:
 
 - [ ] Horizontal native tabs, sidebar left.
 - [ ] Horizontal native tabs, sidebar right.
-- [ ] Vertical native tabs, TabNest replaces the panel.
+- [ ] Vertical native tabs, TabNest opens beside the native strip.
 - [ ] Switch from vertical to horizontal while TabNest is open.
 - [ ] Sidebar widths 180px, 240px, 320px, 480px, 600px.
 - [ ] Window resized to minimum width.
@@ -1115,7 +1187,7 @@ Target duration: under 20 minutes.
 ### 14.2 Release gate
 
 - All merge gates pass.
-- End-to-end scenarios I-001 through I-016 pass.
+- End-to-end scenarios I-001 through I-018 pass.
 - Manual QA checklist complete.
 - Performance targets met.
 - No critical or high security findings.
@@ -1329,12 +1401,16 @@ The exact chrome-context property names must be confirmed in M0. The test harnes
 
 ## 16. Test plan status
 
-This plan is ready to execute once the codebase exists. The first implementation step is the M0 feasibility spike described in [docs/FEASIBILITY.md](FEASIBILITY.md). The spike validates the riskiest browser assumptions before the unit and integration suites are built out.
+The M0 spike was completed on 2026-12-05. The plan has been updated with its findings, which are recorded in [docs/SPIKE-RESULTS.md](SPIKE-RESULTS.md).
 
-The test plan will be revised after M0 with:
+Confirmed findings applied to this plan:
 
-- Confirmed session persistence behaviour.
-- Confirmed event ordering and event payloads.
-- Confirmed chrome-context accessors for tabs and groups.
-- Confirmed sidebar DOM access method.
-- Confirmed temporary add-on installation on Firefox release.
+- Session values and extension storage survive a full restart with session restore.
+- Group events can be incomplete or delayed. Use a debounced full snapshot reconciliation.
+- Native vertical tabs and the TabNest sidebar are visible side by side.
+- Opening another tool replaces the TabNest panel but keeps the native vertical strip.
+- Chrome context requires `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`.
+- Chrome group IDs are strings, while the WebExtension API uses numbers.
+- The extension sidebar command ID is `<extension id with @ replaced by _>-sidebar-action`.
+- Release Firefox rejects persistent unsigned installs. Use Developer Edition or Nightly for restart tests.
+- `tabs.group` silently unpins pinned tabs. The command layer must require explicit confirmation.

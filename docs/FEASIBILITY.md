@@ -180,16 +180,32 @@ There is no `tab_group` context. TabNest cannot add items to the native tab grou
 
 There is no `onOpened` or `onClosed` event. The practical way to detect sidebar lifetime is a long-lived `runtime.connect` port from the sidebar document. When the document unloads, the port disconnects.
 
-### 3.2 One sidebar panel at a time
+### 3.2 Native vertical tabs and extension sidebars coexist
 
-MDN's Sidebars guide states that Firefox's sidebar provides built-in tools and extension sidebars, and the user selects one to display. Sidebery issues confirm the practical behaviour: native vertical tabs and extension sidebars compete for the same panel.
+The revamped Firefox sidebar keeps the native vertical tab strip in its main column and opens extension sidebars in an adjacent tool panel. This was verified live on Firefox 161.0 release and Firefox 162.0b5 Developer Edition.
 
-This creates the central UX decision:
+Observed layout at 1366x768 with `sidebar.verticalTabs=true`:
 
-- In horizontal tabs mode, the native tab strip is at the top and the TabNest sidebar is an auxiliary tree.
-- In vertical tabs mode, the native tab strip is in the sidebar. Opening TabNest replaces it.
+- Native vertical tab strip: about 249px wide, always visible.
+- TabNest sidebar panel: about 340px wide, opened beside it.
+- Both panels visible at the same time.
+- Opening Bookmarks replaces the TabNest tool panel, but the native vertical tab strip stays visible.
 
-TabNest cannot show two sidebars, cannot move the native vertical tab strip, and cannot hide the native horizontal strip.
+Observed layout with `sidebar.verticalTabs=false`:
+
+- Native horizontal tab strip: about 44px tall at the top.
+- TabNest sidebar panel: about 340px wide on the left.
+- Both visible at the same time.
+
+This means:
+
+- TabNest does not replace native vertical tabs. It coexists with them.
+- Only one tool panel is shown at a time, but the native vertical tab strip is separate from the tool panel.
+- TabNest cannot move, hide, or restyle the native vertical tab strip.
+- The extension sidebar must be compact because it consumes additional width beside the native vertical list.
+- In horizontal mode, the native strip remains the primary tab surface and TabNest is an auxiliary tree.
+
+The screenshots are in `docs/assets/vertical-tabs-with-tabnest.png` and `docs/assets/horizontal-tabs-with-tabnest.png`.
 
 ### 3.3 Native vertical tabs preference
 
@@ -208,8 +224,9 @@ For the product, the extension does not need to know the orientation. It only ne
 
 - The sidebar tree is always vertical.
 - The native strip is observed, not controlled.
-- In vertical mode, the sidebar shows all tabs, so it is a complete vertical list.
+- In vertical mode, both the native vertical list and the TabNest tree can be visible.
 - In horizontal mode, the native strip remains the primary tab list and the sidebar is the tree.
+- The tree should stay useful at widths between 180px and 600px.
 
 ### 3.4 Can an extension detect native vertical tabs?
 
@@ -429,11 +446,16 @@ Options:
 | Method | Works with unsigned builds | Notes |
 | --- | --- | --- |
 | `web-ext run --source-dir dist` | Yes, temporary add-on | Best for development and manual testing. |
-| Selenium `driver.install_addon(path, temporary=True)` | Usually yes | Uses Marionette. Verify on Firefox release. |
-| Firefox profile with an XPI | Requires signing | Not suitable for local unsigned builds. |
+| Selenium `driver.install_addon(path, temporary=True)` | Yes on Firefox 161 release | Verified live. Uses Marionette. |
+| Persistent unsigned install on release Firefox | No | Firefox rejects the unsigned XPI even with `xpinstall.signatures.required=false`. |
+| Persistent unsigned install on Developer Edition or Nightly | Yes | Install through `AddonManager.getInstallForFile` in chrome context. Verified live. |
 | `about:debugging` manual load | Yes, temporary | Not automatable without UI scripting. |
 
-Recommendation: use `web-ext run` for development, and Selenium `install_addon(..., temporary=True)` for end-to-end tests. If release Firefox refuses the temporary add-on, use Firefox Developer Edition or Nightly for the test job.
+Recommendation:
+
+- Use `web-ext run` or Selenium temporary installation for development and most end-to-end tests.
+- Use Firefox Developer Edition or Nightly with a persistent AddonManager install for restart-persistence tests.
+- Set `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1` in the test process environment. Without it, Marionette refuses to switch to chrome context.
 
 ### 7.2 Inspecting native state
 
@@ -450,6 +472,10 @@ Known test hooks in Firefox 161:
 - `gBrowser.addTabGroup(tabs, { label, color })` creates a native group.
 - `gBrowser.tabContainer` exposes tabs and groups.
 - Group objects have `ungroupTabs()` methods.
+- Chrome group IDs are strings such as `"1796476757140-50"`. The WebExtension API exposes numeric IDs such as `1796476757140050`.
+- XUL tab elements do not expose the WebExtension tab ID through `tab.id`. Map tabs by `label` or by using the extension API.
+- Extension sidebar command IDs follow the pattern `<extension id with @ replaced by _>-sidebar-action`. For `tabnest-spike@local`, the command ID is `tabnest-spike_local-sidebar-action`.
+- The extension sidebar loads inside `chrome://browser/content/webext-panels.xhtml` as a nested `<browser id="webext-panels-browser">`. The nested browser can be out of process, so `contentDocument` may be null. Use a harness content script or Marionette frame switching for DOM assertions.
 
 This makes it possible to simulate user actions that happen outside the extension.
 
@@ -536,17 +562,62 @@ The spike is intentionally small. It should take two to three days and answer th
 | A1 | `sessions.setTabValue` survives full browser restart with session restore | Set value, restart, read value | Fingerprint matching by URL, title, position |
 | A2 | `tabs.onUpdated` fires with `changeInfo.groupId` on native group changes | Group and ungroup through native UI, observe events | Poll or use `tabGroups` events plus snapshot diff |
 | A3 | `tabGroups` events fire in a usable order | Log event sequence for create, move, rename, remove | Debounced full reconciliation |
-| A4 | Opening TabNest sidebar replaces native vertical tabs | Set `sidebar.verticalTabs=true`, open TabNest, inspect sidebar | Use a toolbar popup or floating window instead |
+| A4 | Native vertical tabs and the TabNest sidebar can be visible together | Set `sidebar.verticalTabs=true`, open TabNest, inspect sidebar | Use a toolbar popup or floating window instead |
 | A5 | Native group IDs change or stay stable across restart | Create groups, restart, compare IDs | Always use fingerprint matching |
 | A6 | Selenium can install the extension temporarily | `install_addon(..., temporary=True)` | Use `web-ext run` plus manual verification, or Developer Edition |
 | A7 | Selenium chrome context can create native groups | Call `gBrowser.addTabGroup` | Use a second test extension as a driver |
 | A8 | Native tab order can be repaired after nested group edits | Create nested groups, verify native order | Reduce native projection to a read-only mirror |
 | A9 | Pinned tabs are unpinned by `tabs.group` | Try grouping a pinned tab | Block pinned grouping entirely |
 | A10 | Split-view pair moves atomically | Create split view, group one tab, observe | Treat split view as unsupported in v1 |
+| A11 | `tabGroups.onCreated` fires reliably and promptly | Create groups from the extension, from chrome context, and from the UI | Use full snapshot reconciliation after a debounce |
+| A12 | Persistent unsigned install works for restart tests | Install through AddonManager on Developer Edition, restart | Use a signed build or run restart tests manually |
+| A13 | The extension sidebar command ID can be derived for tests | Inspect `SidebarController.sidebars` keys | Open the sidebar through `sidebarAction.open()` from the extension |
+| A14 | `tabs.onUpdated` covers every tab that enters a group | Group tabs from the extension and from chrome context, inspect events | Full snapshot diff after every group event |
 
-### 8.3 Expected outputs
+### 8.3 Live spike results
 
-- A short report with pass/fail for A1 to A10.
+The M0 spike was run on 2026-12-05 with:
+
+- Firefox 161.0 release on Linux.
+- Firefox 162.0b5 Developer Edition on Linux.
+- geckodriver 0.37.1.
+- Selenium WebDriver 4.
+- A minimal MV3 extension with a sidebar, tab and group logging, and a test page.
+
+Results:
+
+| Assumption | Result | Notes |
+| --- | --- | --- |
+| A1 | Pass | Tab values, group values, and extension storage survived a full restart with session restore. The tab UUIDs matched by title. |
+| A2 | Pass with caveat | `tabs.onUpdated` delivered `changeInfo.groupId` for grouped and ungrouped tabs. In one extension-created group, only one of two tabs emitted the event. A full snapshot diff is still required. |
+| A3 | Pass | `tabGroups.onUpdated`, `onRemoved`, and `onMoved` fired with usable payloads. `onCreated` was sometimes delayed or missing for extension-created groups. |
+| A4 | Pass | Native vertical tabs and the TabNest sidebar were visible side by side. Opening Bookmarks replaced the TabNest tool panel but kept the native vertical strip. |
+| A5 | Inconclusive | Native group IDs stayed the same across one restart. The API documentation still says they may change, so fingerprint matching stays in the design. |
+| A6 | Pass | Selenium temporary installation worked on Firefox 161 release. |
+| A7 | Pass | Chrome context created groups with `gBrowser.addTabGroup`. |
+| A8 | Not fully tested | Requires the real projection engine. |
+| A9 | Pass | Grouping a pinned tab silently unpinned it and moved it into the group. The guard is required. |
+| A10 | Not tested | Split view requires more setup. The design keeps the atomic-pair rule. |
+| A11 | Pass with caveat | `tabGroups.onCreated` fired for native-created groups. It was delayed or absent for extension-created groups in one early run, so do not rely on it alone. |
+| A12 | Pass on Developer Edition | Persistent unsigned install through `AddonManager.getInstallForFile` worked on Developer Edition and survived a restart. Release Firefox rejected persistent unsigned install. |
+| A13 | Pass | The command ID `tabnest-spike_local-sidebar-action` opened the extension sidebar from chrome context. |
+| A14 | Pass with caveat | Both tabs emitted `groupId` events in one grouping run, but not in another. Use a debounced full snapshot. |
+
+Additional observations:
+
+- `tabGroups.onCreated` and `tabGroups.onUpdated` can arrive after a short delay. A 50ms debounce is reasonable, but tests should wait for the state, not a fixed sleep.
+- `tabGroups.update` with title, colour, and collapsed state can emit more than one `groups.updated` event, one field at a time.
+- `tabGroups.move` emits `tabs.moved` events for the tabs in the group and then `groups.moved`.
+- `tabs.move` emits one `tabs.moved` event for the directly moved tab.
+- Chrome-context group IDs are strings, while the extension API uses numbers.
+- The extension sidebar consumes about 340px, and the native vertical strip about 249px, on a 1366px window. The page is left with about 777px. This is tight but usable.
+- The native vertical tabs panel has a promotional empty state in a fresh profile. It disappears when tabs are pinned or restored.
+
+The full report is in [`SPIKE-RESULTS.md`](SPIKE-RESULTS.md).
+
+### 8.4 Expected outputs
+
+- A short report with pass/fail for A1 to A14.
 - A recorded event trace for create, move, group, ungroup, rename, and remove.
 - A recommendation on MV3 event page versus MV2 persistent background.
 - A recommendation on whether top-level native projection is stable enough for v1.
@@ -644,9 +715,9 @@ The architecture in `SPEC.md` is feasible with these constraints:
 
 1. Recursive groups live in extension state and render in the sidebar.
 2. Native groups represent the top level only.
-3. The sidebar replaces native vertical tabs while open.
+3. Native vertical tabs and the TabNest sidebar coexist side by side.
 4. Persistence depends on the sessions API, with fingerprint fallback.
 5. Native group IDs must be remapped after restart.
 6. Native drag inside a top-level group is ambiguous for nested subgroups, so the sidebar is the authoritative editing surface.
 
-The highest-risk assumptions are A1, A2, A4, and A5. The M0 spike should validate them before the full implementation begins.
+The highest-risk assumptions were A1, A2, A4, and A5. A1, A2, and A4 passed live testing with caveats. A5 is still treated as unstable because the API documentation says group IDs may change. The M0 findings are recorded in `SPIKE-RESULTS.md`.

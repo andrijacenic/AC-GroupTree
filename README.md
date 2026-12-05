@@ -6,12 +6,13 @@ TabNest extends Firefox's native tab groups into a folder tree. A group can cont
 
 ## Status
 
-**Specification phase. No application code yet.**
+**Specification phase. The M0 live spike is complete. No product code yet.**
 
 The current deliverables are:
 
 - [SPEC.md](SPEC.md): product and technical specification.
 - [docs/FEASIBILITY.md](docs/FEASIBILITY.md): Firefox API research and the M0 spike checklist.
+- [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md): live Firefox results for the riskiest assumptions.
 - [docs/TEST-PLAN.md](docs/TEST-PLAN.md): unit, property, component, end-to-end, manual, performance, and accessibility test plan.
 
 ## The core constraint
@@ -24,7 +25,7 @@ The recommended design:
 - Nested groups exist only in the TabNest sidebar.
 - Tabs stay real browser tabs.
 - The sidebar shows the full hierarchy, tags, and search.
-- When Firefox native vertical tabs are enabled, TabNest replaces the vertical-tabs panel while its sidebar is open.
+- When Firefox native vertical tabs are enabled, the native vertical tab strip stays visible and TabNest opens as an adjacent sidebar panel.
 
 See [SPEC.md section 6](SPEC.md#6-feasibility-analysis) for the evidence and [section 7](SPEC.md#7-design-options) for the alternatives.
 
@@ -34,7 +35,7 @@ The full list is in [SPEC.md section 14](SPEC.md#14-open-questions). The top fiv
 
 1. **Native mapping:** top-level native groups with nested sidebar-only groups, or all-virtual groups? Recommended: top-level native.
 2. **Primary UI:** Firefox sidebar, or a floating window or full-page dashboard? Recommended: sidebar.
-3. **Vertical tabs:** is replacing the native vertical-tabs panel while TabNest is open acceptable? Recommended: yes.
+3. **Vertical tabs:** is a side-by-side layout with native vertical tabs plus the TabNest panel acceptable? Recommended: yes. The extension cannot hide the native strip.
 4. **Tab tags:** tag the tab instance, the URL, or both? Recommended: tab instance by default, with a URL option.
 5. **Search scope:** current window or all windows by default? Recommended: current window, with an all-windows toggle.
 
@@ -42,21 +43,27 @@ If no answer is given, the recommended default is used.
 
 ## Proposed stack
 
-- Manifest V3, Firefox 139+.
+- Manifest V3, Firefox 161+. Tested on 161.0 release and 162.0b5 Developer Edition.
 - React + TypeScript + Vite.
 - Vitest + Testing Library + fast-check.
 - Selenium WebDriver + geckodriver for real-Firefox tests.
 - `web-ext` for development builds and packaging.
 - Plain CSS with design tokens rather than a utility framework.
 
-## Next step
+## What the live spike proved
 
-Run the M0 feasibility spike described in [docs/FEASIBILITY.md section 8](docs/FEASIBILITY.md#8-m0-spike-checklist). It validates the four assumptions that could invalidate the architecture:
+The M0 spike was run on Firefox 161 release and Firefox 162 Beta on 2026-12-05. It validated the architecture and corrected one assumption:
 
 1. `sessions.setTabValue` survives a full browser restart with session restore.
-2. `tabs.onUpdated` exposes group changes reliably.
-3. The TabNest sidebar replaces native vertical tabs.
-4. Native group IDs can be remapped after restart.
+2. `tabs.onUpdated` exposes group changes, but not always for every tab. A full snapshot diff is still required.
+3. Native vertical tabs and the TabNest sidebar are visible side by side. TabNest does not replace the native vertical tab strip.
+4. Persistent unsigned install works on Firefox Developer Edition through the AddonManager. Release Firefox rejects it.
+
+The evidence is in [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md), with screenshots in [docs/assets](docs/assets).
+
+## Next step
+
+Turn the spike into the M1 core domain model: tree operations, projection, tags, search, persistence, and property tests. See [SPEC.md section 15](SPEC.md#15-milestones).
 
 ## Local prerequisites
 
