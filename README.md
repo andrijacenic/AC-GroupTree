@@ -16,7 +16,7 @@ search live in the sidebar.
 ![Firefox 161+](https://img.shields.io/badge/Firefox-161%2B-ff7139)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-7c3aed)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
-![Status](https://img.shields.io/badge/status-release%20candidate-lightgrey)
+[![Status](https://img.shields.io/badge/status-released-brightgreen)](https://github.com/andrijacenic/AC-GroupTree/releases/tag/v1.0.0)
 
 ## Highlights
 
@@ -85,7 +85,9 @@ NATIVE_TABS=show npm run start:tabstrip  # keep native tabs beside AC-GroupTree
 
 Temporary add-ons must be loaded again after Firefox restarts. Persistent
 unsigned installs require Developer Edition or Nightly. Once the AMO listing is
-live, the signed build installs normally in release Firefox. See the
+live, the signed build installs normally in release Firefox. Unsigned build
+artifacts are attached to the [v1.0.0 release](https://github.com/andrijacenic/AC-GroupTree/releases/tag/v1.0.0).
+See the
 [installation guide](docs/INSTALL.md) for profile options, native-tab mode,
 updates, undo steps, and troubleshooting.
 
@@ -121,8 +123,9 @@ and keyboard shortcut.
 
 ## Project status
 
-AC-GroupTree is being prepared for a public addons.mozilla.org release. It
-targets Firefox 161+ and is built with SolidJS, TypeScript 7, and Vite.
+AC-GroupTree 1.0.0 is released on GitHub. The public addons.mozilla.org listing
+is pending review. It targets Firefox 161+ and is built with SolidJS,
+TypeScript 7, and Vite.
 `npm run verify` covers typechecking, 170 unit and integration tests, and a
 production build. GitHub Actions also runs the full Selenium suite in real
 Firefox.

@@ -15,8 +15,9 @@ updates, and uninstall steps.
 The add-on uses the extension ID `acgrouptree@andrijacenic.github.io`. It is a new
 ID, so it installs separately from the old TabNest build.
 
-The public AMO listing is pending. The demo and temporary-install sections below
-are for testing the release candidate from source.
+The v1.0.0 GitHub release is available. The public AMO listing is pending. The
+demo and temporary-install sections below describe building and testing the
+release from source.
 
 ## Quick demo
 

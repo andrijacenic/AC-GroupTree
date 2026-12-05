@@ -1,7 +1,7 @@
 # Release Guide
 
-AC-GroupTree is prepared for a public listed release on addons.mozilla.org
-(AMO).
+AC-GroupTree 1.0.0 is released on GitHub. The public listed release on
+addons.mozilla.org (AMO) is pending review.
 
 ## Release identity
 
@@ -78,9 +78,9 @@ memory only.
 - `tabGroups`: projects top-level tree groups into native Firefox tab groups.
 - `storage`: persists the tree, tags, and settings locally.
 - `sessions`: stores one window identifier so a tree can recover after restart.
+- The extension uses WebExtension APIs only and has no privileged browser chrome
+  code.
 - The extension does not make network requests or execute remote code.
-- `userChrome.css` is optional and is never read or written by the extension.
-  The options page only displays and downloads a suggested snippet.
 - The sidebar does not open automatically at install. It opens from the toolbar
   action, `Alt+Shift+T`, or the options page.
 - Session restore is recommended because Firefox must restore tabs before native
