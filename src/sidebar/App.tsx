@@ -5,7 +5,7 @@ import Header from "./components/Header";
 import TreeView from "./components/TreeView";
 import SearchResults from "./components/SearchResults";
 import Inspector from "./components/Inspector";
-import { CloseIcon, PlusIcon } from "./components/Icons";
+import { CloseIcon, InfoIcon, PlusIcon } from "./components/Icons";
 
 export default function App() {
   const store = createSidebarStore(createApi());
@@ -106,6 +106,7 @@ export default function App() {
       }}
       class="tn-app"
       classList={{
+        "tn-tabstrip": store.settings().appearance.tabStripMode,
         "tn-density-compact":
           store.settings().appearance.density === "compact",
         "tn-density-spacious":
@@ -156,17 +157,33 @@ export default function App() {
         </Show>
       </main>
 
-      <Inspector store={store} />
+      <Show
+        when={
+          !store.settings().appearance.tabStripMode || store.detailsOpen()
+        }
+      >
+        <Inspector store={store} />
+      </Show>
 
       <footer class="tn-status-bar">
-        <span>
+        <span class="tn-status-counts">
           {store.stats().tabs} tab{store.stats().tabs === 1 ? "" : "s"}
-        </span>
-        <span aria-hidden="true">·</span>
-        <span>
+          <span aria-hidden="true"> · </span>
           {store.stats().groups} group{store.stats().groups === 1 ? "" : "s"}
         </span>
         <span class="tn-spacer" />
+        <Show when={store.settings().appearance.tabStripMode}>
+          <button
+            type="button"
+            class="tn-icon-button"
+            aria-label="Toggle tab details"
+            aria-pressed={store.detailsOpen()}
+            title="Details"
+            onClick={() => store.toggleDetails()}
+          >
+            <InfoIcon size={13} />
+          </button>
+        </Show>
         <button
           type="button"
           class="tn-icon-button"

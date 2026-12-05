@@ -1040,6 +1040,56 @@ button.tn-tag-chip:hover {
   flex: 1;
 }
 
+/* Vertical tab strip ------------------------------------------------------ */
+
+.tn-tabstrip {
+  --tn-row-height: 30px;
+  --tn-group-pill-height: 24px;
+}
+
+.tn-tabstrip .tn-header {
+  gap: 4px;
+  padding: 4px 6px;
+}
+
+.tn-tabstrip .tn-header-top {
+  min-height: 24px;
+  justify-content: flex-end;
+}
+
+.tn-tabstrip .tn-brand {
+  display: none;
+}
+
+.tn-tabstrip .tn-search-row {
+  height: 28px;
+}
+
+.tn-tabstrip .tn-main {
+  padding: 2px 4px 6px;
+}
+
+.tn-tabstrip .tn-status-bar {
+  padding: 2px 6px;
+}
+
+.tn-tabstrip .tn-status-counts {
+  display: none;
+}
+
+.tn-tabstrip .tn-row {
+  border-radius: 6px;
+}
+
+.tn-tabstrip .tn-tab-row.tn-active {
+  background: color-mix(in srgb, var(--tn-focus) 13%, transparent);
+  box-shadow: inset 2px 0 0 var(--tn-focus);
+}
+
+.tn-tabstrip .tn-group-pill {
+  border-radius: 6px;
+}
+
 .tn-toast {
   display: flex;
   align-items: flex-start;

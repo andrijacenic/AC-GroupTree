@@ -1,0 +1,204 @@
+#!/usr/bin/env node
+/*
+ * Install the TabNest userChrome.css block into a Firefox profile.
+ *
+ * Usage:
+ *   npm run install:userchrome
+ *   npm run install:userchrome -- --profile /path/to/profile
+ *   npm run install:userchrome -- --dry-run
+ *
+ * The script never replaces an existing userChrome.css. It appends a marked
+ * block, backs the file up first, and enables the required preference in
+ * user.js. Restart Firefox after it runs.
+ */
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const CSS_SOURCE = path.join(ROOT, "userChrome", "tabnest.css");
+const CSS_MARKER = "TabNest vertical tab strip";
+const PREF_MARKER = "TabNest vertical tab strip";
+const PREF_LINE =
+  'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);';
+
+function parseArgs(argv) {
+  const result = { dryRun: false, profile: null };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--dry-run") {
+      result.dryRun = true;
+    } else if (arg === "--profile") {
+      const value = argv[index + 1];
+      if (!value) throw new Error("--profile requires a directory");
+      result.profile = path.resolve(value);
+      index += 1;
+    } else if (arg === "--help" || arg === "-h") {
+      result.help = true;
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
+    }
+  }
+  return result;
+}
+
+function parseIni(text) {
+  const sections = [];
+  let current = null;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#") || line.startsWith(";")) continue;
+    if (line.startsWith("[") && line.endsWith("]")) {
+      current = { name: line.slice(1, -1), values: {} };
+      sections.push(current);
+      continue;
+    }
+    const equals = line.indexOf("=");
+    if (equals === -1 || !current) continue;
+    current.values[line.slice(0, equals).trim()] = line
+      .slice(equals + 1)
+      .trim();
+  }
+  return sections;
+}
+
+function findDefaultProfile() {
+  const candidates = [
+    path.join(os.homedir(), ".mozilla", "firefox"),
+    path.join(os.homedir(), ".config", "mozilla", "firefox"),
+    path.join(
+      os.homedir(),
+      ".var",
+      "app",
+      "org.mozilla.firefox",
+      ".mozilla",
+      "firefox",
+    ),
+    path.join(os.homedir(), "snap", "firefox", "common", ".mozilla", "firefox"),
+  ];
+  const base = candidates.find((candidate) =>
+    fs.existsSync(path.join(candidate, "profiles.ini")),
+  );
+  if (!base) {
+    throw new Error(
+      `No Firefox profiles.ini found in ${candidates.join(", ")}. Pass --profile.`,
+    );
+  }
+  const iniPath = path.join(base, "profiles.ini");
+  const sections = parseIni(fs.readFileSync(iniPath, "utf8"));
+  const installDefault = sections
+    .filter((section) => section.name.startsWith("Install"))
+    .map((section) => section.values.Default)
+    .find(Boolean);
+  if (installDefault) {
+    const candidate = path.resolve(base, installDefault);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  const profile = sections.find(
+    (section) =>
+      section.name.startsWith("Profile") && section.values.Default === "1",
+  );
+  if (profile?.values.Path) {
+    const candidate = path.resolve(
+      base,
+      profile.values.Path,
+    );
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  throw new Error(
+    `Could not find a default Firefox profile under ${base}. Pass --profile.`,
+  );
+}
+
+function validateProfile(profile) {
+  if (!fs.existsSync(profile) || !fs.statSync(profile).isDirectory()) {
+    throw new Error(`Profile directory does not exist: ${profile}`);
+  }
+  if (!fs.existsSync(path.join(profile, "prefs.js"))) {
+    throw new Error(
+      `Profile does not look like a Firefox profile (missing prefs.js): ${profile}`,
+    );
+  }
+}
+
+function install(profile, dryRun) {
+  validateProfile(profile);
+  const source = fs.readFileSync(CSS_SOURCE, "utf8");
+  const chromeDir = path.join(profile, "chrome");
+  const cssPath = path.join(chromeDir, "userChrome.css");
+  let cssChanged = false;
+  let backupPath = null;
+
+  if (!fs.existsSync(cssPath)) {
+    cssChanged = true;
+    if (!dryRun) {
+      fs.mkdirSync(chromeDir, { recursive: true });
+      fs.writeFileSync(cssPath, source, "utf8");
+    }
+  } else {
+    const existing = fs.readFileSync(cssPath, "utf8");
+    if (!existing.includes(CSS_MARKER)) {
+      cssChanged = true;
+      backupPath = `${cssPath}.tabnest-backup-${Date.now()}`;
+      if (!dryRun) {
+        fs.copyFileSync(cssPath, backupPath);
+        fs.writeFileSync(
+          cssPath,
+          `${existing.trimEnd()}\n\n${source}`,
+          "utf8",
+        );
+      }
+    }
+  }
+
+  const userJsPath = path.join(profile, "user.js");
+  const existingUserJs = fs.existsSync(userJsPath)
+    ? fs.readFileSync(userJsPath, "utf8")
+    : "";
+  const prefChanged =
+    !/user_pref\(\s*"toolkit\.legacyUserProfileCustomizations\.stylesheets"\s*,\s*true\s*\)/.test(
+      existingUserJs,
+    );
+  if (prefChanged && !dryRun) {
+    const block = `\n// ${PREF_MARKER}\n${PREF_LINE}\n`;
+    fs.writeFileSync(
+      userJsPath,
+      `${existingUserJs.trimEnd()}${existingUserJs ? "\n" : ""}${block}`,
+      "utf8",
+    );
+  }
+
+  return { profile, cssPath, cssChanged, backupPath, prefChanged };
+}
+
+try {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.help) {
+    console.log(
+      "Usage: npm run install:userchrome [-- --profile <dir>] [--dry-run]",
+    );
+    process.exit(0);
+  }
+  const profile = args.profile ?? findDefaultProfile();
+  const result = install(profile, args.dryRun);
+  const prefix = args.dryRun ? "Would install" : "Installed";
+  console.log(`${prefix} TabNest tab-bar hiding for ${result.profile}`);
+  if (!result.cssChanged) {
+    console.log("userChrome.css already contains the TabNest block.");
+  } else if (result.backupPath) {
+    console.log(`Backed up existing userChrome.css to ${result.backupPath}`);
+  }
+  if (!result.prefChanged) {
+    console.log("user.js already enables userChrome.css.");
+  }
+  if (args.dryRun) {
+    console.log("Dry run only. Re-run without --dry-run to write files.");
+  } else {
+    console.log("Restart Firefox to hide the native tab bar.");
+  }
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+}

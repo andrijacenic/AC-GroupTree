@@ -108,6 +108,7 @@ describe("persistence", () => {
     });
     expect(settings.appearance.theme).toBe("dark");
     expect(settings.appearance.density).toBe("comfortable");
+    expect(settings.appearance.tabStripMode).toBe(true);
     expect(settings.behavior.maxGroupDepth).toBe(8);
     expect(settings.search.resultLimit).toBe(20);
     expect(validateSettings(settings)).toEqual([]);
@@ -116,6 +117,17 @@ describe("persistence", () => {
   it("refuses to persist private windows in settings", () => {
     const settings = normalizeSettings({ data: { persistPrivateWindows: true } });
     expect(settings.data.persistPrivateWindows).toBe(false);
+  });
+
+  it("normalizes tab-strip mode as a boolean", () => {
+    expect(
+      normalizeSettings({ appearance: { tabStripMode: false } }).appearance
+        .tabStripMode,
+    ).toBe(false);
+    expect(
+      normalizeSettings({ appearance: { tabStripMode: "yes" } }).appearance
+        .tabStripMode,
+    ).toBe(true);
   });
 
   it("clones private windows for in-memory use", () => {

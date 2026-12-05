@@ -1,0 +1,13 @@
+/*
+ * TabNest vertical tab strip.
+ *
+ * Hides Firefox's native horizontal tab bar so the TabNest sidebar becomes the
+ * only tab list. This file belongs in <profile>/chrome/userChrome.css and
+ * requires toolkit.legacyUserProfileCustomizations.stylesheets = true.
+ *
+ * The native tab groups still exist. Only their tab-bar surface is hidden.
+ */
+
+#TabsToolbar {
+  visibility: collapse !important;
+}

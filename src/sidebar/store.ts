@@ -69,6 +69,7 @@ export function createSidebarStore(api: SidebarApi) {
   const [searchResults, setSearchResults] = createSignal<SearchResult[]>([]);
   const [searchLoading, setSearchLoading] = createSignal(false);
   const [scrollTarget, setScrollTarget] = createSignal<NodeId | null>(null);
+  const [detailsOpen, setDetailsOpen] = createSignal(false);
 
   const tree = createMemo<WindowTree | null>(() => {
     const current = publicState();
@@ -330,6 +331,10 @@ export function createSidebarStore(api: SidebarApi) {
     setError(null);
   }
 
+  function toggleDetails(): void {
+    setDetailsOpen((current) => !current);
+  }
+
   function clearScrollTarget(): void {
     setScrollTarget(null);
   }
@@ -438,6 +443,7 @@ export function createSidebarStore(api: SidebarApi) {
     searchResults,
     searchLoading,
     scrollTarget,
+    detailsOpen,
     start,
     refresh,
     select,
@@ -460,6 +466,7 @@ export function createSidebarStore(api: SidebarApi) {
     setSearchScope,
     toggleSearchScope,
     dismissError,
+    toggleDetails,
     clearScrollTarget,
     urlTagsFor,
     groupPathFor,

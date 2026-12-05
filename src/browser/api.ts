@@ -167,6 +167,7 @@ export interface BrowserApi {
   sidebarAction?: {
     open(): Promise<void>;
     close(): Promise<void>;
+    toggle?(): Promise<void>;
   };
 }
 

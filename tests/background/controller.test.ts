@@ -69,6 +69,15 @@ describe("TabNestController", () => {
     expect(typeof stored["tabnest.state.v1"]).toBe("string");
   });
 
+  it("toggles the sidebar from the toolbar action", async () => {
+    const { api } = await initializedFixture();
+    api.sidebarOpen = false;
+    api.action.onClicked.emit({} as never);
+    expect(api.sidebarOpen).toBe(true);
+    api.action.onClicked.emit({} as never);
+    expect(api.sidebarOpen).toBe(false);
+  });
+
   it("creates a group from selected tabs and projects it natively", async () => {
     const { api, controller } = await initializedFixture();
     const state = await publicState(controller);

@@ -102,6 +102,13 @@ function OptionsApp() {
           <p>Personal Firefox extension settings. Changes apply to this profile.</p>
         </div>
         <div class="header-actions">
+          <button
+            type="button"
+            class="secondary"
+            onClick={() => void api.sidebarAction?.open()}
+          >
+            Open tab strip
+          </button>
           <button type="button" class="secondary" onClick={reset}>
             Reset defaults
           </button>
@@ -178,6 +185,20 @@ function OptionsApp() {
                   </select>
                 </label>
               </div>
+              <Toggle
+                label="Use TabNest as the vertical tab strip"
+                checked={current().appearance.tabStripMode}
+                onChange={(value) =>
+                  updateSection("appearance", { tabStripMode: value })
+                }
+              />
+              <p class="hint">
+                Single-click tabs activate directly and the details panel stays
+                closed until requested. To hide Firefox's native tab bar, run
+                <code>npm run install:userchrome</code> and restart Firefox.
+                Keep Firefox's own vertical tabs disabled to avoid two vertical
+                lists.
+              </p>
               <Toggle
                 label="Show favicons"
                 checked={current().appearance.showFavicons}

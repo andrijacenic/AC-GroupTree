@@ -917,12 +917,12 @@ export class TabNestController {
   };
 
   private readonly handleActionClicked = (): void => {
-    const opening = this.api.sidebarAction?.open();
-    if (opening) {
-      void opening.catch((error) => {
-        console.warn("[TabNest] could not open sidebar", error);
-      });
-    }
+    const action = this.api.sidebarAction;
+    if (!action) return;
+    const opening = action.toggle ? action.toggle() : action.open();
+    void opening.catch((error) => {
+      console.warn("[TabNest] could not open sidebar", error);
+    });
   };
 
   private readonly handleMessage = (

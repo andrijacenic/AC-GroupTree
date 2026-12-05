@@ -92,6 +92,7 @@ export interface Settings {
     mode: "nova" | "classic" | "custom";
     theme: "auto" | "light" | "dark";
     density: "compact" | "comfortable" | "spacious";
+    tabStripMode: boolean;
     showFavicons: boolean;
     showUrls: boolean;
     showTagChips: boolean;
@@ -236,6 +237,7 @@ export const DEFAULT_SETTINGS: Settings = {
     mode: "nova",
     theme: "auto",
     density: "comfortable",
+    tabStripMode: true,
     showFavicons: true,
     showUrls: false,
     showTagChips: true,

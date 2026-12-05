@@ -113,6 +113,15 @@ export function TagIcon(props: IconProps) {
   );
 }
 
+export function InfoIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M8 7.2v4M8 4.8v.2" />
+    </svg>
+  );
+}
+
 export function TrashIcon(props: IconProps) {
   return (
     <svg {...baseProps(props)}>

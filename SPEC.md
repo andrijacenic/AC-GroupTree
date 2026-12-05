@@ -4,12 +4,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Draft v0.2 |
+| Status | Draft v0.3 |
 | Date | 2026-12-05 |
 | Working name | TabNest |
 | Target browser | Firefox 161+ desktop. Tested on 161.0 release and 162.0b5 Developer Edition. |
 | Extension platform | Manifest V3 |
-| Primary UI | Firefox sidebar |
+| Primary UI | Firefox sidebar, optionally used as a full vertical tab strip |
 | Repository | `/home/andrijacenic/Documents/Development/TabExtention` |
 
 ---
@@ -22,7 +22,7 @@ These are the decisions that shape the product. The recommended defaults are use
 | --- | --- | --- | --- |
 | D1 | How native groups map to the recursive tree | Top-level tree groups are real native tab groups. Nested groups are extension-owned and shown in the sidebar. | This is the only design that preserves native group behaviour while allowing true recursion. |
 | D2 | Primary tree surface | Firefox sidebar, with optional toolbar popup for quick search later. | WebExtensions cannot render inside the native tab strip. |
-| D3 | Behaviour when Firefox native vertical tabs are enabled | TabNest opens as an adjacent sidebar panel while the native vertical tab strip stays visible. TabNest shows every tab, not only grouped tabs. | Live testing on Firefox 161 and 162 confirmed that both panels can be visible at once. The extension cannot hide the native vertical tab strip. |
+| D3 | Primary tab surface | TabNest supports two layouts. Companion mode keeps native tabs visible and opens TabNest beside them. Tab-strip mode compacts the sidebar, activates tabs on a single click, and hides the native tab bar with a one-time `userChrome.css` block. | The extension cannot draw inside or hide browser chrome. `userChrome.css` is the supported path for the Zen-style replacement, and it remains an explicit user setup step. |
 | D4 | Tab tag scope | Tab instance by default, with an option to apply the tag to every tab with the same URL. | Tab-instance tags follow the user's mental model and survive restore through the sessions API. |
 | D5 | Search scope | Current window by default, with a "search all windows" toggle. | Keeps the common case fast and predictable. |
 | D6 | Visual language | Match Firefox 161 Nova by default, with a Classic appearance option. | The installed Firefox uses Nova design tokens. |
@@ -33,7 +33,7 @@ These are the decisions that shape the product. The recommended defaults are use
 
 The top five questions for the product owner are collected in [section 14](#14-open-questions).
 
-The M0 feasibility spike is complete. It validated session persistence and native vertical-tab coexistence, and it corrected the earlier assumption that TabNest would replace the native vertical tab strip. See [`docs/SPIKE-RESULTS.md`](docs/SPIKE-RESULTS.md).
+The M0 feasibility spike is complete. It validated session persistence and native vertical-tab coexistence, and it corrected the earlier assumption that TabNest could replace the native vertical tab strip through the extension API alone. The tab-strip mode adds the missing `userChrome.css` step. See [`docs/SPIKE-RESULTS.md`](docs/SPIKE-RESULTS.md).
 
 ---
 
@@ -45,7 +45,7 @@ The user can create a group, put tabs in it, and then put that group inside anot
 
 Firefox cannot display nested groups in its own tab strip. The WebExtension API exposes native groups as a flat list, with no parent field. TabNest therefore keeps the hierarchy in extension storage and renders it in a sidebar that follows Firefox's tab and group visual language.
 
-Native top-level groups stay visible in the Firefox tab strip. Tabs that belong to nested groups are projected into their nearest native top-level group, in tree order. This keeps the native strip useful while the sidebar shows the full hierarchy.
+Native top-level groups stay visible in the Firefox tab strip when that strip is shown. Tabs that belong to nested groups are projected into their nearest native top-level group, in tree order. In tab-strip mode the native bar is hidden, but the native group data remains intact.
 
 TabNest also supports tags on tabs and groups, and a search interface that finds items by title, URL, tag, and group path.
 
@@ -97,8 +97,8 @@ These are explicitly out of scope for the first release.
 
 - **N1. Drawing inside the native tab strip.** WebExtensions cannot modify browser chrome. The extension cannot add nested visual containers to the horizontal or vertical native tab strip.
 - **N2. Making Firefox native groups truly recursive.** Native group data has no parent field. Any nesting is owned by TabNest.
-- **N3. Hiding or restyling the native horizontal tab strip.** This requires `userChrome.css`, which is unsupported and outside the extension sandbox.
-- **N4. A full tab manager replacement in horizontal mode.** The sidebar is an auxiliary tree. The native strip remains the primary surface.
+- **N3. Hiding or restyling the native horizontal tab strip through the extension API.** The extension cannot do this. The repository ships an optional `userChrome.css` setup for users who want a full tab-strip replacement.
+- **N4. Reimplementing every native tab-strip feature.** TabNest provides the tree, tab activation, closing, dragging, tags, and search. It does not reimplement containers, split view, or every browser chrome affordance.
 - **N5. Cloud sync, accounts, or cross-device state.** All data stays local.
 - **N6. Chrome or Edge support.** The design depends on Firefox-specific `tabGroups`, `sessions`, and sidebar behaviour.
 - **N7. Firefox Android support.** The desktop sidebar and tab group APIs do not apply.
@@ -182,10 +182,10 @@ Live testing on Firefox 161 and Firefox 162 Beta confirmed the actual behaviour:
 
 Consequences:
 
-- TabNest does not replace native vertical tabs. It coexists with them.
+- TabNest does not replace native vertical tabs through the extension API. It coexists with them unless the user hides the native bar with `userChrome.css`.
 - The sidebar should be designed for a narrow adjacent panel, not for the full width of the window.
 - TabNest still shows every tab, because the user may collapse or hide the native strip and because the tree is the primary place for nested groups.
-- The extension cannot force the native vertical tab strip to hide or to appear.
+- The extension cannot force the native vertical tab strip to hide or to appear. It can request that its own sidebar open only from a user action, and the manifest opens it once at install time.
 - The extension can detect whether its own sidebar is open by keeping a long-lived runtime port from the sidebar document. If the port disconnects, the tool panel was closed or replaced by another tool.
 - The layout is the same in principle for horizontal and vertical native tabs. The difference is where Firefox draws the native tab strip.
 
@@ -193,7 +193,18 @@ The screenshots in [`docs/assets/`](docs/assets/) show both layouts.
 
 This is the supported way to deliver a recursive tree that works in both orientations.
 
-### 6.4 Persistence
+### 6.4 Tab-strip mode
+
+Tab-strip mode is the closest supported approximation of a Zen-style tab strip:
+
+- `appearance.tabStripMode` compacts the sidebar, hides the brand row, hides tab counts, and activates a tab on a single click.
+- The sidebar remains a normal Firefox sidebar document. Firefox's sidebar frame cannot be removed by an extension.
+- `userChrome/tabnest.css` collapses `#TabsToolbar` to zero height. A profile preference enables userChrome styles.
+- `npm run install:userchrome` appends the block safely, backs up an existing `userChrome.css`, and sets the preference in `user.js`.
+- The native tab groups still exist in Firefox's group model. Only the native tab-bar surface is hidden.
+- The tab strip is not opened automatically at every startup because `sidebarAction.open()` requires a user action. `open_at_install` opens it once, and `Alt+Shift+T` or the toolbar button opens it later.
+
+### 6.5 Persistence
 
 Tab IDs are session-scoped. Native group IDs may change across browser restarts. The extension needs stable identity.
 
@@ -208,7 +219,7 @@ The design uses:
 
 This gives stable identity in the common case and a deterministic repair path when identity is lost.
 
-### 6.5 Visual feasibility
+### 6.6 Visual feasibility
 
 Firefox 161 uses the Nova design system by default. The installed browser exposes these relevant metrics and tokens:
 
@@ -230,7 +241,7 @@ An extension sidebar is a normal HTML document. It cannot inherit the browser ch
 
 This is enough to produce a sidebar that looks like an extension of the native tab strip without copying Firefox code.
 
-### 6.6 Feasibility conclusion
+### 6.7 Feasibility conclusion
 
 The product is feasible with one important limitation: nested groups will only be visible in the TabNest sidebar. Native Firefox will always show a flat set of groups, with one native group per non-empty top-level TabNest group.
 
@@ -333,7 +344,7 @@ Use the sidebar as a complete tab strip, like Sidebery or Tree Style Tab. Hide o
 
 **Effort:** high.
 
-**Verdict:** not for v1. Some elements can be added later as a "focus mode".
+**Verdict:** selected as an optional tab-strip mode. The sidebar tree, tab activation, close buttons, drag and drop, and search provide the core replacement. Hiding the native bar remains an explicit userChrome setup step.
 
 ### Option comparison
 
@@ -423,7 +434,7 @@ Native drag and drop inside a projected top-level group cannot express nested bo
 
 ### 8.4 Horizontal native tabs
 
-The native horizontal tab strip stays visible. The TabNest sidebar is an auxiliary tree next to the page. This is the classic Tree Style Tab arrangement.
+In companion mode, the native horizontal tab strip stays visible. The TabNest sidebar is an auxiliary tree next to the page. This is the classic Tree Style Tab arrangement.
 
 Expected behaviour:
 
@@ -433,6 +444,8 @@ Expected behaviour:
 - Reordering or grouping natively updates the sidebar.
 - Reordering or grouping in the sidebar updates the native strip.
 - Closing the sidebar leaves native tabs and native top-level groups intact.
+
+In tab-strip mode, the native horizontal tab bar is hidden with `userChrome.css`. The sidebar becomes the primary tab list. The same tree, activation, close, drag, and search behaviour applies.
 
 ### 8.5 Vertical native tabs
 
@@ -450,6 +463,8 @@ Recommended behaviour:
 - If the user disables vertical tabs, the native horizontal strip returns and the TabNest sidebar can remain open as an auxiliary tree.
 
 Because both the native vertical list and the TabNest tree can be visible, the TabNest layout must stay compact. The responsive rules in section 8.6 apply. The extension should not attempt to hide or restyle the native vertical tab strip.
+
+If the user wants a single vertical surface, the supported setup is tab-strip mode: hide the native horizontal tab bar with `userChrome.css`, keep Firefox's native vertical tabs disabled, and leave the TabNest sidebar open. The extension cannot hide Firefox's native vertical tab strip, so combining native vertical tabs with tab-strip mode creates two vertical lists.
 
 ### 8.6 Narrow and wide sidebar
 
@@ -1622,17 +1637,17 @@ Should top-level groups be real native groups, with nested groups existing only 
 
 Is a Firefox sidebar acceptable as the primary tree? It is the only surface that can show a persistent recursive tree next to the page.
 
-- **Recommended:** sidebar, with a quick-search popup later.
+- **Recommended:** sidebar, with an optional compact tab-strip layout and a quick-search popup later.
 - Alternative: a floating window, which is not dockable.
 - Alternative: a full-page dashboard, which is not always visible.
 
 ### Q3. Vertical tabs behaviour
 
-Firefox keeps native vertical tabs visible and opens the TabNest sidebar as an adjacent panel. Both lists are visible at the same time. Is that acceptable?
+Should TabNest coexist with Firefox's native vertical tabs, or replace the native tab surface?
 
-- **Recommended:** yes. TabNest adds hierarchy, tags, and search without trying to replace the native list. The user can resize or close the TabNest panel.
-- Alternative: design a compact "focus mode" that reduces the TabNest panel to a narrow tree while the native list stays open. More work, added later.
-- Alternative: instruct the user to collapse the native vertical tab strip with Firefox's own sidebar controls. The extension cannot do this programmatically.
+- **Recommended:** support both. Companion mode keeps native tabs visible. Tab-strip mode compacts the sidebar, hides the native horizontal tab bar with `userChrome.css`, and leaves Firefox's native vertical tabs disabled. The user gets one vertical list.
+- Alternative: always keep native vertical tabs visible and use TabNest as an adjacent panel. The user sees two lists and the extension cannot hide the native vertical list.
+- Alternative: replace the sidebar with a custom browser build. That is outside a WebExtension.
 
 ### Q4. Tab tag scope
 

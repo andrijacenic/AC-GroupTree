@@ -81,6 +81,11 @@ try {
 
   fs.rmSync(PROFILE, { recursive: true, force: true });
   fs.mkdirSync(PROFILE, { recursive: true });
+  fs.mkdirSync(path.join(PROFILE, "chrome"), { recursive: true });
+  fs.copyFileSync(
+    path.join(ROOT, "userChrome", "tabnest.css"),
+    path.join(PROFILE, "chrome", "userChrome.css"),
+  );
   fs.writeFileSync(
     path.join(PROFILE, "user.js"),
     `
@@ -96,6 +101,7 @@ user_pref("sidebar.revamp", true);
 user_pref("sidebar.verticalTabs", false);
 user_pref("browser.nova.enabled", true);
 user_pref("browser.tabs.warnOnClose", false);
+user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 `,
   );
 
@@ -110,6 +116,7 @@ user_pref("browser.tabs.warnOnClose", false);
     .setPreference("extensions.autoDisableScopes", 0)
     .setPreference("sidebar.revamp", true)
     .setPreference("sidebar.verticalTabs", false)
+    .setPreference("toolkit.legacyUserProfileCustomizations.stylesheets", true)
     .setPreference("browser.nova.enabled", true);
 
   const driver = await new Builder()
@@ -132,6 +139,33 @@ user_pref("browser.tabs.warnOnClose", false);
       `return WebExtensionPolicy.getByID(${JSON.stringify(EXT_ID)}).extension.baseURL;`,
     );
     checkpoint(result, "extension-policy", result.baseURL);
+    result.checks.tabBarHidden = await driver.executeScript(`
+      const toolbar = document.getElementById("TabsToolbar");
+      return toolbar
+        ? {
+            visibility: getComputedStyle(toolbar).visibility,
+            height: toolbar.getBoundingClientRect().height,
+          }
+        : null;
+    `);
+    assert(
+      result.checks.tabBarHidden?.visibility === "collapse" &&
+        result.checks.tabBarHidden?.height === 0,
+      "userChrome.css did not collapse the native tab bar",
+    );
+    checkpoint(result, "native-tab-bar-hidden", result.checks.tabBarHidden);
+    result.checks.autoOpen = await waitFor(
+      driver,
+      `return window.SidebarController?.currentID
+        ? { currentID: window.SidebarController.currentID, visible: null }
+        : false;`,
+      5000,
+    ).catch(() => ({ currentID: null, visible: null }));
+    checkpoint(result, "auto-open", result.checks.autoOpen);
+    assert(
+      result.checks.autoOpen.currentID === EXT_COMMAND,
+      "The TabNest sidebar did not open after install",
+    );
 
     const titles = [
       ["Alpha", "first test tab"],
@@ -182,6 +216,43 @@ user_pref("browser.tabs.warnOnClose", false);
     result.checks.sidebarText = await driver.executeScript(
       `return document.body.innerText;`,
     );
+    result.checks.sidebarTabStrip = await driver.executeScript(
+      `return {
+        enabled: document.querySelector(".tn-app")?.classList.contains("tn-tabstrip") ?? false,
+        details: !!document.querySelector('[aria-label="Toggle tab details"]'),
+      };`,
+    );
+    assert(
+      result.checks.sidebarTabStrip.enabled,
+      "Sidebar did not enter tab-strip mode",
+    );
+    result.checks.activateOnClick = await driver.executeScript(`
+      const row = [...document.querySelectorAll(".tn-tab-row")]
+        .find((candidate) => candidate.innerText.includes("Beta"));
+      row?.click();
+      return { clicked: !!row };
+    `);
+    assert(
+      result.checks.activateOnClick.clicked,
+      "Could not find the Beta row for the tab-strip click test",
+    );
+    await driver.sleep(500);
+    await driver.setContext("chrome");
+    result.checks.activeTabAfterClick = await driver.executeScript(
+      `return gBrowser.selectedTab.label;`,
+    );
+    assert(
+      result.checks.activeTabAfterClick === "Beta",
+      `Single click did not activate Beta, active is ${result.checks.activeTabAfterClick}`,
+    );
+    await driver.executeScript(`
+      const sidebar = [...gBrowser.tabs].find((tab) =>
+        tab.linkedBrowser.currentURI.spec.includes("/sidebar.html"),
+      );
+      if (sidebar) gBrowser.selectedTab = sidebar;
+    `);
+    await driver.setContext("content");
+    checkpoint(result, "tab-strip-click-activated", "Beta");
     assert(
       result.checks.sidebarText.includes("Alpha") &&
         result.checks.sidebarText.includes("Beta") &&
@@ -282,6 +353,9 @@ user_pref("browser.tabs.warnOnClose", false);
         await new Promise((resolve) => setTimeout(resolve, 300));
         const tabRow = doc.querySelector(".tn-tab-row");
         tabRow.click();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        const details = doc.querySelector('[aria-label="Toggle tab details"]');
+        details?.click();
         await new Promise((resolve) => setTimeout(resolve, 200));
         const input = doc.querySelector(".tn-tag-form input");
         if (!input) return { ok: false, error: "tag input missing" };

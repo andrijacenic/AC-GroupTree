@@ -1,22 +1,24 @@
 # TabNest
 
-A custom Firefox extension for recursive tab groups, tags, and search.
+A personal Firefox extension for recursive tab groups, tags, and search.
 
-TabNest extends Firefox's native tab groups into a folder tree. A group can contain tabs and other groups. Top-level groups remain real Firefox tab groups. Nested groups live in a TabNest sidebar that follows Firefox's tab and group visual language.
+TabNest keeps a recursive tree of tabs and groups. A group can contain tabs and
+other groups. Drag a tab into a group, drag one group into another, collapse
+branches, tag tabs, and search by title, URL, or tag. Top-level groups are
+projected to real Firefox tab groups. Nested groups live in the TabNest tree.
 
 ## Status
 
-**M1 implementation in progress.** The core tree engine, native projection and
-reconciliation, tags, search, persistence, the background controller, and the
-options page exist. The SolidJS sidebar is being finished and the extension has
-not yet been loaded in Firefox as a complete product.
+Implemented for personal use with SolidJS, TypeScript 7, Vite, Vitest, and a
+real-Firefox Selenium suite. The extension is not packaged for addons.mozilla.org
+and is not a store product.
 
 The current deliverables are:
 
 - [SPEC.md](SPEC.md): product and technical specification.
 - [docs/FEASIBILITY.md](docs/FEASIBILITY.md): Firefox API research and the M0 spike checklist.
 - [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md): live Firefox results for the riskiest assumptions.
-- [docs/TEST-PLAN.md](docs/TEST-PLAN.md): unit, property, component, end-to-end, manual, performance, and accessibility test plan.
+- [docs/TEST-PLAN.md](docs/TEST-PLAN.md): unit, integration, end-to-end, and manual test plan.
 
 Current code:
 
@@ -25,61 +27,120 @@ Current code:
 - `src/sidebar/`: SolidJS recursive tree, tag inspector, and search surface.
 - `src/options/`: SolidJS settings page.
 - `tests/`: unit and integration tests backed by an in-memory Firefox API fake.
+- `userChrome/` and `scripts/`: optional setup that hides Firefox's native tab bar.
 
 ## The core constraint
 
-Firefox native tab groups are flat. The `tabGroups.TabGroup` type has no parent field, and WebExtensions cannot draw inside the native tab strip. True recursion therefore requires an extension-owned tree and a sidebar UI.
+Firefox native tab groups are flat. The `tabGroups.TabGroup` type has no parent
+field. WebExtensions also cannot draw inside or replace the native tab strip.
+There is no extension API for nested native groups or for a custom tab strip in
+browser chrome.
 
-The recommended design:
+TabNest therefore has two surfaces:
 
-- Top-level tree groups are projected to native Firefox tab groups.
-- Nested groups exist only in the TabNest sidebar.
-- Tabs stay real browser tabs.
-- The sidebar shows the full hierarchy, tags, and search.
-- When Firefox native vertical tabs are enabled, the native vertical tab strip stays visible and TabNest opens as an adjacent sidebar panel.
+- Native Firefox groups: flat, top-level only.
+- The TabNest sidebar: the full recursive tree, tags, and search.
 
-See [SPEC.md section 6](SPEC.md#6-feasibility-analysis) for the evidence and [section 7](SPEC.md#7-design-options) for the alternatives.
+The sidebar can run as a companion panel beside native tabs, or as the primary
+vertical tab strip. The second layout is the Zen-style experience. It requires
+hiding Firefox's native tab bar with a one-time `userChrome.css` block, because
+an extension cannot hide browser chrome itself.
 
-## Product decisions needed
+When Firefox's own vertical tabs are enabled, they remain a separate native
+surface. TabNest does not replace that surface from inside the extension API.
 
-The full list is in [SPEC.md section 14](SPEC.md#14-open-questions). The top five:
+## Use it as a vertical tab strip
 
-1. **Native mapping:** top-level native groups with nested sidebar-only groups, or all-virtual groups? Recommended: top-level native.
-2. **Primary UI:** Firefox sidebar, or a floating window or full-page dashboard? Recommended: sidebar.
-3. **Vertical tabs:** is a side-by-side layout with native vertical tabs plus the TabNest panel acceptable? Recommended: yes. The extension cannot hide the native strip.
-4. **Tab tags:** tag the tab instance, the URL, or both? Recommended: tab instance by default, with a URL option.
-5. **Search scope:** current window or all windows by default? Recommended: current window, with an all-windows toggle.
+For a one-command trial, run `npm run start:tabstrip`. It builds the extension,
+creates `artifacts/tabstrip-profile` with the tab-bar hiding CSS already
+installed, and launches Firefox with TabNest loaded. The profile is reused
+between runs.
 
-If no answer is given, the recommended default is used.
+For daily use in your own profile:
 
-## Proposed stack
+1. Build the extension with `npm run build`, then load `dist/` from
+   `about:debugging`, or run `npm run start` for a temporary development
+   session.
+   A persistent unsigned build requires Firefox Developer Edition, Nightly, or
+   a signed package. Release Firefox rejects unsigned persistent installs.
+2. Run `npm run install:userchrome`. It appends a marked block to the default
+   Firefox profile's `chrome/userChrome.css`, backs up an existing file, and
+   enables `toolkit.legacyUserProfileCustomizations.stylesheets` in `user.js`.
+   Use `npm run install:userchrome -- --profile /path/to/profile` for a
+   different profile, or `-- --dry-run` to preview.
+3. Restart Firefox. The native horizontal tab bar is now hidden.
+4. The sidebar opens when the extension is first installed. After that, open it
+   from the toolbar button, with `Alt+Shift+T`, or from the options page's
+   "Open tab strip" button.
+5. Click a tab row once to switch to it. Drag rows onto a group to nest them.
+   Click a group row to collapse or expand it. The info button in the footer
+   opens group and tab details.
 
-- Manifest V3, Firefox 161+. Tested on 161.0 release and 162.0b5 Developer Edition.
+If you do not want to hide the native tab bar, skip step 2. TabNest still works
+as a recursive organizer beside the native tabs.
+
+To undo the userChrome change, remove the block between the `TabNest vertical
+tab strip` comments from `chrome/userChrome.css` and remove the matching
+`user.js` line.
+
+## Native group behaviour
+
+- Every top-level TabNest group maps to one real Firefox tab group.
+- Nested groups are sidebar-only. Their tabs are projected into the nearest
+  top-level native group in tree order.
+- Reordering tabs in Firefox is adopted back into the tree.
+- A top-level group with no tabs remains a virtual folder in TabNest.
+- Closing the last tab in a group removes the native group but keeps the tree
+  group as an empty folder.
+- Private windows stay in memory only and are never projected into native
+  groups.
+
+## Tags and search
+
+- Tags can be scoped to a tab instance or to a normalized URL.
+- URL tags follow the same URL across tabs and windows.
+- Group tags are included in search by default.
+- Search indexes titles, URLs, hostnames, tags, and group paths with MiniSearch.
+- Search can be limited to the current window or expanded to all windows.
+
+## Stack
+
+- Manifest V3, Firefox 161+. Tested on Firefox 161 release and 162 Developer Edition.
 - SolidJS + TypeScript 7 + Vite.
-- Vitest + `@solidjs/testing-library` + fast-check.
+- Vitest, `@solidjs/testing-library`, and fast-check.
 - Selenium WebDriver + geckodriver for real-Firefox tests.
 - `web-ext` for development builds and packaging.
 - Plain CSS with design tokens rather than a utility framework.
 
 ## What the live spike proved
 
-The M0 spike was run on Firefox 161 release and Firefox 162 Beta on 2026-12-05. It validated the architecture and corrected one assumption:
+The M0 spike was run on Firefox 161 release and Firefox 162 Beta on 2026-12-05.
+It validated the architecture and corrected one assumption:
 
 1. `sessions.setTabValue` survives a full browser restart with session restore.
-2. `tabs.onUpdated` exposes group changes, but not always for every tab. A full snapshot diff is still required.
-3. Native vertical tabs and the TabNest sidebar are visible side by side. TabNest does not replace the native vertical tab strip.
-4. Persistent unsigned install works on Firefox Developer Edition through the AddonManager. Release Firefox rejects it.
+2. `tabs.onUpdated` exposes group changes, but not always for every tab. A full
+   snapshot diff is still required.
+3. Native vertical tabs and the TabNest sidebar are separate surfaces. They can
+   be visible side by side, but TabNest cannot replace the native strip through
+   the extension API alone.
+4. Persistent unsigned install works on Firefox Developer Edition through the
+   AddonManager. Release Firefox rejects it.
+5. A `userChrome.css` rule can collapse `#TabsToolbar` to zero height. That is
+   the supported path for a full tab-strip replacement.
 
-The evidence is in [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md), with screenshots in [docs/assets](docs/assets).
+The evidence is in [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md), with
+screenshots in [docs/assets](docs/assets).
 
 ## Verification
 
-- `npm run verify` passes: TypeScript 7 typecheck, 124 unit and integration
+- `npm run verify` passes: TypeScript 7 typecheck, 126 unit and integration
   tests across 12 files, and a production Vite build.
 - `npm run test:e2e` installs the packaged extension into a temporary Firefox
   162 Developer Edition profile with Selenium, opens Alpha, Beta, and Gamma
-  tabs, loads the real sidebar panel, creates a native Firefox group, runs a
-  search, adds a tag, and verifies the state persisted to `storage.local`.
+  tabs, verifies that `userChrome.css` collapses the native tab bar, checks
+  that a single click activates a tab, loads the real sidebar panel, creates a
+  native Firefox group, runs a search, adds a tag, and verifies the state
+  persisted to `storage.local`.
 - `web-ext lint` reports no errors or notices. The only warning is Solid's
   runtime assigning to `innerHTML`, which is a false positive for this build.
 
@@ -89,14 +150,10 @@ context access to `gBrowser`, native tab groups, and `SidebarController`.
 
 ## Next step
 
-Manual QA remains for real drag and drop, native vertical tabs beside the
-TabNest panel, theme fidelity, and keyboard flows. See
-[SPEC.md section 15](SPEC.md#15-milestones).
+Manual QA remains for real drag and drop, tab-strip density at narrow widths,
+theme fidelity, and keyboard flows. See [SPEC.md section 15](SPEC.md#15-milestones).
 
 ## Local prerequisites
-
-The development machine currently has Firefox 161 and a local Node 22 runtime in
-the spike scratch directory. The project needs:
 
 - Node.js 22 LTS or later.
 - npm 10 or later.
@@ -121,7 +178,7 @@ the spike scratch directory. The project needs:
 │   ├── shared/
 │   └── sidebar/
 ├── tests/
+├── scripts/
+├── userChrome/
 └── docs/
 ```
-
-The planned source layout is in [SPEC.md section 9.3](SPEC.md#93-module-layout).

@@ -492,6 +492,9 @@ export class FakeBrowser implements BrowserApi {
     close: async (): Promise<void> => {
       this.sidebarOpen = false;
     },
+    toggle: async (): Promise<void> => {
+      this.sidebarOpen = !this.sidebarOpen;
+    },
   };
 
   optionsPageOpened = false;

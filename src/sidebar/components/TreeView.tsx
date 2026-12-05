@@ -141,9 +141,16 @@ export default function TreeView(props: TreeViewProps) {
         draggable={true}
         onClick={(event) => {
           store.select(group.id);
+          if (store.settings().appearance.tabStripMode) {
+            store.toggleGroup(group);
+          }
           event.currentTarget.focus();
         }}
-        onDblClick={() => store.toggleGroup(group)}
+        onDblClick={() => {
+          if (!store.settings().appearance.tabStripMode) {
+            store.toggleGroup(group);
+          }
+        }}
         onDragStart={(event) => handleDragStart(event, group)}
         onDragOver={(event) => handleDragOver(event, group)}
         onDragLeave={(event) => handleDragLeave(event, group)}
@@ -207,6 +214,9 @@ export default function TreeView(props: TreeViewProps) {
         draggable={true}
         onClick={(event) => {
           store.select(tab.id);
+          if (store.settings().appearance.tabStripMode) {
+            store.activateTab(tab.tabId);
+          }
           event.currentTarget.focus();
         }}
         onDblClick={() => store.activateTab(tab.tabId)}

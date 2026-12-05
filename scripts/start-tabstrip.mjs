@@ -1,0 +1,59 @@
+#!/usr/bin/env node
+/*
+ * Launch TabNest in a persistent development profile with the native tab bar
+ * already hidden. This is the fastest way to try the tab-strip experience.
+ *
+ * The profile lives under artifacts/tabstrip-profile and is safe to delete.
+ * The extension is installed temporarily by web-ext, so it disappears when
+ * Firefox closes. Run `npm run build` first.
+ */
+
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const PROFILE = path.join(ROOT, "artifacts", "tabstrip-profile");
+const CSS_SOURCE = path.join(ROOT, "userChrome", "tabnest.css");
+const FIREFOX = process.env.FIREFOX_BIN ?? "/usr/bin/firefox";
+
+fs.mkdirSync(path.join(PROFILE, "chrome"), { recursive: true });
+fs.copyFileSync(CSS_SOURCE, path.join(PROFILE, "chrome", "userChrome.css"));
+fs.writeFileSync(
+  path.join(PROFILE, "user.js"),
+  [
+    'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);',
+    'user_pref("browser.shell.checkDefaultBrowser", false);',
+    'user_pref("browser.startup.page", 0);',
+    'user_pref("browser.startup.homepage", "about:blank");',
+    'user_pref("sidebar.revamp", true);',
+    'user_pref("sidebar.verticalTabs", false);',
+    'user_pref("browser.tabs.warnOnClose", false);',
+    "",
+  ].join("\n"),
+  "utf8",
+);
+
+const args = [
+  "web-ext",
+  "run",
+  "--source-dir",
+  "dist",
+  "--firefox",
+  FIREFOX,
+  "--firefox-profile",
+  PROFILE,
+  "--keep-profile-changes",
+];
+if (process.env.HEADLESS === "1") args.push("--args=-headless");
+
+const child = spawn("npx", args, {
+  cwd: ROOT,
+  stdio: "inherit",
+  env: process.env,
+});
+child.on("exit", (code, signal) => {
+  if (signal) process.kill(process.pid, signal);
+  else process.exit(code ?? 0);
+});

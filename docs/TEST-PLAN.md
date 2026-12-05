@@ -729,7 +729,28 @@ Expected:
 - The result shows the correct window label.
 - Activating the result focuses the correct window and tab.
 
-#### I-011. Tag persistence
+#### I-011. Tab-strip mode and native tab bar hiding
+
+Steps:
+
+1. Run `npm run install:userchrome -- --profile <test profile>`.
+2. Launch Firefox with that profile and install the extension.
+3. Check `#TabsToolbar` in chrome context.
+4. Open the TabNest sidebar and confirm the compact layout.
+5. Click a tab row once.
+6. Check the active native tab.
+
+Expected:
+
+- `#TabsToolbar` has `visibility: collapse` and height 0.
+- The sidebar has the `tn-tabstrip` class.
+- The brand row and tab counts are hidden.
+- A single click activates the corresponding native tab.
+- The details panel stays closed until the info button is pressed.
+- The sidebar opens once at install through `open_at_install`.
+- The toolbar button and `Alt+Shift+T` reopen it after it is closed.
+
+#### I-012. Tag persistence
 
 Steps:
 
@@ -876,6 +897,8 @@ Expected:
 - [ ] Horizontal native tabs, sidebar left.
 - [ ] Horizontal native tabs, sidebar right.
 - [ ] Vertical native tabs, TabNest opens beside the native strip.
+- [ ] Tab-strip mode with the native horizontal bar hidden.
+- [ ] Tab-strip mode with a narrow 180px sidebar.
 - [ ] Switch from vertical to horizontal while TabNest is open.
 - [ ] Sidebar widths 180px, 240px, 320px, 480px, 600px.
 - [ ] Window resized to minimum width.
@@ -1409,6 +1432,8 @@ Confirmed findings applied to this plan:
 - Session values and extension storage survive a full restart with session restore.
 - Group events can be incomplete or delayed. Use a debounced full snapshot reconciliation.
 - Native vertical tabs and the TabNest sidebar are visible side by side.
+- A `userChrome.css` rule collapses `#TabsToolbar` to zero height.
+- The extension sidebar opens at install time through `open_at_install`, but cannot call `sidebarAction.open()` at startup because it requires a user action.
 - Opening another tool replaces the TabNest panel but keeps the native vertical strip.
 - Chrome context requires `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`.
 - Chrome group IDs are strings, while the WebExtension API uses numbers.

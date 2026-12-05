@@ -69,6 +69,10 @@ export function normalizeSettings(input: unknown): Settings {
         ["compact", "comfortable", "spacious"],
         defaults.appearance.density,
       ),
+      tabStripMode: pickBoolean(
+        appearance.tabStripMode,
+        defaults.appearance.tabStripMode,
+      ),
       showFavicons: pickBoolean(appearance.showFavicons, defaults.appearance.showFavicons),
       showUrls: pickBoolean(appearance.showUrls, defaults.appearance.showUrls),
       showTagChips: pickBoolean(appearance.showTagChips, defaults.appearance.showTagChips),

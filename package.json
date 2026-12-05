@@ -10,11 +10,13 @@
     "build:test": "vite build --mode test",
     "package": "npm run build && web-ext build --source-dir dist --artifacts-dir artifacts --overwrite-dest",
     "start": "web-ext run --source-dir dist --firefox /usr/bin/firefox",
+    "start:tabstrip": "npm run build && node scripts/start-tabstrip.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "node tests/e2e/run.mjs",
+    "install:userchrome": "node scripts/install-userchrome.mjs",
     "verify": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
