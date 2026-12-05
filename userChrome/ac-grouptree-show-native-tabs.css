@@ -3,7 +3,8 @@
  * AC-GroupTree vertical tab strip with Firefox's native tabs visible.
  *
  * Use this block when you want the native vertical tab strip and AC-GroupTree
- * on screen at the same time. When Firefox uses horizontal tabs, the
+ * on screen at the same time. AC-GroupTree opens at 200px and can be resized
+ * with Firefox's sidebar splitter. When Firefox uses horizontal tabs, the
  * AC-GroupTree panel is hidden.
  *
  * This block belongs in <profile>/chrome/userChrome.css and requires
@@ -16,12 +17,15 @@
   display: none !important;
 }
 
-/* Keep the AC-GroupTree panel compact when Firefox's vertical tab strip is shown. */
+/* Keep the AC-GroupTree panel compact by default without locking the splitter.
+ * The default width only applies until Firefox records a user-chosen width. */
 :root:has(#vertical-tabs[visible])
   #sidebar-box[sidebarcommand="acgrouptree_andrijacenic_local-sidebar-action"][checked] {
+  min-width: 160px !important;
+}
+
+:root:has(#vertical-tabs[visible])
+  #sidebar-box[sidebarcommand="acgrouptree_andrijacenic_local-sidebar-action"][checked]:not([width]):not([style*="; width:"]):not([style*=";width:"]):not([style^="width:"]) {
   width: 200px !important;
-  min-width: 200px !important;
-  max-width: 200px !important;
-  flex: 0 0 200px !important;
 }
 /* === AC-GroupTree vertical tab strip END === */

@@ -668,19 +668,66 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         result.checks.sidebarPanel.url.includes("sidebar.html"),
       "The real Firefox sidebar panel did not load the AC-GroupTree document",
     );
-    result.checks.verticalTabs = await driver.executeScript(`
+    result.checks.verticalTabsOpen = await driver.executeScript(`
       return (async () => {
         await window.SidebarController.show(${JSON.stringify(EXT_COMMAND)});
         await new Promise((resolve) => setTimeout(resolve, 700));
         const container = document.getElementById("sidebar-container");
         const box = document.getElementById("sidebar-box");
         const strip = document.getElementById("vertical-tabs");
-        const open = {
+        const splitter = document.getElementById("sidebar-splitter");
+        const splitterRect = splitter?.getBoundingClientRect();
+        return {
           verticalVisible: strip?.hasAttribute("visible") ?? false,
           containerDisplay: container
             ? getComputedStyle(container).display
             : null,
           boxWidth: box ? box.getBoundingClientRect().width : null,
+          splitterRect: splitterRect
+            ? {
+                x: splitterRect.x,
+                y: splitterRect.y,
+                width: splitterRect.width,
+                height: splitterRect.height,
+              }
+            : null,
+        };
+      })();
+    `);
+    checkpoint(result, "vertical-tabs-open", result.checks.verticalTabsOpen);
+    const verticalOpen = result.checks.verticalTabsOpen;
+    assert(
+      verticalOpen.verticalVisible &&
+        verticalOpen.containerDisplay === "none" &&
+        Math.round(verticalOpen.boxWidth) === 200 &&
+        verticalOpen.splitterRect,
+      `Vertical tabs did not start compact: ${JSON.stringify(verticalOpen)}`,
+    );
+
+    const dragStartX = Math.round(
+      verticalOpen.splitterRect.x +
+        Math.max(2, verticalOpen.splitterRect.width / 2),
+    );
+    const dragStartY = Math.round(
+      verticalOpen.splitterRect.y +
+        Math.min(200, verticalOpen.splitterRect.height / 2),
+    );
+    await driver
+      .actions()
+      .move({ x: dragStartX, y: dragStartY })
+      .press()
+      .move({ x: dragStartX + 100, y: dragStartY, duration: 400 })
+      .release()
+      .perform();
+    await driver.sleep(500);
+
+    result.checks.verticalTabs = await driver.executeScript(`
+      return (async () => {
+        const box = document.getElementById("sidebar-box");
+        const resized = {
+          boxWidth: box ? box.getBoundingClientRect().width : null,
+          widthAttr: box?.getAttribute("width") ?? null,
+          styleWidth: box ? getComputedStyle(box).width : null,
         };
         Services.prefs.setBoolPref("sidebar.verticalTabs", false);
         await new Promise((resolve) => setTimeout(resolve, 700));
@@ -689,7 +736,7 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         const toolbar = document.getElementById("TabsToolbar");
         const boxAfter = document.getElementById("sidebar-box");
         return {
-          open,
+          resized,
           horizontal: {
             boxDisplay: boxAfter
               ? getComputedStyle(boxAfter).display
@@ -705,14 +752,13 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       })();
     `);
     assert(
-      result.checks.verticalTabs.open.verticalVisible &&
-        result.checks.verticalTabs.open.containerDisplay === "none" &&
-        Math.round(result.checks.verticalTabs.open.boxWidth) === 200 &&
+      Math.round(result.checks.verticalTabs.resized.boxWidth) >= 280 &&
+        result.checks.verticalTabs.resized.widthAttr !== null &&
         result.checks.verticalTabs.horizontal.boxDisplay === "none" &&
         result.checks.verticalTabs.horizontal.toolbarVisibility !==
           "collapse" &&
         result.checks.verticalTabs.horizontal.toolbarHeight > 0,
-      `Vertical tabs did not hide or narrow correctly: ${JSON.stringify(result.checks.verticalTabs)}`,
+      `Vertical tabs did not resize or hide correctly: ${JSON.stringify(result.checks.verticalTabs)}`,
     );
     checkpoint(result, "vertical-tabs", result.checks.verticalTabs);
 

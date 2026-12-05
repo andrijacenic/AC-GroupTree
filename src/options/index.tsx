@@ -236,8 +236,9 @@ function OptionsApp() {
               <p class="hint">
                 AC-GroupTree is built for Firefox's native vertical-tabs mode.
                 Enable vertical tabs in Firefox. While the panel is open it
-                replaces the native vertical strip and narrows to 200px. With
-                horizontal tabs the panel is hidden. Run{" "}
+                replaces the native vertical strip and opens at 200px. Drag the
+                sidebar splitter to resize it. With horizontal tabs the panel
+                is hidden. Run{" "}
                 <code>npm run install:userchrome</code> and restart Firefox to
                 apply the userChrome block.
               </p>
@@ -281,9 +282,10 @@ function OptionsApp() {
                 }
               />
               <p class="hint">
-                In vertical-tabs mode AC-GroupTree narrows to 200px while it is
-                open. Closing AC-GroupTree restores the native tab list.
-                Horizontal-tabs mode always hides AC-GroupTree. Use{" "}
+                In vertical-tabs mode AC-GroupTree opens at 200px and can be
+                resized with the sidebar splitter. Closing AC-GroupTree restores
+                the native tab list. Horizontal-tabs mode always hides
+                AC-GroupTree. Use{" "}
                 <code>--native-tabs=show</code> to keep the native vertical
                 strip visible. Apply on the command line:{" "}
                 <code>{`npm run install:userchrome -- --native-tabs=${

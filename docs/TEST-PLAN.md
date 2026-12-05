@@ -687,15 +687,18 @@ Steps:
 2. Confirm the native vertical tab strip is visible.
 3. Open the AC-GroupTree sidebar.
 4. Query the sidebar DOM and native state.
-5. Open the Bookmarks sidebar.
-6. Query the native state again.
-7. Disable vertical tabs and show the AC-GroupTree sidebar again.
+5. Drag the sidebar splitter 100px to the right.
+6. Query the AC-GroupTree panel width again.
+7. Open the Bookmarks sidebar.
+8. Query the native state again.
+9. Disable vertical tabs and show the AC-GroupTree sidebar again.
 
 Expected:
 
 - The native vertical tab strip is visible before AC-GroupTree opens.
 - While AC-GroupTree is open, the native vertical strip is hidden and the
-  AC-GroupTree panel is 200px wide.
+  AC-GroupTree panel opens at 200px wide.
+- Dragging the splitter changes the panel width instead of snapping back.
 - All tabs are listed, including loose tabs.
 - Pinned tabs are at the top.
 - Group nesting is visible.
@@ -751,7 +754,7 @@ Expected:
 
 - `#vertical-tabs` has the `visible` attribute.
 - `#sidebar-container` has `display: none` while AC-GroupTree is open.
-- The AC-GroupTree sidebar is 200px wide.
+- The AC-GroupTree sidebar opens at 200px wide and can be resized.
 - The sidebar has the `tn-tabstrip` class.
 - The brand row and tab counts are hidden.
 - A single click activates the corresponding native tab.
@@ -914,6 +917,7 @@ Expected:
 - [ ] Right-click a tab, add it to a new group, and name it from the focused field.
 - [ ] Switch from vertical to horizontal while AC-GroupTree is open.
 - [ ] Sidebar widths 180px, 240px, 320px, 480px, 600px.
+- [ ] Sidebar splitter resizes AC-GroupTree and the chosen width survives restart.
 - [ ] Window resized to minimum width.
 - [ ] Multiple windows with different sidebar states.
 

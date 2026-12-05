@@ -51,8 +51,9 @@ AC-GroupTree therefore has two surfaces:
 
 The sidebar replaces Firefox's native vertical tab strip. It requires a one-time
 `userChrome.css` block, because an extension cannot hide browser chrome itself.
-While AC-GroupTree is open the block hides the native vertical strip and forces
-the AC-GroupTree panel to 200px. Closing AC-GroupTree restores the native strip.
+While AC-GroupTree is open the block hides the native vertical strip and opens
+the AC-GroupTree panel at 200px. Drag the sidebar splitter to resize it. Closing
+AC-GroupTree restores the native strip.
 
 With horizontal tabs, the same block hides the AC-GroupTree panel and leaves the
 native horizontal tab bar visible. The extension cannot read the
@@ -170,9 +171,10 @@ screenshots in [docs/assets](docs/assets).
   the state persisted to `storage.local`. It also checks that both native menu
   actions are visible, that **Add to new group** focuses the naming field, and
   that **Add to group** opens the picker with the right-clicked tab's siblings.
-  Finally it confirms the native vertical strip is hidden and AC-GroupTree is
-  200px wide, switches to horizontal tabs, and verifies AC-GroupTree is hidden
-  while the native horizontal tab bar returns.
+  Finally it confirms the native vertical strip is hidden and AC-GroupTree opens
+  at 200px, drags the splitter to confirm the panel resizes, switches to
+  horizontal tabs, and verifies AC-GroupTree is hidden while the native
+  horizontal tab bar returns.
 - `web-ext lint` reports no errors or notices. The only warning is Solid's
   runtime assigning to `innerHTML`, which is a false positive for this build.
 

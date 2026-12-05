@@ -698,10 +698,11 @@ Verdict: not recommended.
 ### 9.4 Use `userChrome.css` to activate the vertical tab strip
 
 The block used by AC-GroupTree detects `#vertical-tabs[visible]`, hides
-`#sidebar-container` while the AC-GroupTree sidebar is open, and narrows the
-AC-GroupTree panel to 200px. Closing AC-GroupTree restores the native vertical
-list. When vertical tabs are off, the block hides the AC-GroupTree panel and
-leaves the native horizontal tab bar visible.
+`#sidebar-container` while the AC-GroupTree sidebar is open, and opens the
+AC-GroupTree panel at 200px. The native splitter stays usable, so the panel can
+be resized. Closing AC-GroupTree restores the native vertical list. When
+vertical tabs are off, the block hides the AC-GroupTree panel and leaves the
+native horizontal tab bar visible.
 
 Pros:
 
