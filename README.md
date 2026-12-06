@@ -132,6 +132,16 @@ Firefox.
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) to build, test, or package it.
 
+## Support
+
+If AC-GroupTree saves you time, you can support its development on Ko-fi.
+
+<p align="center">
+  <a href="https://ko-fi.com/andrijacenic">
+    <img src="docs/assets/support-me-1.gif" alt="Support me on Ko-fi" width="360">
+  </a>
+</p>
+
 ## License
 
 AC-GroupTree is free software under the GNU General Public License, version 3
