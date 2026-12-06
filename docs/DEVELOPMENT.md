@@ -59,7 +59,7 @@ and custom Firefox binary support, use `npm run start:tabstrip` instead.
 `npm run verify` currently covers:
 
 - TypeScript 7 typechecking.
-- 170 unit and integration tests across 18 files.
+- 173 unit and integration tests across 19 files.
 - A production Vite build.
 
 The tests are split by responsibility:
@@ -138,8 +138,12 @@ After creating both archives, `npm run release:metadata` validates the version
 fields, writes `SHA256SUMS.txt`, and generates the release notes used by the
 manual Release workflow.
 
-`web-ext lint` reports no errors or notices. The only warning is Solid's runtime
-assigning to `innerHTML`, which is a false positive for this build:
+Solid's compiler normally generates templates that assign to `innerHTML`, which
+`web-ext lint` reports as an unsafe dynamic assignment even though every
+template is a compile-time constant. The Vite and Vitest configs point Solid at
+`src/shared/solid-web.ts`, a DOMParser-based replacement that keeps runtime
+behavior unchanged. `web-ext lint` therefore reports no errors, notices, or
+warnings:
 
 ```bash
 npm run lint

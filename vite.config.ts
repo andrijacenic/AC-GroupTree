@@ -3,7 +3,7 @@ import solid from "vite-plugin-solid";
 import { resolve } from "node:path";
 
 export default defineConfig({
-  plugins: [solid()],
+  plugins: [solid({ solid: { moduleName: "@/shared/solid-web" } })],
   resolve: {
     alias: {
       "@": resolve(__dirname, "src"),
