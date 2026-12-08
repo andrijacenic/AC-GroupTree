@@ -1,16 +1,9 @@
-import { createRoot } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
-import { createSidebarStore } from "@/sidebar/store";
-import type { SidebarApi } from "@/sidebar/api";
 import { createInitialState } from "@/core/persistence";
-import {
-  cloneWindowTree,
-  createGroup as createTreeGroup,
-  getDescendantGroups,
-} from "@/core/tree";
 import type { WindowTree } from "@/core/types";
 import type { PublicState } from "@/shared/messages";
 import { emptyTree, withGroup, withTab } from "../core/helpers";
+import { createTestStore } from "./fake-api";
 
 function hiddenTabFixture(): {
   tree: WindowTree;
@@ -70,108 +63,23 @@ function nestedGroupFixture(): PublicState {
   };
 }
 
-function createFakeApi(initialState: PublicState): {
-  api: SidebarApi;
-  emitState: (next: PublicState) => void;
-  sent: Array<{ command: string; args: Record<string, unknown> }>;
-  sidebarClosed: () => boolean;
-} {
-  let current = initialState;
-  let sidebarClosed = false;
-  const listeners = new Set<(state: PublicState) => void>();
-  const sent: Array<{ command: string; args: Record<string, unknown> }> = [];
-  const api = {
-    available: true,
-    send: async (command: string, args: Record<string, unknown> = {}) => {
-      sent.push({ command, args });
-      if (command === "group:collapse") {
-        const groupId = String(args.groupId);
-        const collapsed = args.collapsed === true;
-        const tree = cloneWindowTree(current.state.windows.w1);
-        const group = tree.nodes[groupId];
-        if (group && group.kind === "group") {
-          const targetIds =
-            args.scope === "all"
-              ? Object.values(tree.nodes)
-                  .filter((node) => node.kind === "group")
-                  .map((node) => node.id)
-              : args.scope === "descendants"
-                ? getDescendantGroups(tree, groupId).map((node) => node.id)
-                : [groupId];
-          for (const targetId of targetIds) {
-            const target = tree.nodes[targetId];
-            if (target && target.kind === "group") {
-              tree.nodes[targetId] = { ...target, collapsed };
-            }
-          }
-        }
-        current = {
-          ...current,
-          state: {
-            ...current.state,
-            windows: { ...current.state.windows, w1: tree },
-          },
-        };
-      } else if (command === "group:create") {
-        const tree = cloneWindowTree(current.state.windows.w1);
-        const created = createTreeGroup(tree, {
-          id: "g-new",
-          title: "New group",
-          parentId: typeof args.parentId === "string" ? args.parentId : null,
-        });
-        current = {
-          ...current,
-          state: {
-            ...current.state,
-            windows: { ...current.state.windows, w1: created.tree },
-          },
-        };
-        return {
-          ok: true,
-          data: { groupId: created.group.id },
-          publicState: current,
-        };
-      }
-      return { ok: true, publicState: current };
-    },
-    currentWindowId: async () => 1,
-    closeSidebar: async () => {
-      sidebarClosed = true;
-    },
-    getState: async () => ({ ok: true, publicState: current }),
-    subscribe: (listener: (state: PublicState) => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  } as unknown as SidebarApi;
+function scrollableTabsFixture(): PublicState {
+  let tree = emptyTree("w1", 1);
+  for (let index = 0; index < 12; index += 1) {
+    tree = withTab(tree, {
+      id: `t${index}`,
+      tabId: index + 1,
+      title: `Tab ${index}`,
+      url: `https://example.com/${index}`,
+    }).tree;
+  }
+  const state = createInitialState();
+  state.windows.w1 = tree;
   return {
-    api,
-    emitState: (next) => {
-      current = next;
-      for (const listener of listeners) listener(next);
-    },
-    sent,
-    sidebarClosed: () => sidebarClosed,
-  };
-}
-
-function createTestStore(initialState: PublicState) {
-  const fake = createFakeApi(initialState);
-  let dispose!: () => void;
-  const store = createRoot((cleanup) => {
-    dispose = cleanup;
-    return createSidebarStore(fake.api);
-  });
-  const stop = store.start();
-  return {
-    store,
-    sent: fake.sent,
-    emitState: fake.emitState,
-    sidebarClosed: fake.sidebarClosed,
-    cleanup: () => {
-      stop();
-      dispose();
-    },
+    state,
+    windowKey: "w1",
+    windowId: 1,
+    activeTabId: 1,
   };
 }
 
@@ -199,6 +107,25 @@ describe("sidebar store reveal", () => {
         ),
       ).toBe(true);
       expect(store.selectedId()).toBeNull();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("scrolls to the active tab when it is already in the visible rows", async () => {
+    const initialState = scrollableTabsFixture();
+    const { store, emitState, cleanup } = createTestStore(initialState);
+    try {
+      await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+      expect(store.rows().map((row) => row.node.id)).toContain("t9");
+      store.clearScrollTarget();
+      expect(store.scrollTarget()).toBeNull();
+
+      emitState({ ...initialState, activeTabId: 10 });
+
+      await vi.waitFor(() => {
+        expect(store.scrollTarget()).toEqual({ nodeId: "t9", focus: false });
+      });
     } finally {
       cleanup();
     }
@@ -413,6 +340,46 @@ describe("sidebar group actions", () => {
       });
     } finally {
       confirm.mockRestore();
+      cleanup();
+    }
+  });
+});
+
+describe("sidebar node creation", () => {
+  it("scrolls to a newly created group", async () => {
+    const initialState = scrollableTabsFixture();
+    const { store, cleanup } = createTestStore(initialState);
+    try {
+      await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+      store.clearScrollTarget();
+
+      const createdId = await store.createGroup();
+
+      expect(createdId).toBe("g-new");
+      expect(store.scrollTarget()).toEqual({
+        nodeId: "g-new",
+        focus: false,
+      });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("scrolls to a newly created tab", async () => {
+    const initialState = scrollableTabsFixture();
+    const { store, cleanup } = createTestStore(initialState);
+    try {
+      await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+      store.clearScrollTarget();
+
+      await store.createTab();
+
+      expect(store.selectedId()).toBe("t-new");
+      expect(store.scrollTarget()).toEqual({
+        nodeId: "t-new",
+        focus: false,
+      });
+    } finally {
       cleanup();
     }
   });

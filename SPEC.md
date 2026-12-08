@@ -1227,9 +1227,9 @@ This rule is deterministic and tested. The UI notes that nested reordering is be
   a new group button, a settings button, and a close button.
 - The app icon links to the AC-GroupTree GitHub repository in a new tab.
 - The close button closes the Firefox sidebar.
-- The new tab icon is a rounded rectangle with an open top-right corner and a
-  larger plus in that gap. The rectangle and plus have visible spacing between
-  their strokes. The new group icon is a plain plus.
+- The new tab icon is a plain plus. The new group icon is a rounded rectangle
+  with an open top-right corner and a larger plus in that gap. The rectangle and
+  plus have visible spacing between their strokes.
 - The search button or `Ctrl+Alt+F` opens quick search in a temporary tab.
 - The sidebar does not contain a search field. It remains a dedicated tree.
 - Quick search covers every open tab across all windows.
@@ -1966,7 +1966,7 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
 {
   "manifest_version": 3,
   "name": "AC-GroupTree",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "AC-GroupTree: recursive tab groups, tags, and search for Firefox.",
   "browser_specific_settings": {
     "gecko": {

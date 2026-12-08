@@ -233,7 +233,12 @@ export function createSidebarStore(api: SidebarApi) {
       parentId,
     });
     const id = result.ok ? extractNodeId(result.data) : null;
-    if (id) setSelectedId(id);
+    if (id) {
+      setDetailsOpen(true);
+      setSelectedId(id);
+      setPendingRenameId(id);
+      setScrollTarget({ nodeId: id, focus: false });
+    }
     return id;
   }
 
@@ -255,7 +260,10 @@ export function createSidebarStore(api: SidebarApi) {
       active: true,
     });
     const id = result.ok ? extractNodeId(result.data) : null;
-    if (id) setSelectedId(id);
+    if (id) {
+      setSelectedId(id);
+      setScrollTarget({ nodeId: id, focus: false });
+    }
   }
 
   function renameGroup(groupId: NodeId, title: string): void {
@@ -331,18 +339,37 @@ export function createSidebarStore(api: SidebarApi) {
     setScrollTarget({ nodeId: groupId, focus: false });
   }
 
-  function moveNode(
+  async function moveNode(
     nodeId: NodeId,
     targetId: NodeId,
     position: "before" | "after" | "into",
-  ): void {
+  ): Promise<void> {
     const key = windowKey();
     if (!key) return;
-    void runCommand("node:move", {
+    const result = await runCommand("node:move", {
       windowKey: key,
       nodeId,
       targetId,
       position,
+    });
+    if (!result.ok || position !== "into") return;
+    const target = tree()?.nodes[targetId];
+    if (target && isGroup(target) && target.collapsed) {
+      await runCommand("group:collapse", {
+        windowKey: key,
+        groupId: targetId,
+        collapsed: false,
+      });
+    }
+  }
+
+  async function moveNodeToRoot(nodeId: NodeId): Promise<void> {
+    const key = windowKey();
+    if (!key) return;
+    await runCommand("node:moveToParent", {
+      windowKey: key,
+      nodeId,
+      parentId: null,
     });
   }
 
@@ -552,9 +579,11 @@ export function createSidebarStore(api: SidebarApi) {
     if (!tab) return;
     lastActiveTabId = tabId;
     const visible = rows().some((row) => row.node.id === tab.id);
-    if (!visible) {
-      void revealNode(tab.id, { select: false, focus: false });
+    if (visible) {
+      setScrollTarget({ nodeId: tab.id, focus: false });
+      return;
     }
+    void revealNode(tab.id, { select: false, focus: false });
   });
 
   return {
@@ -593,6 +622,7 @@ export function createSidebarStore(api: SidebarApi) {
     requestDeleteGroup,
     editGroup,
     moveNode,
+    moveNodeToRoot,
     activateTab,
     editTab,
     closeTab,

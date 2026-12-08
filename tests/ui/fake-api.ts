@@ -1,0 +1,161 @@
+import { createRoot } from "solid-js";
+import { createSidebarStore } from "@/sidebar/store";
+import type { SidebarApi } from "@/sidebar/api";
+import {
+  cloneWindowTree,
+  createGroup as createTreeGroup,
+  createTab as createTreeTab,
+  getDescendantGroups,
+  moveNode as moveTreeNode,
+} from "@/core/tree";
+import type { PublicState } from "@/shared/messages";
+
+export interface RecordedCommand {
+  command: string;
+  args: Record<string, unknown>;
+}
+
+export function createFakeApi(initialState: PublicState): {
+  api: SidebarApi;
+  emitState: (next: PublicState) => void;
+  sent: RecordedCommand[];
+  sidebarClosed: () => boolean;
+} {
+  let current = initialState;
+  let sidebarClosed = false;
+  const listeners = new Set<(state: PublicState) => void>();
+  const sent: RecordedCommand[] = [];
+  const api = {
+    available: true,
+    send: async (command: string, args: Record<string, unknown> = {}) => {
+      sent.push({ command, args });
+      if (command === "group:collapse") {
+        const groupId = String(args.groupId);
+        const collapsed = args.collapsed === true;
+        const tree = cloneWindowTree(current.state.windows.w1);
+        const group = tree.nodes[groupId];
+        if (group && group.kind === "group") {
+          const targetIds =
+            args.scope === "all"
+              ? Object.values(tree.nodes)
+                  .filter((node) => node.kind === "group")
+                  .map((node) => node.id)
+              : args.scope === "descendants"
+                ? getDescendantGroups(tree, groupId).map((node) => node.id)
+                : [groupId];
+          for (const targetId of targetIds) {
+            const target = tree.nodes[targetId];
+            if (target && target.kind === "group") {
+              tree.nodes[targetId] = { ...target, collapsed };
+            }
+          }
+        }
+        current = {
+          ...current,
+          state: {
+            ...current.state,
+            windows: { ...current.state.windows, w1: tree },
+          },
+        };
+      } else if (command === "group:create") {
+        const tree = cloneWindowTree(current.state.windows.w1);
+        const created = createTreeGroup(tree, {
+          id: "g-new",
+          title: "New group",
+          parentId: typeof args.parentId === "string" ? args.parentId : null,
+        });
+        current = {
+          ...current,
+          state: {
+            ...current.state,
+            windows: { ...current.state.windows, w1: created.tree },
+          },
+        };
+        return {
+          ok: true,
+          data: { groupId: created.group.id },
+          publicState: current,
+        };
+      } else if (command === "tab:create") {
+        const tree = cloneWindowTree(current.state.windows.w1);
+        const created = createTreeTab(tree, {
+          id: "t-new",
+          tabId: 100,
+          title: "New tab",
+          url: "about:newtab",
+          parentId: typeof args.parentId === "string" ? args.parentId : null,
+        });
+        current = {
+          ...current,
+          state: {
+            ...current.state,
+            windows: { ...current.state.windows, w1: created.tree },
+          },
+        };
+        return {
+          ok: true,
+          data: { tabId: created.tab.tabId, nodeId: created.tab.id },
+          publicState: current,
+        };
+      } else if (
+        command === "node:move" &&
+        (args.position === "before" ||
+          args.position === "after" ||
+          args.position === "into")
+      ) {
+        const tree = moveTreeNode(cloneWindowTree(current.state.windows.w1), {
+          nodeId: String(args.nodeId),
+          targetId: String(args.targetId),
+          position: args.position,
+        });
+        current = {
+          ...current,
+          state: {
+            ...current.state,
+            windows: { ...current.state.windows, w1: tree },
+          },
+        };
+        return { ok: true, publicState: current };
+      }
+      return { ok: true, publicState: current };
+    },
+    currentWindowId: async () => 1,
+    closeSidebar: async () => {
+      sidebarClosed = true;
+    },
+    getState: async () => ({ ok: true, publicState: current }),
+    subscribe: (listener: (state: PublicState) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  } as unknown as SidebarApi;
+  return {
+    api,
+    emitState: (next) => {
+      current = next;
+      for (const listener of listeners) listener(next);
+    },
+    sent,
+    sidebarClosed: () => sidebarClosed,
+  };
+}
+
+export function createTestStore(initialState: PublicState) {
+  const fake = createFakeApi(initialState);
+  let dispose!: () => void;
+  const store = createRoot((cleanup) => {
+    dispose = cleanup;
+    return createSidebarStore(fake.api);
+  });
+  const stop = store.start();
+  return {
+    store,
+    sent: fake.sent,
+    emitState: fake.emitState,
+    sidebarClosed: fake.sidebarClosed,
+    cleanup: () => {
+      stop();
+      dispose();
+    },
+  };
+}

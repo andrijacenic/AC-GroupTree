@@ -243,6 +243,11 @@ body {
 
 .tn-tree {
   outline: none;
+  min-height: 100%;
+}
+
+.tn-tree.tn-drop-root {
+  box-shadow: inset 0 -2px 0 var(--tn-focus);
 }
 
 .tn-tree-hint {
