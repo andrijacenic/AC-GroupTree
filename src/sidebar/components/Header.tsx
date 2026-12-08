@@ -64,7 +64,7 @@ export default function Header(props: HeaderProps) {
           title="New tab"
           onClick={() => void store.createTab()}
         >
-          <NewTabIcon />
+          <PlusIcon />
         </button>
         <button
           type="button"
@@ -73,7 +73,7 @@ export default function Header(props: HeaderProps) {
           title="New group"
           onClick={() => void store.createGroup()}
         >
-          <PlusIcon />
+          <NewTabIcon />
         </button>
         <button
           type="button"

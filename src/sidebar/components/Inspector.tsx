@@ -39,11 +39,10 @@ export default function Inspector(props: InspectorProps) {
   }
 
   function GroupDetails(props: { group: GroupNode }) {
-    const group = props.group;
     let titleInput: HTMLInputElement | undefined;
 
     createEffect(() => {
-      if (store.pendingRenameId() !== group.id) return;
+      if (store.pendingRenameId() !== props.group.id) return;
       window.setTimeout(() => {
         titleInput?.focus();
         titleInput?.select();
@@ -53,14 +52,14 @@ export default function Inspector(props: InspectorProps) {
 
     return (
       <div class="tn-inspector-section">
-        <p class="tn-inspector-path">{store.groupPathFor(group.id)}</p>
+        <p class="tn-inspector-path">{store.groupPathFor(props.group.id)}</p>
 
         <form
           class="tn-rename-form"
           onSubmit={(event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
-            store.renameGroup(group.id, String(data.get("title") ?? ""));
+            store.renameGroup(props.group.id, String(data.get("title") ?? ""));
           }}
         >
           <input
@@ -69,7 +68,7 @@ export default function Inspector(props: InspectorProps) {
             }}
             class="tn-input"
             name="title"
-            value={group.title}
+            value={props.group.title}
             aria-label="Group name"
             maxLength={120}
           />
@@ -93,9 +92,9 @@ export default function Inspector(props: InspectorProps) {
                   class="tn-color-swatch"
                   style={`--tn-swatch:var(--tn-group-${color})`}
                   aria-label={`Set group color to ${color}`}
-                  aria-pressed={group.color === color}
+                  aria-pressed={props.group.color === color}
                   title={`Set group color to ${color}`}
-                  onClick={() => store.setGroupColor(group.id, color)}
+                  onClick={() => store.setGroupColor(props.group.id, color)}
                 />
               )}
             </For>
@@ -111,13 +110,13 @@ export default function Inspector(props: InspectorProps) {
             type="button"
             class="tn-button tn-button-icon"
             aria-label={
-              group.collapsed ? "Expand group" : "Collapse group"
+              props.group.collapsed ? "Expand group" : "Collapse group"
             }
-            title={group.collapsed ? "Expand group" : "Collapse group"}
-            aria-pressed={group.collapsed}
-            onClick={() => store.toggleGroup(group)}
+            title={props.group.collapsed ? "Expand group" : "Collapse group"}
+            aria-pressed={props.group.collapsed}
+            onClick={() => store.toggleGroup(props.group)}
           >
-            {group.collapsed ? (
+            {props.group.collapsed ? (
               <ChevronDownIcon size={14} />
             ) : (
               <ChevronUpIcon size={14} />
@@ -128,7 +127,7 @@ export default function Inspector(props: InspectorProps) {
             class="tn-button tn-button-icon"
             aria-label="New tab in group"
             title="New tab in group"
-            onClick={() => void store.createTab(group.id)}
+            onClick={() => void store.createTab(props.group.id)}
           >
             <NewTabIcon size={14} />
           </button>
@@ -137,28 +136,30 @@ export default function Inspector(props: InspectorProps) {
             class="tn-button tn-button-icon"
             aria-label="New subgroup"
             title="New subgroup"
-            onClick={() => void store.createSubgroup(group.id)}
+            onClick={() => void store.createSubgroup(props.group.id)}
           >
             <FolderPlusIcon size={14} />
           </button>
-          <Show when={group.parentId === null}>
+          <Show when={props.group.parentId === null}>
             <button
               type="button"
               class="tn-button tn-button-icon"
               aria-label={
-                group.detached
+                props.group.detached
                   ? "Attach native sync"
                   : "Detach native sync"
               }
               title={
-                group.detached
+                props.group.detached
                   ? "Attach native sync"
                   : "Detach native sync"
               }
-              aria-pressed={group.detached}
-              onClick={() => store.setGroupDetached(group.id, !group.detached)}
+              aria-pressed={props.group.detached}
+              onClick={() =>
+                store.setGroupDetached(props.group.id, !props.group.detached)
+              }
             >
-              {group.detached ? (
+              {props.group.detached ? (
                 <LinkIcon size={14} />
               ) : (
                 <UnlinkIcon size={14} />
@@ -167,7 +168,7 @@ export default function Inspector(props: InspectorProps) {
           </Show>
         </div>
 
-        <Show when={group.parentId !== null}>
+        <Show when={props.group.parentId !== null}>
           <p class="tn-nested-note">
             Nested groups live only in AC-GroupTree.
           </p>
@@ -183,7 +184,7 @@ export default function Inspector(props: InspectorProps) {
             class="tn-button tn-button-icon"
             aria-label="Delete group, keep tabs"
             title="Delete group, keep tabs"
-            onClick={() => store.requestDeleteGroup(group, false)}
+            onClick={() => store.requestDeleteGroup(props.group, false)}
           >
             <FolderMinusIcon size={14} />
           </button>
@@ -192,7 +193,7 @@ export default function Inspector(props: InspectorProps) {
             class="tn-button tn-button-icon tn-button-danger"
             aria-label="Delete group and close tabs"
             title="Delete group and close tabs"
-            onClick={() => store.requestDeleteGroup(group, true)}
+            onClick={() => store.requestDeleteGroup(props.group, true)}
           >
             <TrashIcon size={14} />
           </button>
@@ -202,11 +203,10 @@ export default function Inspector(props: InspectorProps) {
   }
 
   function TabDetails(props: { tab: TabNode }) {
-    const tab = props.tab;
-    const host = () => getHostname(tab.url) || tab.url;
+    const host = () => getHostname(props.tab.url) || props.tab.url;
     return (
       <div class="tn-inspector-section">
-        <p class="tn-inspector-path" title={tab.url}>
+        <p class="tn-inspector-path" title={props.tab.url}>
           {host()}
         </p>
         <div
@@ -219,17 +219,17 @@ export default function Inspector(props: InspectorProps) {
             class="tn-button tn-button-icon tn-button-primary"
             aria-label="Activate tab"
             title="Activate tab"
-            onClick={() => store.activateTab(tab.tabId)}
+            onClick={() => store.activateTab(props.tab.tabId)}
           >
             <PlayIcon size={14} />
           </button>
-          <Show when={tab.parentId}>
+          <Show when={props.tab.parentId}>
             <button
               type="button"
               class="tn-button tn-button-icon"
               aria-label="New tab in group"
               title="New tab in group"
-              onClick={() => void store.createTab(tab.parentId)}
+              onClick={() => void store.createTab(props.tab.parentId)}
             >
               <NewTabIcon size={14} />
             </button>
@@ -239,7 +239,7 @@ export default function Inspector(props: InspectorProps) {
             class="tn-button tn-button-icon"
             aria-label="Close tab"
             title="Close tab"
-            onClick={() => store.closeTab(tab)}
+            onClick={() => store.closeTab(props.tab)}
           >
             <CloseIcon size={14} />
           </button>

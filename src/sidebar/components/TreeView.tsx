@@ -46,6 +46,7 @@ export default function TreeView(props: TreeViewProps) {
   let dragId: string | null = null;
   const [overId, setOverId] = createSignal<string | null>(null);
   const [dropPosition, setDropPosition] = createSignal<DropPosition>("before");
+  const [rootDrop, setRootDrop] = createSignal(false);
   const [groupMenu, setGroupMenu] = createSignal<{
     group: GroupNode;
     x: number;
@@ -75,6 +76,7 @@ export default function TreeView(props: TreeViewProps) {
     event.preventDefault();
     if (!dragId) return;
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    setRootDrop(false);
     if (overId() !== node.id) setOverId(node.id);
     setDropPosition(dropPositionFor(event, node));
   }
@@ -98,13 +100,39 @@ export default function TreeView(props: TreeViewProps) {
     resetDrag();
     if (!source || source === node.id) return;
     if (position === "into" && node.kind !== "group") return;
-    store.moveNode(source, node.id, position);
+    void store.moveNode(source, node.id, position);
   }
 
   function resetDrag(): void {
     dragId = null;
     setOverId(null);
     setDropPosition("before");
+    setRootDrop(false);
+  }
+
+  function handleTreeDragOver(event: DragEvent): void {
+    if (!dragId) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    setOverId(null);
+    setRootDrop(true);
+  }
+
+  function handleTreeDragLeave(event: DragEvent): void {
+    const related = event.relatedTarget as Node | null;
+    const current = event.currentTarget;
+    if (related && current instanceof Node && current.contains(related)) {
+      return;
+    }
+    setRootDrop(false);
+  }
+
+  function handleTreeDrop(event: DragEvent): void {
+    event.preventDefault();
+    const source = dragId;
+    resetDrag();
+    if (!source) return;
+    void store.moveNodeToRoot(source);
   }
 
   function handleContextMenu(event: MouseEvent): void {
@@ -351,6 +379,12 @@ export default function TreeView(props: TreeViewProps) {
           event.currentTarget.focus();
         }}
         onDblClick={() => store.activateTab(tab.tabId)}
+        onAuxClick={(event) => {
+          if (event.button !== 1) return;
+          event.preventDefault();
+          event.stopPropagation();
+          store.closeTab(tab);
+        }}
         onDragStart={(event) => handleDragStart(event, tab)}
         onDragOver={(event) => handleDragOver(event, tab)}
         onDragLeave={(event) => handleDragLeave(event, tab)}
@@ -438,7 +472,16 @@ export default function TreeView(props: TreeViewProps) {
   }
 
   return (
-    <div class="tn-tree" role="tree" aria-label="Tab tree" tabIndex={0}>
+    <div
+      class="tn-tree"
+      classList={{ "tn-drop-root": rootDrop() }}
+      role="tree"
+      aria-label="Tab tree"
+      tabIndex={0}
+      onDragOver={handleTreeDragOver}
+      onDragLeave={handleTreeDragLeave}
+      onDrop={handleTreeDrop}
+    >
       <Show
         when={store.rows().length > 0}
         fallback={
