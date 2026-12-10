@@ -5,6 +5,7 @@ import Header from "./components/Header";
 import TreeView from "./components/TreeView";
 import Inspector from "./components/Inspector";
 import { CloseIcon, InfoIcon } from "./components/Icons";
+import { applyDocumentTheme, clearDocumentTheme } from "./theme";
 
 export default function App() {
 	const store = createSidebarStore(createApi());
@@ -16,6 +17,8 @@ export default function App() {
 		appElement?.focus();
 	});
 	onCleanup(() => stopListening());
+	createEffect(() => applyDocumentTheme(store.settings().appearance.theme));
+	onCleanup(clearDocumentTheme);
 
 	createEffect(() => {
 		const target = store.scrollTarget();
@@ -103,9 +106,6 @@ export default function App() {
 			class="tn-app"
 			classList={{
 				"tn-tabstrip": store.settings().appearance.tabStripMode,
-				"tn-theme-auto": store.settings().appearance.theme === "auto",
-				"tn-theme-light": store.settings().appearance.theme === "light",
-				"tn-theme-dark": store.settings().appearance.theme === "dark",
 				"tn-mode-nova": store.settings().appearance.mode === "nova",
 				"tn-mode-classic":
 					store.settings().appearance.mode === "classic",

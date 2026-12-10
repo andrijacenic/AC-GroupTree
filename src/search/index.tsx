@@ -11,6 +11,7 @@ import { tagColor } from "@/core/tags";
 import type { SearchResult } from "@/core/types";
 import { createApi } from "@/sidebar/api";
 import { CloseIcon, PageIcon, SearchIcon } from "@/sidebar/components/Icons";
+import { applyDocumentTheme, clearDocumentTheme } from "@/sidebar/theme";
 import type { PublicState, SearchCommandResult } from "@/shared/messages";
 import "../sidebar/styles/sidebar.css";
 import "./styles.css";
@@ -97,6 +98,11 @@ function QuickSearch() {
 		window.addEventListener("compositionstart", handleCompositionStart);
 		window.addEventListener("compositionend", handleCompositionEnd);
 		stopStateSubscription = api.subscribe(handlePublicState);
+		void api.getState().then((outcome) => {
+			if (outcome.ok && outcome.publicState) {
+				applySearchTheme(outcome.publicState);
+			}
+		});
 		void api.currentWindowId().then((windowId) => {
 			boundWindowId = windowId;
 		});
@@ -109,6 +115,7 @@ function QuickSearch() {
 		window.removeEventListener("compositionstart", handleCompositionStart);
 		window.removeEventListener("compositionend", handleCompositionEnd);
 		stopStateSubscription?.();
+		clearDocumentTheme();
 	});
 
 	createEffect(() => {
@@ -199,10 +206,15 @@ function QuickSearch() {
 	}
 
 	function handlePublicState(publicState: PublicState): void {
+		applySearchTheme(publicState);
 		if (boundWindowId !== null && publicState.windowId !== boundWindowId) {
 			return;
 		}
 		requestRefresh();
+	}
+
+	function applySearchTheme(publicState: PublicState): void {
+		applyDocumentTheme(publicState.state.settings.appearance.theme);
 	}
 
 	async function activate(index = selected()): Promise<void> {

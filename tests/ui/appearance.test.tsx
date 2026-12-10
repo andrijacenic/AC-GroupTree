@@ -1,17 +1,23 @@
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
-import { createInitialState } from "@/core/persistence";
+import { cloneState, createInitialState } from "@/core/persistence";
 import type { Settings } from "@/core/types";
 import App from "@/sidebar/App";
+import ContextMenu from "@/sidebar/components/ContextMenu";
 import type { PublicState } from "@/shared/messages";
 import { emptyTree, withGroup, withTab } from "../core/helpers";
 
-function installRuntime(initial: PublicState): void {
+interface TestRuntime {
+	emit: (next: PublicState) => void;
+}
+
+function installRuntime(initial: PublicState): TestRuntime {
 	const listeners = new Set<(message: unknown) => void>();
+	let current = initial;
 	Object.assign(globalThis, {
 		browser: {
 			runtime: {
-				sendMessage: async () => ({ ok: true, publicState: initial }),
+				sendMessage: async () => ({ ok: true, publicState: current }),
 				onMessage: {
 					addListener: (listener: (message: unknown) => void) => {
 						listeners.add(listener);
@@ -29,6 +35,14 @@ function installRuntime(initial: PublicState): void {
 			},
 		},
 	});
+	return {
+		emit: (next) => {
+			current = next;
+			for (const listener of [...listeners]) {
+				listener({ type: "acgrouptree:state", publicState: next });
+			}
+		},
+	};
 }
 
 function appearanceFixture(
@@ -73,28 +87,30 @@ function groupRow(): HTMLElement {
 	return row;
 }
 
-async function mountApp(initial: PublicState): Promise<void> {
-	installRuntime(initial);
+async function mountApp(initial: PublicState): Promise<TestRuntime> {
+	const runtime = installRuntime(initial);
 	render(() => <App />);
 	await vi.waitFor(() =>
 		expect(document.querySelectorAll(".tn-row").length).toBeGreaterThan(0),
 	);
+	return runtime;
 }
 
 describe("Appearance theme", () => {
 	it("keeps the system-following auto theme by default", async () => {
 		await mountApp(appearanceFixture());
-		expect(root()).toHaveClass("tn-theme-auto");
-		expect(root()).not.toHaveClass("tn-theme-light");
-		expect(root()).not.toHaveClass("tn-theme-dark");
+		expect(document.documentElement).toHaveClass("tn-theme-auto");
+		expect(document.documentElement).not.toHaveClass("tn-theme-light");
+		expect(document.documentElement).not.toHaveClass("tn-theme-dark");
 	});
 
 	it("forces light and dark themes independently of mode", async () => {
 		await mountApp(appearanceFixture({ theme: "light", mode: "classic" }));
-		expect(root()).toHaveClass("tn-theme-light");
+		expect(document.documentElement).toHaveClass("tn-theme-light");
 		expect(root()).toHaveClass("tn-mode-classic");
-		expect(root()).not.toHaveClass("tn-theme-auto");
-		expect(root()).not.toHaveClass("tn-theme-dark");
+		expect(document.documentElement).not.toHaveClass("tn-theme-auto");
+		expect(document.documentElement).not.toHaveClass("tn-theme-dark");
+		expect(root()).not.toHaveClass("tn-theme-light");
 	});
 
 	it("forces dark without changing the mode label contract", async () => {
@@ -105,10 +121,64 @@ describe("Appearance theme", () => {
 				groupLabelStyle: "dot",
 			}),
 		);
-		expect(root()).toHaveClass("tn-theme-dark");
+		expect(document.documentElement).toHaveClass("tn-theme-dark");
 		expect(root()).toHaveClass("tn-mode-custom");
 		expect(root()).toHaveClass("tn-label-dot");
-		expect(root()).not.toHaveClass("tn-theme-light");
+		expect(document.documentElement).not.toHaveClass("tn-theme-light");
+	});
+
+	it("replaces the document theme when the setting changes", async () => {
+		const initial = appearanceFixture({ theme: "light" });
+		const runtime = await mountApp(initial);
+		expect(document.documentElement).toHaveClass("tn-theme-light");
+
+		const nextState = cloneState(initial.state);
+		nextState.settings = {
+			...nextState.settings,
+			appearance: {
+				...nextState.settings.appearance,
+				theme: "dark",
+			},
+		};
+		runtime.emit({ ...initial, state: nextState });
+
+		await vi.waitFor(() =>
+			expect(document.documentElement).toHaveClass("tn-theme-dark"),
+		);
+		expect(document.documentElement).not.toHaveClass("tn-theme-light");
+	});
+
+	it("clears the document theme on unmount", async () => {
+		installRuntime(appearanceFixture({ theme: "dark" }));
+		const rendered = render(() => <App />);
+		await vi.waitFor(() =>
+			expect(document.querySelectorAll(".tn-row").length).toBeGreaterThan(
+				0,
+			),
+		);
+		expect(document.documentElement).toHaveClass("tn-theme-dark");
+
+		rendered.unmount();
+		expect(document.documentElement).not.toHaveClass("tn-theme-dark");
+	});
+
+	it("places portaled menus under the themed document root", async () => {
+		await mountApp(appearanceFixture({ theme: "dark" }));
+
+		render(() => (
+			<ContextMenu
+				label="Group actions"
+				x={0}
+				y={0}
+				items={[]}
+				onClose={() => undefined}
+			/>
+		));
+		const menu = document.querySelector(".tn-context-menu");
+		expect(menu).not.toBeNull();
+		expect(menu?.closest(".tn-app")).toBeNull();
+		expect(document.documentElement).toContainElement(menu as HTMLElement);
+		expect(document.documentElement).toHaveClass("tn-theme-dark");
 	});
 });
 

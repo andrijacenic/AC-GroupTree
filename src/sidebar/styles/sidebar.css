@@ -75,7 +75,7 @@
 	}
 }
 
-.tn-app.tn-theme-light {
+:root.tn-theme-light {
 	color-scheme: light;
 
 	--tn-bg: #f7f7f9;
@@ -103,7 +103,7 @@
 	--tn-group-yellow: #a77a00;
 }
 
-.tn-app.tn-theme-dark {
+:root.tn-theme-dark {
 	color-scheme: dark;
 
 	--tn-bg: #1c1b22;
