@@ -794,19 +794,66 @@ export function setNativeGroupId(
 	nativeGroupId: number | null,
 ): WindowTree {
 	const next = cloneWindowTree(tree);
-	for (const [nativeId, treeId] of Object.entries(next.nativeGroupMap)) {
-		if (treeId === groupId) {
-			delete next.nativeGroupMap[Number(nativeId)];
+	const target = requireNode(next, groupId);
+	if (!isGroup(target)) throw new InvalidTargetError("Node is not a group");
+
+	const conflictingGroups =
+		nativeGroupId === null
+			? []
+			: Object.values(next.nodes).filter(
+					(node): node is GroupNode =>
+						isGroup(node) &&
+						node.id !== groupId &&
+						node.nativeGroupId === nativeGroupId,
+				);
+	const staleMapKeys = Object.entries(next.nativeGroupMap)
+		.filter(([, treeId]) => treeId === groupId)
+		.map(([nativeId]) => Number(nativeId));
+	const hasStaleMap = staleMapKeys.some((key) => key !== nativeGroupId);
+	const targetNeedsUpdate =
+		target.nativeGroupId !== nativeGroupId ||
+		(nativeGroupId !== null && target.detached);
+	const mapNeedsUpdate =
+		(nativeGroupId !== null &&
+			next.nativeGroupMap[nativeGroupId] !== groupId) ||
+		hasStaleMap;
+
+	if (
+		conflictingGroups.length === 0 &&
+		!targetNeedsUpdate &&
+		!mapNeedsUpdate
+	) {
+		return next;
+	}
+
+	for (const conflict of conflictingGroups) {
+		for (const [nativeId, treeId] of Object.entries(next.nativeGroupMap)) {
+			if (treeId === conflict.id) {
+				delete next.nativeGroupMap[Number(nativeId)];
+			}
+		}
+		touchNode(next, conflict.id, (node) => {
+			if (!isGroup(node))
+				throw new InvalidTargetError("Node is not a group");
+			return { ...node, nativeGroupId: null };
+		});
+	}
+	for (const nativeId of staleMapKeys) {
+		if (nativeId !== nativeGroupId) {
+			delete next.nativeGroupMap[nativeId];
 		}
 	}
-	touchNode(next, groupId, (node) => {
-		if (!isGroup(node)) throw new InvalidTargetError("Node is not a group");
-		return {
-			...node,
-			nativeGroupId,
-			detached: nativeGroupId === null ? node.detached : false,
-		};
-	});
+	if (targetNeedsUpdate) {
+		touchNode(next, groupId, (node) => {
+			if (!isGroup(node))
+				throw new InvalidTargetError("Node is not a group");
+			return {
+				...node,
+				nativeGroupId,
+				detached: nativeGroupId === null ? node.detached : false,
+			};
+		});
+	}
 	if (nativeGroupId !== null) {
 		next.nativeGroupMap[nativeGroupId] = groupId;
 	}
