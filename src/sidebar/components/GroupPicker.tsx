@@ -9,6 +9,7 @@ import {
 import { Portal } from "solid-js/web";
 import type { GroupNode, TabNode } from "@/core/types";
 import { isGroup } from "@/core/types";
+import { t } from "@/shared/i18n";
 import type { SidebarStore } from "../store";
 import { SearchIcon } from "./Icons";
 
@@ -164,13 +165,13 @@ export default function GroupPicker(props: GroupPickerProps) {
 				class="tn-group-picker"
 				role="dialog"
 				aria-modal="true"
-				aria-label="Add tab to group"
+				aria-label={t("pickerAddTabToGroup")}
 				onKeyDown={handleKeyDown}
 			>
 				<div class="tn-picker-head">
-					<span class="tn-picker-title">Add to group</span>
+					<span class="tn-picker-title">{t("pickerTitle")}</span>
 					<span class="tn-picker-subtitle">
-						{props.tab.title || "Untitled tab"}
+						{props.tab.title || t("sidebarUntitledTab")}
 					</span>
 				</div>
 
@@ -184,20 +185,24 @@ export default function GroupPicker(props: GroupPickerProps) {
 						}}
 						type="search"
 						value={query()}
-						placeholder="Find a group…"
-						aria-label="Find a group"
+						placeholder={t("pickerFindPlaceholder")}
+						aria-label={t("pickerFindLabel")}
 						onInput={(event) => setQuery(event.currentTarget.value)}
 					/>
 				</div>
 
-				<div class="tn-picker-list" role="listbox" aria-label="Groups">
+				<div
+					class="tn-picker-list"
+					role="listbox"
+					aria-label={t("pickerGroups")}
+				>
 					<Show
 						when={filtered().length > 0}
 						fallback={
 							<p class="tn-picker-empty">
 								{choices().length === 0
-									? "No other groups yet. Use Add to new group."
-									: "No groups match this search."}
+									? t("pickerNoOtherGroups")
+									: t("pickerNoMatch")}
 							</p>
 						}
 					>

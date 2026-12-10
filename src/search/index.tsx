@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { render } from "solid-js/web";
 import { tagColor } from "@/core/tags";
+import { t } from "@/shared/i18n";
 import type { SearchResult } from "@/core/types";
 import { createApi } from "@/sidebar/api";
 import {
@@ -30,6 +31,7 @@ import "../sidebar/styles/sidebar.css";
 import "./styles.css";
 
 const api = createApi();
+document.title = t("pageSearchTitle");
 
 function isRenderedResult(result: SearchResult): boolean {
 	if (result.doc.kind === "group") return true;
@@ -42,17 +44,19 @@ function optionId(result: SearchResult): string {
 
 function groupCountLabel(result: SearchResult): string {
 	const count = result.doc.descendantCount ?? 0;
-	return `${count} tab${count === 1 ? "" : "s"}`;
+	return count === 1
+		? t("searchGroupCountOne")
+		: t("searchGroupCountMany", [String(count)]);
 }
 
 function resultLabel(result: SearchResult): string {
-	return result.doc.title || result.doc.url || "Untitled";
+	return result.doc.title || result.doc.url || t("searchUntitled");
 }
 
 function resultMeta(result: SearchResult): string {
 	const doc = result.doc;
 	const location = doc.groupPath || doc.host || doc.url;
-	return [location, doc.active ? "current tab" : null]
+	return [location, doc.active ? t("searchCurrentTab") : null]
 		.filter((part): part is string => Boolean(part))
 		.join(" · ");
 }
@@ -64,9 +68,11 @@ function windowLabel(
 ): string | null {
 	if (scope !== "all-windows") return null;
 	const key = result.doc.windowKey;
-	if (boundWindowKey !== null && key === boundWindowKey) return "This window";
-	if (key.startsWith("private-")) return "Private window";
-	return `Window ${key.slice(-4)}`;
+	if (boundWindowKey !== null && key === boundWindowKey) {
+		return t("searchWindowThis");
+	}
+	if (key.startsWith("private-")) return t("searchWindowPrivate");
+	return t("searchWindowOther", [key.slice(-4)]);
 }
 
 function normalizeQuery(value: string): string {
@@ -75,8 +81,8 @@ function normalizeQuery(value: string): string {
 
 function scopeLabel(scope: "window" | "all-windows"): string {
 	return scope === "window"
-		? "Search open tabs in this window"
-		: "Search open tabs across windows";
+		? t("searchPlaceholderWindow")
+		: t("searchPlaceholderAll");
 }
 
 function ResultFavicon(props: { url: string; showFavicons: boolean }) {
@@ -143,15 +149,17 @@ function QuickSearch() {
 	}
 
 	function liveMessage(): string {
-		if (loading()) return "Searching";
+		if (loading()) return t("searchSearching");
 		if (error()) return error() ?? "";
 		if (results().length === 0) {
 			return query().trim()
-				? `No results match “${query().trim()}”`
-				: "No open tabs";
+				? t("searchNoResults", [query().trim()])
+				: t("searchNoOpenTabs");
 		}
 		const count = results().length;
-		return `${count} result${count === 1 ? "" : "s"}`;
+		return count === 1
+			? t("searchResultCountOne")
+			: t("searchResultCountMany", [String(count)]);
 	}
 
 	function focusInput(): void {
@@ -308,7 +316,7 @@ function QuickSearch() {
 			outcome.publicState &&
 			outcome.publicState.windowId !== boundWindowId
 		) {
-			setError("Search response came from a different window.");
+			setError(t("searchErrorDifferentWindow"));
 			setResults([]);
 			setSettledQuery(null);
 			refreshPending = false;
@@ -458,8 +466,8 @@ function QuickSearch() {
 					<button
 						type="button"
 						class="qs-clear"
-						aria-label="Clear search"
-						title="Clear search"
+						aria-label={t("searchClear")}
+						title={t("searchClear")}
 						onClick={() => {
 							scheduleSearch("");
 							focusInput();
@@ -471,7 +479,7 @@ function QuickSearch() {
 				<div
 					class="qs-scope"
 					role="radiogroup"
-					aria-label="Search scope"
+					aria-label={t("searchScope")}
 				>
 					<button
 						type="button"
@@ -482,10 +490,10 @@ function QuickSearch() {
 							"qs-scope-active": activeScope() === "window",
 						}}
 						aria-checked={activeScope() === "window"}
-						title="Search open tabs in this window"
+						title={t("searchPlaceholderWindow")}
 						onClick={() => changeScope("window")}
 					>
-						This window
+						{t("searchScopeWindow")}
 					</button>
 					<button
 						type="button"
@@ -496,17 +504,17 @@ function QuickSearch() {
 							"qs-scope-active": activeScope() === "all-windows",
 						}}
 						aria-checked={activeScope() === "all-windows"}
-						title="Search open tabs across windows"
+						title={t("searchPlaceholderAll")}
 						onClick={() => changeScope("all-windows")}
 					>
-						All windows
+						{t("searchScopeAll")}
 					</button>
 				</div>
 			</div>
 
 			<Show when={historyVisible()}>
-				<section class="qs-history" aria-label="Recent searches">
-					<h2 class="qs-history-title">Recent searches</h2>
+				<section class="qs-history" aria-label={t("searchHistory")}>
+					<h2 class="qs-history-title">{t("searchHistory")}</h2>
 					<For each={history()}>
 						{(entry) => (
 							<button
@@ -534,11 +542,15 @@ function QuickSearch() {
 				id="qs-results"
 				class="qs-results"
 				role="listbox"
-				aria-label="Search results"
+				aria-label={t("searchResults")}
 			>
 				<Show
 					when={!loading()}
-					fallback={<div class="qs-status">Searching…</div>}
+					fallback={
+						<div class="qs-status">
+							{t("searchSearchingEllipsis")}
+						</div>
+					}
 				>
 					<Show
 						when={!error()}
@@ -551,8 +563,8 @@ function QuickSearch() {
 							fallback={
 								<div class="qs-empty">
 									{query().trim()
-										? `No results match “${query().trim()}”`
-										: "No open tabs"}
+										? t("searchNoResults", [query().trim()])
+										: t("searchNoOpenTabs")}
 								</div>
 							}
 						>
@@ -689,10 +701,13 @@ function QuickSearch() {
 			</div>
 
 			<footer class="qs-footer">
-				<span>↑↓ navigate · Enter open · Esc close</span>
+				<span>{t("searchNavigate")}</span>
 				<span>
-					{results().length} result
-					{results().length === 1 ? "" : "s"}
+					{results().length === 1
+						? t("searchResultCountOne")
+						: t("searchResultCountMany", [
+								String(results().length),
+							])}
 				</span>
 			</footer>
 		</main>

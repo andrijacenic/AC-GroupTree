@@ -2,6 +2,7 @@ import { createMemo } from "solid-js";
 import type { TabNode } from "@/core/types";
 import { isTab } from "@/core/types";
 import { getHostname } from "@/core/tags";
+import { t } from "@/shared/i18n";
 import type { SidebarStore } from "../store";
 import ContextMenu, { type ContextMenuItem } from "./ContextMenu";
 import {
@@ -37,13 +38,13 @@ export default function TabContextMenu(props: TabContextMenuProps) {
 		const result: ContextMenuItem[] = [
 			{
 				id: "pin",
-				label: current.pinned ? "Unpin tab" : "Pin tab",
+				label: current.pinned ? t("tabMenuUnpin") : t("tabMenuPin"),
 				icon: PinIcon,
 				run: () => props.store.toggleTabPinned(current),
 			},
 			{
 				id: "mute",
-				label: current.muted ? "Unmute tab" : "Mute tab",
+				label: current.muted ? t("tabMenuUnmute") : t("tabMenuMute"),
 				icon: current.muted ? SpeakerIcon : MutedIcon,
 				run: () => props.store.toggleTabMuted(current),
 			},
@@ -51,7 +52,7 @@ export default function TabContextMenu(props: TabContextMenuProps) {
 		if (canGroup && inGroup) {
 			result.push({
 				id: "new-tab-in-group",
-				label: "New tab in group",
+				label: t("tabMenuNewTabInGroup"),
 				icon: NewTabIcon,
 				separatorBefore: true,
 				run: () => void props.store.createTab(current.parentId),
@@ -61,14 +62,14 @@ export default function TabContextMenu(props: TabContextMenuProps) {
 			result.push(
 				{
 					id: "add-to-group",
-					label: "Add to group",
+					label: t("tabMenuAddToGroup"),
 					icon: FolderIcon,
 					separatorBefore: !inGroup,
 					run: () => props.store.openGroupPicker(current),
 				},
 				{
 					id: "add-to-new-group",
-					label: "Add to new group",
+					label: t("tabMenuAddToNewGroup"),
 					icon: FolderPlusIcon,
 					run: () => void props.store.createGroupFromTab(current),
 				},
@@ -77,7 +78,7 @@ export default function TabContextMenu(props: TabContextMenuProps) {
 		if (canGroup && inGroup) {
 			result.push({
 				id: "remove-from-group",
-				label: "Remove from group",
+				label: t("tabMenuRemoveFromGroup"),
 				icon: FolderMinusIcon,
 				run: () => void props.store.removeTabFromGroup(current),
 			});
@@ -85,14 +86,14 @@ export default function TabContextMenu(props: TabContextMenuProps) {
 		result.push(
 			{
 				id: "details",
-				label: "Tab details",
+				label: t("tabMenuDetails"),
 				icon: InfoIcon,
 				separatorBefore: true,
 				run: () => props.store.editTab(current),
 			},
 			{
 				id: "close",
-				label: "Close tab",
+				label: t("tabMenuClose"),
 				icon: CloseIcon,
 				danger: true,
 				separatorBefore: true,
@@ -104,12 +105,14 @@ export default function TabContextMenu(props: TabContextMenuProps) {
 
 	const title = () => {
 		const current = tab();
-		return current.title || getHostname(current.url) || "tab";
+		return (
+			current.title || getHostname(current.url) || t("sidebarTabFallback")
+		);
 	};
 
 	return (
 		<ContextMenu
-			label={`Actions for ${title()}`}
+			label={t("tabMenuActions", [title()])}
 			x={props.x}
 			y={props.y}
 			items={items()}

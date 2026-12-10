@@ -6,6 +6,7 @@ import TreeView from "./components/TreeView";
 import Inspector from "./components/Inspector";
 import { CloseIcon, InfoIcon } from "./components/Icons";
 import { applyDocumentTheme, clearDocumentTheme } from "./theme";
+import { t } from "@/shared/i18n";
 
 export default function App() {
 	const store = createSidebarStore(createApi());
@@ -131,8 +132,8 @@ export default function App() {
 					<button
 						type="button"
 						class="tn-icon-button"
-						aria-label="Dismiss error"
-						title="Dismiss"
+						aria-label={t("sidebarDismissError")}
+						title={t("sidebarDismiss")}
 						onClick={() => store.dismissError()}
 					>
 						<CloseIcon size={12} />
@@ -154,8 +155,8 @@ export default function App() {
 					fallback={
 						<div class="tn-loading" role="status">
 							{store.loading()
-								? "Connecting to AC-GroupTree…"
-								: "No window state available."}
+								? t("sidebarConnecting")
+								: t("sidebarNoWindowState")}
 						</div>
 					}
 				>
@@ -174,20 +175,26 @@ export default function App() {
 
 			<footer class="tn-status-bar">
 				<span class="tn-status-counts">
-					{store.stats().tabs} tab
-					{store.stats().tabs === 1 ? "" : "s"}
+					{store.stats().tabs === 1
+						? t("sidebarTabCountOne")
+						: t("sidebarTabCountMany", [
+								String(store.stats().tabs),
+							])}
 					<span aria-hidden="true"> · </span>
-					{store.stats().groups} group
-					{store.stats().groups === 1 ? "" : "s"}
+					{store.stats().groups === 1
+						? t("sidebarGroupCountOne")
+						: t("sidebarGroupCountMany", [
+								String(store.stats().groups),
+							])}
 				</span>
 				<span class="tn-spacer" />
 				<Show when={store.settings().appearance.tabStripMode}>
 					<button
 						type="button"
 						class="tn-icon-button"
-						aria-label="Toggle tab details"
+						aria-label={t("sidebarToggleDetails")}
 						aria-pressed={store.detailsOpen()}
-						title="Details"
+						title={t("sidebarDetails")}
 						onClick={() => store.toggleDetails()}
 					>
 						<InfoIcon size={13} />

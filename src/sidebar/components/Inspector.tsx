@@ -15,6 +15,7 @@ import type {
 } from "@/core/types";
 import { GROUP_COLORS } from "@/core/types";
 import { getHostname, tagColor } from "@/core/tags";
+import { t } from "@/shared/i18n";
 import type { SidebarStore } from "../store";
 import {
 	CheckIcon,
@@ -152,7 +153,7 @@ export default function Inspector(props: InspectorProps) {
 						}}
 						class="tn-input"
 						name="title"
-						aria-label="Group name"
+						aria-label={t("inspectorGroupName")}
 						maxLength={120}
 						onInput={(event) => {
 							committedTitle = null;
@@ -179,19 +180,19 @@ export default function Inspector(props: InspectorProps) {
 					<button
 						type="submit"
 						class="tn-button tn-button-icon"
-						aria-label="Rename group"
-						title="Rename group"
+						aria-label={t("inspectorRenameGroup")}
+						title={t("inspectorRenameGroup")}
 					>
 						<CheckIcon size={14} />
 					</button>
 				</form>
 
 				<div class="tn-field">
-					<span class="tn-field-label">Color</span>
+					<span class="tn-field-label">{t("inspectorColor")}</span>
 					<div
 						class="tn-color-picker"
 						role="group"
-						aria-label="Group color"
+						aria-label={t("inspectorGroupColor")}
 					>
 						<For each={GROUP_COLORS}>
 							{(color) => (
@@ -199,9 +200,9 @@ export default function Inspector(props: InspectorProps) {
 									type="button"
 									class="tn-color-swatch"
 									style={`--tn-swatch:var(--tn-group-${color})`}
-									aria-label={`Set group color to ${color}`}
+									aria-label={t("inspectorSetColor", [color])}
 									aria-pressed={props.group.color === color}
-									title={`Set group color to ${color}`}
+									title={t("inspectorSetColor", [color])}
 									onClick={() =>
 										store.setGroupColor(
 											props.group.id,
@@ -217,20 +218,20 @@ export default function Inspector(props: InspectorProps) {
 				<div
 					class="tn-action-grid tn-action-grid-primary"
 					role="group"
-					aria-label="Group actions"
+					aria-label={t("inspectorGroupActions")}
 				>
 					<button
 						type="button"
 						class="tn-button tn-button-icon"
 						aria-label={
 							props.group.collapsed
-								? "Expand group"
-								: "Collapse group"
+								? t("groupMenuExpand")
+								: t("groupMenuCollapse")
 						}
 						title={
 							props.group.collapsed
-								? "Expand group"
-								: "Collapse group"
+								? t("groupMenuExpand")
+								: t("groupMenuCollapse")
 						}
 						aria-pressed={props.group.collapsed}
 						onClick={() => store.toggleGroup(props.group)}
@@ -244,8 +245,8 @@ export default function Inspector(props: InspectorProps) {
 					<button
 						type="button"
 						class="tn-button tn-button-icon"
-						aria-label="New tab in group"
-						title="New tab in group"
+						aria-label={t("inspectorNewTabInGroup")}
+						title={t("inspectorNewTabInGroup")}
 						onClick={() => void store.createTab(props.group.id)}
 					>
 						<NewTabIcon size={14} />
@@ -253,8 +254,8 @@ export default function Inspector(props: InspectorProps) {
 					<button
 						type="button"
 						class="tn-button tn-button-icon"
-						aria-label="New subgroup"
-						title="New subgroup"
+						aria-label={t("inspectorNewSubgroup")}
+						title={t("inspectorNewSubgroup")}
 						onClick={() =>
 							void store.createSubgroup(props.group.id)
 						}
@@ -267,13 +268,13 @@ export default function Inspector(props: InspectorProps) {
 							class="tn-button tn-button-icon"
 							aria-label={
 								props.group.detached
-									? "Attach native sync"
-									: "Detach native sync"
+									? t("inspectorAttachNative")
+									: t("inspectorDetachNative")
 							}
 							title={
 								props.group.detached
-									? "Attach native sync"
-									: "Detach native sync"
+									? t("inspectorAttachNative")
+									: t("inspectorDetachNative")
 							}
 							aria-pressed={props.group.detached}
 							onClick={() =>
@@ -290,21 +291,19 @@ export default function Inspector(props: InspectorProps) {
 				</div>
 
 				<Show when={props.group.parentId !== null}>
-					<p class="tn-nested-note">
-						Nested groups live only in AC-GroupTree.
-					</p>
+					<p class="tn-nested-note">{t("inspectorNestedNote")}</p>
 				</Show>
 
 				<div
 					class="tn-action-grid tn-action-grid-danger"
 					role="group"
-					aria-label="Delete group"
+					aria-label={t("inspectorDeleteGroup")}
 				>
 					<button
 						type="button"
 						class="tn-button tn-button-icon"
-						aria-label="Delete group, keep tabs"
-						title="Delete group, keep tabs"
+						aria-label={t("inspectorDeleteKeep")}
+						title={t("inspectorDeleteKeep")}
 						onClick={() =>
 							store.requestDeleteGroup(props.group, false)
 						}
@@ -314,8 +313,8 @@ export default function Inspector(props: InspectorProps) {
 					<button
 						type="button"
 						class="tn-button tn-button-icon tn-button-danger"
-						aria-label="Delete group and close tabs"
-						title="Delete group and close tabs"
+						aria-label={t("inspectorDeleteClose")}
+						title={t("inspectorDeleteClose")}
 						onClick={() =>
 							store.requestDeleteGroup(props.group, true)
 						}
@@ -337,13 +336,13 @@ export default function Inspector(props: InspectorProps) {
 				<div
 					class="tn-action-grid tn-action-grid-primary"
 					role="group"
-					aria-label="Tab actions"
+					aria-label={t("inspectorTabActions")}
 				>
 					<button
 						type="button"
 						class="tn-button tn-button-icon tn-button-primary"
-						aria-label="Activate tab"
-						title="Activate tab"
+						aria-label={t("inspectorActivateTab")}
+						title={t("inspectorActivateTab")}
 						onClick={() => store.activateTab(props.tab.tabId)}
 					>
 						<PlayIcon size={14} />
@@ -352,8 +351,8 @@ export default function Inspector(props: InspectorProps) {
 						<button
 							type="button"
 							class="tn-button tn-button-icon"
-							aria-label="New tab in group"
-							title="New tab in group"
+							aria-label={t("inspectorNewTabInGroup")}
+							title={t("inspectorNewTabInGroup")}
 							onClick={() =>
 								void store.createTab(props.tab.parentId)
 							}
@@ -364,8 +363,8 @@ export default function Inspector(props: InspectorProps) {
 					<button
 						type="button"
 						class="tn-button tn-button-icon"
-						aria-label="Close tab"
-						title="Close tab"
+						aria-label={t("inspectorCloseTab")}
+						title={t("inspectorCloseTab")}
 						onClick={() => store.closeTab(props.tab)}
 					>
 						<CloseIcon size={14} />
@@ -429,27 +428,27 @@ export default function Inspector(props: InspectorProps) {
 			<div class="tn-tag-editor">
 				<div class="tn-tag-editor-head">
 					<span class="tn-field-label">
-						<TagIcon size={12} /> Tags
+						<TagIcon size={12} /> {t("inspectorTags")}
 					</span>
 					<Show when={props.node.kind === "tab"}>
 						<div
 							class="tn-scope-switch"
 							role="group"
-							aria-label="Tag scope for new tags"
+							aria-label={t("inspectorTagScope")}
 						>
 							<button
 								type="button"
 								aria-pressed={scope() === "tab"}
 								onClick={() => setScope("tab")}
 							>
-								Tab
+								{t("inspectorTagScopeTab")}
 							</button>
 							<button
 								type="button"
 								aria-pressed={scope() === "url"}
 								onClick={() => setScope("url")}
 							>
-								URL
+								{t("inspectorTagScopeUrl")}
 							</button>
 						</div>
 					</Show>
@@ -458,12 +457,12 @@ export default function Inspector(props: InspectorProps) {
 				<Show when={props.node.kind === "tab"}>
 					<p class="tn-scope-hint">
 						{scope() === "tab"
-							? "New tags apply to this tab only."
-							: "New tags apply to every tab with this URL."}
+							? t("inspectorTagScopeTabHint")
+							: t("inspectorTagScopeUrlHint")}
 					</p>
 				</Show>
 
-				<div class="tn-tag-list" aria-label="Current tags">
+				<div class="tn-tag-list" aria-label={t("inspectorCurrentTags")}>
 					<For each={tags()}>
 						{(tag) => (
 							<span
@@ -474,8 +473,10 @@ export default function Inspector(props: InspectorProps) {
 								<button
 									type="button"
 									class="tn-tag-remove"
-									aria-label={`Remove tag ${tag}`}
-									title={`Remove ${tag}`}
+									aria-label={t("inspectorRemoveTagLabel", [
+										tag,
+									])}
+									title={t("inspectorRemoveTagTitle", [tag])}
 									onClick={() =>
 										store.removeTag(
 											props.node,
@@ -490,7 +491,7 @@ export default function Inspector(props: InspectorProps) {
 						)}
 					</For>
 					<Show when={tags().length === 0}>
-						<span class="tn-muted">No tags yet.</span>
+						<span class="tn-muted">{t("inspectorNoTags")}</span>
 					</Show>
 				</div>
 
@@ -505,8 +506,8 @@ export default function Inspector(props: InspectorProps) {
 						class="tn-input"
 						value={draft()}
 						list="tn-tag-suggestions"
-						placeholder="Add a tag…"
-						aria-label="Add a tag"
+						placeholder={t("inspectorAddTagPlaceholder")}
+						aria-label={t("inspectorAddTagLabel")}
 						onInput={(event) => setDraft(event.currentTarget.value)}
 						onKeyDown={(event) => {
 							if (event.key === "Backspace" && draft() === "") {
@@ -525,8 +526,8 @@ export default function Inspector(props: InspectorProps) {
 					<button
 						type="submit"
 						class="tn-button tn-button-icon"
-						aria-label="Add tag"
-						title="Add tag"
+						aria-label={t("inspectorAddTagTitle")}
+						title={t("inspectorAddTagTitle")}
 					>
 						<PlusIcon size={14} />
 					</button>
@@ -538,7 +539,10 @@ export default function Inspector(props: InspectorProps) {
 				</datalist>
 
 				<Show when={suggestions().length > 0}>
-					<div class="tn-suggestions" aria-label="Tag suggestions">
+					<div
+						class="tn-suggestions"
+						aria-label={t("inspectorTagSuggestions")}
+					>
 						<For each={suggestions()}>
 							{(tag) => (
 								<button
@@ -563,23 +567,28 @@ export default function Inspector(props: InspectorProps) {
 
 	return (
 		<Show when={node()}>
-			<aside class="tn-inspector" aria-label="Selection details">
+			<aside
+				class="tn-inspector"
+				aria-label={t("inspectorSelectionDetails")}
+			>
 				<div class="tn-inspector-head">
 					<span class="tn-inspector-kind">
-						{node()?.kind === "group" ? "Group" : "Tab"}
+						{node()?.kind === "group"
+							? t("inspectorGroupKind")
+							: t("inspectorTabKind")}
 					</span>
 					<h2 class="tn-inspector-title">
 						{node()?.kind === "group"
 							? (node() as GroupNode).title
 							: (node() as TabNode).title ||
 								getHostname((node() as TabNode).url) ||
-								"Untitled tab"}
+								t("sidebarUntitledTab")}
 					</h2>
 					<button
 						type="button"
 						class="tn-icon-button"
-						aria-label="Close details"
-						title="Close details"
+						aria-label={t("inspectorCloseDetails")}
+						title={t("inspectorCloseDetails")}
 						onClick={() => store.select(null)}
 					>
 						<CloseIcon size={12} />

@@ -23,6 +23,7 @@ import type {
 	Settings,
 	WindowKey,
 } from "@/shared/messages";
+import { t } from "@/shared/i18n";
 import type { CommandOutcome, SidebarApi } from "./api";
 import {
 	countGroupTabs,
@@ -379,14 +380,12 @@ export function createSidebarStore(api: SidebarApi) {
 			if (next) {
 				if (boundWindowId === null) boundWindowId = next.windowId;
 				if (applyPublicState(next) === "other-window") {
-					setError(
-						"AC-GroupTree returned state for a different window.",
-					);
+					setError(t("sidebarErrorDifferentWindow"));
 				} else {
 					setError(null);
 				}
 			} else {
-				setError("AC-GroupTree did not return window state.");
+				setError(t("sidebarErrorNoWindowState"));
 			}
 		} else {
 			setError(result.error);
@@ -669,21 +668,36 @@ export function createSidebarStore(api: SidebarApi) {
 		const threshold = settings().behavior.closeGroupConfirmThreshold;
 		const warning =
 			count > 0 && closeTabs
-				? `Delete “${group.title}”? This closes ${count} tab${
-						count === 1 ? "" : "s"
-					} in the group.`
+				? count === 1
+					? t("sidebarConfirmDeleteCloseOne", [
+							group.title,
+							String(count),
+						])
+					: t("sidebarConfirmDeleteCloseMany", [
+							group.title,
+							String(count),
+						])
 				: count > 0
-					? `Delete “${group.title}” and keep its ${count} tab${
-							count === 1 ? "" : "s"
-						}?`
-					: `Delete “${group.title}”?`;
+					? count === 1
+						? t("sidebarConfirmDeleteKeepOne", [
+								group.title,
+								String(count),
+							])
+						: t("sidebarConfirmDeleteKeepMany", [
+								group.title,
+								String(count),
+							])
+					: t("sidebarConfirmDelete", [group.title]);
 		if (!window.confirm(warning)) return;
 		if (
 			closeTabs &&
 			count > 0 &&
 			count > threshold &&
 			!window.confirm(
-				`“${group.title}” contains ${count} tabs. Permanently close all of them?`,
+				t("sidebarConfirmDeleteThreshold", [
+					group.title,
+					String(count),
+				]),
 			)
 		) {
 			return;

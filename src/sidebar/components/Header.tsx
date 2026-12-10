@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { t } from "@/shared/i18n";
 import type { SidebarStore } from "../store";
 import {
 	CloseIcon,
@@ -26,8 +27,8 @@ export default function Header(props: HeaderProps) {
 					href={REPOSITORY_URL}
 					target="_blank"
 					rel="noopener noreferrer"
-					aria-label="Open AC-GroupTree on GitHub"
-					title="AC-GroupTree on GitHub"
+					aria-label={t("sidebarGithubOpen")}
+					title={t("sidebarGithubTitle")}
 				>
 					<img
 						class="tn-brand-icon"
@@ -39,8 +40,8 @@ export default function Header(props: HeaderProps) {
 				<button
 					type="button"
 					class="tn-icon-button tn-search-button"
-					aria-label="Open quick search"
-					title="Quick search"
+					aria-label={t("sidebarOpenQuickSearch")}
+					title={t("sidebarQuickSearch")}
 					onClick={() => store.openQuickSearch()}
 				>
 					<SearchIcon />
@@ -49,8 +50,8 @@ export default function Header(props: HeaderProps) {
 					<button
 						type="button"
 						class="tn-icon-button tn-setup-warning"
-						aria-label="Setup incomplete"
-						title="Setup incomplete: open options for setup instructions"
+						aria-label={t("sidebarSetupIncomplete")}
+						title={t("sidebarSetupIncompleteTitle")}
 						onClick={() => store.openOptions()}
 					>
 						<WarningIcon />
@@ -60,8 +61,8 @@ export default function Header(props: HeaderProps) {
 				<button
 					type="button"
 					class="tn-icon-button tn-new-tab-button"
-					aria-label="Create a new tab"
-					title="New tab"
+					aria-label={t("sidebarCreateNewTab")}
+					title={t("sidebarNewTab")}
 					onClick={() => void store.createTab()}
 				>
 					<PlusIcon />
@@ -69,8 +70,8 @@ export default function Header(props: HeaderProps) {
 				<button
 					type="button"
 					class="tn-icon-button"
-					aria-label="Create a new group"
-					title="New group"
+					aria-label={t("sidebarCreateNewGroup")}
+					title={t("sidebarNewGroup")}
 					onClick={() => void store.createGroup()}
 				>
 					<NewTabIcon />
@@ -78,8 +79,8 @@ export default function Header(props: HeaderProps) {
 				<button
 					type="button"
 					class="tn-icon-button"
-					aria-label="Open AC-GroupTree options"
-					title="AC-GroupTree options"
+					aria-label={t("sidebarOpenOptions")}
+					title={t("sidebarOptionsTitle")}
 					onClick={() => store.openOptions()}
 				>
 					<SettingsIcon />
@@ -87,8 +88,8 @@ export default function Header(props: HeaderProps) {
 				<button
 					type="button"
 					class="tn-icon-button tn-sidebar-close"
-					aria-label="Close sidebar"
-					title="Close sidebar"
+					aria-label={t("sidebarCloseSidebar")}
+					title={t("sidebarCloseSidebar")}
 					onClick={() => store.closeSidebar()}
 				>
 					<CloseIcon />

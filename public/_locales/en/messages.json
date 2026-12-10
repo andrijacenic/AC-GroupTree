@@ -1,0 +1,830 @@
+{
+	"appName": {
+		"message": "AC-GroupTree"
+	},
+	"appDescription": {
+		"message": "AC-GroupTree: recursive tab groups, tags, and search for Firefox."
+	},
+	"commandOpenStrip": {
+		"message": "Open the AC-GroupTree tab strip"
+	},
+	"commandSearchTabs": {
+		"message": "Search open tabs across windows"
+	},
+	"pageSidebarTitle": {
+		"message": "AC-GroupTree"
+	},
+	"pageSearchTitle": {
+		"message": "Search tabs - AC-GroupTree"
+	},
+	"pageOptionsTitle": {
+		"message": "AC-GroupTree Options"
+	},
+	"sidebarConnecting": {
+		"message": "Connecting to AC-GroupTree…"
+	},
+	"sidebarNoWindowState": {
+		"message": "No window state available."
+	},
+	"sidebarDismissError": {
+		"message": "Dismiss error"
+	},
+	"sidebarDismiss": {
+		"message": "Dismiss"
+	},
+	"sidebarToggleDetails": {
+		"message": "Toggle tab details"
+	},
+	"sidebarDetails": {
+		"message": "Details"
+	},
+	"sidebarTabCountOne": {
+		"message": "1 tab"
+	},
+	"sidebarTabCountMany": {
+		"message": "$1 tabs"
+	},
+	"sidebarGroupCountOne": {
+		"message": "1 group"
+	},
+	"sidebarGroupCountMany": {
+		"message": "$1 groups"
+	},
+	"sidebarGithubOpen": {
+		"message": "Open AC-GroupTree on GitHub"
+	},
+	"sidebarGithubTitle": {
+		"message": "AC-GroupTree on GitHub"
+	},
+	"sidebarOpenQuickSearch": {
+		"message": "Open quick search"
+	},
+	"sidebarQuickSearch": {
+		"message": "Quick search"
+	},
+	"sidebarSetupIncomplete": {
+		"message": "Setup incomplete"
+	},
+	"sidebarSetupIncompleteTitle": {
+		"message": "Setup incomplete: open options for setup instructions"
+	},
+	"sidebarCreateNewTab": {
+		"message": "Create a new tab"
+	},
+	"sidebarNewTab": {
+		"message": "New tab"
+	},
+	"sidebarCreateNewGroup": {
+		"message": "Create a new group"
+	},
+	"sidebarNewGroup": {
+		"message": "New group"
+	},
+	"sidebarOpenOptions": {
+		"message": "Open AC-GroupTree options"
+	},
+	"sidebarOptionsTitle": {
+		"message": "AC-GroupTree options"
+	},
+	"sidebarCloseSidebar": {
+		"message": "Close sidebar"
+	},
+	"sidebarTabTree": {
+		"message": "Tab tree"
+	},
+	"sidebarNoTabsTitle": {
+		"message": "No tabs in this window"
+	},
+	"sidebarNoTabsBody": {
+		"message": "Open a tab, or create a group to start organizing. Drag tabs onto a group to nest them."
+	},
+	"sidebarOrganizeHint": {
+		"message": "Create a group to start organizing. Drag a tab onto a group to nest it, or drop above or below a row to reorder."
+	},
+	"sidebarGroupTabCount": {
+		"message": "$1 tabs"
+	},
+	"sidebarExpandGroup": {
+		"message": "Expand $1"
+	},
+	"sidebarCollapseGroup": {
+		"message": "Collapse $1"
+	},
+	"sidebarPinned": {
+		"message": "Pinned"
+	},
+	"sidebarUnloaded": {
+		"message": "Unloaded"
+	},
+	"sidebarMuted": {
+		"message": "Muted"
+	},
+	"sidebarPlayingAudio": {
+		"message": "Playing audio"
+	},
+	"sidebarCloseTabNamed": {
+		"message": "Close $1"
+	},
+	"sidebarTabFallback": {
+		"message": "tab"
+	},
+	"sidebarUntitled": {
+		"message": "Untitled"
+	},
+	"sidebarUntitledTab": {
+		"message": "Untitled tab"
+	},
+	"sidebarNewTabButton": {
+		"message": "New tab"
+	},
+	"sidebarNewGroupButton": {
+		"message": "New group"
+	},
+	"pickerAddTabToGroup": {
+		"message": "Add tab to group"
+	},
+	"pickerTitle": {
+		"message": "Add to group"
+	},
+	"pickerFindPlaceholder": {
+		"message": "Find a group…"
+	},
+	"pickerFindLabel": {
+		"message": "Find a group"
+	},
+	"pickerGroups": {
+		"message": "Groups"
+	},
+	"pickerNoOtherGroups": {
+		"message": "No other groups yet. Use Add to new group."
+	},
+	"pickerNoMatch": {
+		"message": "No groups match this search."
+	},
+	"inspectorGroupName": {
+		"message": "Group name"
+	},
+	"inspectorRenameGroup": {
+		"message": "Rename group"
+	},
+	"inspectorColor": {
+		"message": "Color"
+	},
+	"inspectorGroupColor": {
+		"message": "Group color"
+	},
+	"inspectorSetColor": {
+		"message": "Set group color to $1"
+	},
+	"inspectorGroupActions": {
+		"message": "Group actions"
+	},
+	"inspectorDeleteGroup": {
+		"message": "Delete group"
+	},
+	"inspectorDeleteKeep": {
+		"message": "Delete group, keep tabs"
+	},
+	"inspectorDeleteClose": {
+		"message": "Delete group and close tabs"
+	},
+	"inspectorNestedNote": {
+		"message": "Nested groups live only in AC-GroupTree."
+	},
+	"inspectorNewTabInGroup": {
+		"message": "New tab in group"
+	},
+	"inspectorNewSubgroup": {
+		"message": "New subgroup"
+	},
+	"inspectorAttachNative": {
+		"message": "Attach native sync"
+	},
+	"inspectorDetachNative": {
+		"message": "Detach native sync"
+	},
+	"inspectorTabActions": {
+		"message": "Tab actions"
+	},
+	"inspectorActivateTab": {
+		"message": "Activate tab"
+	},
+	"inspectorCloseTab": {
+		"message": "Close tab"
+	},
+	"inspectorCloseDetails": {
+		"message": "Close details"
+	},
+	"inspectorSelectionDetails": {
+		"message": "Selection details"
+	},
+	"inspectorGroupKind": {
+		"message": "Group"
+	},
+	"inspectorTabKind": {
+		"message": "Tab"
+	},
+	"inspectorTags": {
+		"message": "Tags"
+	},
+	"inspectorTagScope": {
+		"message": "Tag scope for new tags"
+	},
+	"inspectorTagScopeTab": {
+		"message": "Tab"
+	},
+	"inspectorTagScopeUrl": {
+		"message": "URL"
+	},
+	"inspectorTagScopeTabHint": {
+		"message": "New tags apply to this tab only."
+	},
+	"inspectorTagScopeUrlHint": {
+		"message": "New tags apply to every tab with this URL."
+	},
+	"inspectorCurrentTags": {
+		"message": "Current tags"
+	},
+	"inspectorRemoveTagLabel": {
+		"message": "Remove tag $1"
+	},
+	"inspectorRemoveTagTitle": {
+		"message": "Remove $1"
+	},
+	"inspectorNoTags": {
+		"message": "No tags yet."
+	},
+	"inspectorAddTagPlaceholder": {
+		"message": "Add a tag…"
+	},
+	"inspectorAddTagLabel": {
+		"message": "Add a tag"
+	},
+	"inspectorAddTagTitle": {
+		"message": "Add tag"
+	},
+	"inspectorTagSuggestions": {
+		"message": "Tag suggestions"
+	},
+	"groupMenuEdit": {
+		"message": "Edit group"
+	},
+	"groupMenuNewTab": {
+		"message": "New tab in group"
+	},
+	"groupMenuNewSubgroup": {
+		"message": "New subgroup"
+	},
+	"groupMenuExpand": {
+		"message": "Expand group"
+	},
+	"groupMenuCollapse": {
+		"message": "Collapse group"
+	},
+	"groupMenuCollapseChildren": {
+		"message": "Collapse all children"
+	},
+	"groupMenuCollapseAll": {
+		"message": "Collapse all groups"
+	},
+	"groupMenuAttachNative": {
+		"message": "Attach native sync"
+	},
+	"groupMenuDetachNative": {
+		"message": "Detach native sync"
+	},
+	"groupMenuDeleteKeep": {
+		"message": "Delete group, keep tabs"
+	},
+	"groupMenuDeleteClose": {
+		"message": "Delete group and close tabs"
+	},
+	"groupMenuActions": {
+		"message": "Actions for $1"
+	},
+	"tabMenuPin": {
+		"message": "Pin tab"
+	},
+	"tabMenuUnpin": {
+		"message": "Unpin tab"
+	},
+	"tabMenuMute": {
+		"message": "Mute tab"
+	},
+	"tabMenuUnmute": {
+		"message": "Unmute tab"
+	},
+	"tabMenuNewTabInGroup": {
+		"message": "New tab in group"
+	},
+	"tabMenuAddToGroup": {
+		"message": "Add to group"
+	},
+	"tabMenuAddToNewGroup": {
+		"message": "Add to new group"
+	},
+	"tabMenuRemoveFromGroup": {
+		"message": "Remove from group"
+	},
+	"tabMenuDetails": {
+		"message": "Tab details"
+	},
+	"tabMenuClose": {
+		"message": "Close tab"
+	},
+	"tabMenuActions": {
+		"message": "Actions for $1"
+	},
+	"sidebarErrorDifferentWindow": {
+		"message": "AC-GroupTree returned state for a different window."
+	},
+	"sidebarErrorNoWindowState": {
+		"message": "AC-GroupTree did not return window state."
+	},
+	"sidebarConfirmDeleteCloseOne": {
+		"message": "Delete “$1”? This closes $2 tab in the group."
+	},
+	"sidebarConfirmDeleteCloseMany": {
+		"message": "Delete “$1”? This closes $2 tabs in the group."
+	},
+	"sidebarConfirmDeleteKeepOne": {
+		"message": "Delete “$1” and keep its $2 tab?"
+	},
+	"sidebarConfirmDeleteKeepMany": {
+		"message": "Delete “$1” and keep its $2 tabs?"
+	},
+	"sidebarConfirmDelete": {
+		"message": "Delete “$1”?"
+	},
+	"sidebarConfirmDeleteThreshold": {
+		"message": "“$1” contains $2 tabs. Permanently close all of them?"
+	},
+	"errorCommandFailed": {
+		"message": "AC-GroupTree command failed"
+	},
+	"errorUnexpectedResponse": {
+		"message": "AC-GroupTree returned an unexpected response."
+	},
+	"errorNoBrowser": {
+		"message": "AC-GroupTree must run inside Firefox as an extension. The browser API is unavailable."
+	},
+	"errorBackgroundUnreachable": {
+		"message": "AC-GroupTree could not reach the background page."
+	},
+	"errorCloseSidebar": {
+		"message": "AC-GroupTree cannot close the Firefox sidebar here."
+	},
+	"searchScope": {
+		"message": "Search scope"
+	},
+	"searchScopeWindow": {
+		"message": "This window"
+	},
+	"searchScopeAll": {
+		"message": "All windows"
+	},
+	"searchPlaceholderWindow": {
+		"message": "Search open tabs in this window"
+	},
+	"searchPlaceholderAll": {
+		"message": "Search open tabs across windows"
+	},
+	"searchClear": {
+		"message": "Clear search"
+	},
+	"searchHistory": {
+		"message": "Recent searches"
+	},
+	"searchResults": {
+		"message": "Search results"
+	},
+	"searchSearching": {
+		"message": "Searching"
+	},
+	"searchSearchingEllipsis": {
+		"message": "Searching…"
+	},
+	"searchNoResults": {
+		"message": "No results match “$1”"
+	},
+	"searchNoOpenTabs": {
+		"message": "No open tabs"
+	},
+	"searchUntitled": {
+		"message": "Untitled"
+	},
+	"searchCurrentTab": {
+		"message": "current tab"
+	},
+	"searchWindowThis": {
+		"message": "This window"
+	},
+	"searchWindowPrivate": {
+		"message": "Private window"
+	},
+	"searchWindowOther": {
+		"message": "Window $1"
+	},
+	"searchGroupCountOne": {
+		"message": "1 tab"
+	},
+	"searchGroupCountMany": {
+		"message": "$1 tabs"
+	},
+	"searchNavigate": {
+		"message": "↑↓ navigate · Enter open · Esc close"
+	},
+	"searchResultCountOne": {
+		"message": "1 result"
+	},
+	"searchResultCountMany": {
+		"message": "$1 results"
+	},
+	"searchErrorDifferentWindow": {
+		"message": "Search response came from a different window."
+	},
+	"optionsPageSubtitle": {
+		"message": "Firefox tab tree settings for this profile."
+	},
+	"optionsOpenTabStrip": {
+		"message": "Open tab strip"
+	},
+	"optionsResetDefaults": {
+		"message": "Reset defaults"
+	},
+	"optionsSaving": {
+		"message": "Saving..."
+	},
+	"optionsSave": {
+		"message": "Save"
+	},
+	"optionsNoSettings": {
+		"message": "AC-GroupTree did not return settings."
+	},
+	"optionsNotSet": {
+		"message": "Not set"
+	},
+	"optionsSaved": {
+		"message": "Saved"
+	},
+	"optionsDefaultsRestored": {
+		"message": "Defaults restored. Press Save to apply."
+	},
+	"optionsChromeCopied": {
+		"message": "Copied. Replace the AC-GroupTree block in chrome/userChrome.css, then restart Firefox."
+	},
+	"optionsCopyFailed": {
+		"message": "Could not copy. Use Download instead."
+	},
+	"optionsChromeDownloaded": {
+		"message": "Downloaded. Replace the AC-GroupTree block in chrome/userChrome.css, then restart Firefox."
+	},
+	"optionsPrefCopied": {
+		"message": "Copied the preference. Add it to user.js or enable it in about:config, then restart Firefox."
+	},
+	"optionsPrefDownloaded": {
+		"message": "Downloaded the preference snippet. Add the line to user.js or enable it in about:config."
+	},
+	"optionsExported": {
+		"message": "$1 Exported $2."
+	},
+	"optionsChooseFile": {
+		"message": "Choose a JSON file to import."
+	},
+	"optionsConfirmReplace": {
+		"message": "Replace all AC-GroupTree data with this file? Existing groups, tags, and settings will be lost."
+	},
+	"optionsImported": {
+		"message": "Imported $1 window$2 using $3 mode."
+	},
+	"optionsConfirmClear": {
+		"message": "Delete all AC-GroupTree data, including groups, tags, history, and settings? This cannot be undone."
+	},
+	"optionsCleared": {
+		"message": "All AC-GroupTree data cleared."
+	},
+	"optionsNoBackups": {
+		"message": "No local backups found."
+	},
+	"optionsBackupsFound": {
+		"message": "$1 local backup$2 found."
+	},
+	"optionsLoading": {
+		"message": "Loading settings..."
+	},
+	"optionsRetry": {
+		"message": "Retry"
+	},
+	"optionsSetup": {
+		"message": "Setup"
+	},
+	"optionsSetupHint": {
+		"message": "One-time Firefox setup unlocks the full vertical tab-strip experience. Extensions cannot apply these settings for you."
+	},
+	"optionsSetupStep1Strong": {
+		"message": "Use Firefox vertical tabs."
+	},
+	"optionsSetupStep1Text": {
+		"message": "Enable vertical tabs in Firefox settings. AC-GroupTree is designed for the vertical tab strip."
+	},
+	"optionsSetupStep2Strong": {
+		"message": "Apply the userChrome block."
+	},
+	"optionsSetupStep2Text1": {
+		"message": "Open"
+	},
+	"optionsOpenFolder": {
+		"message": "Open Folder"
+	},
+	"optionsSetupStep2Text2": {
+		"message": ", click"
+	},
+	"optionsSetupStep2Text3": {
+		"message": "next to Profile Folder, and create a"
+	},
+	"optionsSetupStep2Text4": {
+		"message": "file if needed. Append this block, replacing any earlier AC-GroupTree block:"
+	},
+	"optionsCopyChrome": {
+		"message": "Copy userChrome block"
+	},
+	"optionsDownloadChrome": {
+		"message": "Download userChrome block"
+	},
+	"optionsSetupPref1": {
+		"message": "Also add"
+	},
+	"optionsSetupPref2": {
+		"message": "to"
+	},
+	"optionsSetupPref3": {
+		"message": ", or set it to"
+	},
+	"optionsSetupPref4": {
+		"message": "in"
+	},
+	"optionsSetupPref5": {
+		"message": ", then restart Firefox."
+	},
+	"optionsCopyPref": {
+		"message": "Copy user.js preference"
+	},
+	"optionsDownloadPref": {
+		"message": "Download preference snippet"
+	},
+	"optionsSetupStep3Strong": {
+		"message": "Keep tabs after restart."
+	},
+	"optionsSetupStep3Text1": {
+		"message": "In Firefox Settings → General → Startup, enable"
+	},
+	"optionsSetupStep3Text2": {
+		"message": ". Without it, Firefox will not restore the tabs and native groups that AC-GroupTree expects."
+	},
+	"optionsSetupStep4Strong": {
+		"message": "Mark setup complete."
+	},
+	"optionsSetupStep4Text1": {
+		"message": "Check the box, then press"
+	},
+	"optionsSetupStep4Text2": {
+		"message": "at the top of the page. This only controls the setup warning; it does not enable or disable any Firefox setting."
+	},
+	"optionsSetupCompleteToggle": {
+		"message": "I have completed these steps"
+	},
+	"optionsFullInstructions": {
+		"message": "Full instructions:"
+	},
+	"optionsSetupGuide": {
+		"message": "AC-GroupTree setup guide"
+	},
+	"optionsSetupDevBefore": {
+		"message": ". The"
+	},
+	"optionsSetupDevAfter": {
+		"message": "command is only for local development and is not available to add-on users."
+	},
+	"optionsAppearance": {
+		"message": "Appearance"
+	},
+	"optionsVisualMode": {
+		"message": "Visual mode"
+	},
+	"optionsModeNova": {
+		"message": "Firefox Nova"
+	},
+	"optionsModeClassic": {
+		"message": "Classic"
+	},
+	"optionsModeCustom": {
+		"message": "Custom"
+	},
+	"optionsTheme": {
+		"message": "Theme"
+	},
+	"optionsThemeAuto": {
+		"message": "Follow Firefox"
+	},
+	"optionsThemeLight": {
+		"message": "Light"
+	},
+	"optionsThemeDark": {
+		"message": "Dark"
+	},
+	"optionsDensity": {
+		"message": "Density"
+	},
+	"optionsDensityCompact": {
+		"message": "Compact"
+	},
+	"optionsDensityComfortable": {
+		"message": "Comfortable"
+	},
+	"optionsDensitySpacious": {
+		"message": "Spacious"
+	},
+	"optionsGroupLabelStyle": {
+		"message": "Group label style"
+	},
+	"optionsLabelPill": {
+		"message": "Pill"
+	},
+	"optionsLabelDot": {
+		"message": "Dot"
+	},
+	"optionsLabelFolder": {
+		"message": "Folder"
+	},
+	"optionsCompactStrip": {
+		"message": "Compact vertical tab-strip layout"
+	},
+	"optionsAppearanceHint": {
+		"message": "AC-GroupTree is built for Firefox's native vertical-tabs mode. Enable vertical tabs in Firefox. While the panel is open it replaces the native vertical strip and opens at 200px. Drag the sidebar splitter to resize it. With horizontal tabs the panel is hidden. Apply the userChrome block from the Setup section, then restart Firefox."
+	},
+	"optionsShowFavicons": {
+		"message": "Show favicons"
+	},
+	"optionsShowUrls": {
+		"message": "Show URLs under titles"
+	},
+	"optionsShowTagChips": {
+		"message": "Show tag chips on rows"
+	},
+	"optionsNativeTabs": {
+		"message": "Native tabs"
+	},
+	"optionsNativeTabsHint1": {
+		"message": "Firefox does not let extensions change browser chrome directly. This setting updates the AC-GroupTree userChrome block. Copy or download it, replace the block between the AC-GroupTree START and END comments in"
+	},
+	"optionsNativeTabsHint2": {
+		"message": ", and restart Firefox."
+	},
+	"optionsHideNativeTabs": {
+		"message": "Hide Firefox's native tabs while AC-GroupTree is open"
+	},
+	"optionsNativeTabsHint3": {
+		"message": "In vertical-tabs mode AC-GroupTree opens at 200px and can be resized with the sidebar splitter. Closing AC-GroupTree restores the native tab list. Horizontal-tabs mode always hides AC-GroupTree. After changing this option, copy or download the updated userChrome block and replace the AC-GroupTree block in"
+	},
+	"optionsNativeTabsHint4": {
+		"message": "."
+	},
+	"optionsPreviewChrome": {
+		"message": "Preview userChrome block"
+	},
+	"optionsNativeGroups": {
+		"message": "Native tab groups"
+	},
+	"optionsNativeGroupsHint": {
+		"message": "Top-level AC-GroupTree groups are projected to Firefox native groups. Nested groups stay inside the AC-GroupTree sidebar."
+	},
+	"optionsSyncGroups": {
+		"message": "Sync AC-GroupTree groups with native Firefox groups"
+	},
+	"optionsSyncTitles": {
+		"message": "Sync native group titles"
+	},
+	"optionsSyncCollapse": {
+		"message": "Sync native collapse state"
+	},
+	"optionsKeepVirtual": {
+		"message": "Keep AC-GroupTree groups when a native group disappears"
+	},
+	"optionsMaxDepth": {
+		"message": "Maximum group depth"
+	},
+	"optionsCloseThreshold": {
+		"message": "Confirm closing groups with more than N tabs"
+	},
+	"optionsTags": {
+		"message": "Tags"
+	},
+	"optionsIncludeGroupTags": {
+		"message": "Include group tags in search"
+	},
+	"optionsIncludeUrlTags": {
+		"message": "Include URL tags in search"
+	},
+	"optionsDefaultTagScope": {
+		"message": "Default scope for new tab tags"
+	},
+	"optionsTagScopeTab": {
+		"message": "This tab only"
+	},
+	"optionsTagScopeUrl": {
+		"message": "Every tab with this URL"
+	},
+	"optionsSearch": {
+		"message": "Search"
+	},
+	"optionsDefaultScope": {
+		"message": "Default scope"
+	},
+	"optionsScopeWindow": {
+		"message": "Current window"
+	},
+	"optionsScopeAll": {
+		"message": "All windows"
+	},
+	"optionsFuzzy": {
+		"message": "Enable fuzzy matching"
+	},
+	"optionsMaxResults": {
+		"message": "Maximum results"
+	},
+	"optionsRememberSearches": {
+		"message": "Remember recent searches"
+	},
+	"optionsShortcuts": {
+		"message": "Keyboard shortcuts"
+	},
+	"optionsShortcutSearchLabel": {
+		"message": "Search tabs:"
+	},
+	"optionsShortcutSearchAfter": {
+		"message": "opens a focused quick search tab for every open tab. Type to filter, use the arrow keys, press Enter to switch, or Esc to close."
+	},
+	"optionsShortcutOpenLabel": {
+		"message": "Open tab strip:"
+	},
+	"optionsShortcutOpenAfter": {
+		"message": "toggles the panel."
+	},
+	"optionsChangeShortcuts": {
+		"message": "Change shortcuts"
+	},
+	"optionsShortcutsHint1": {
+		"message": "Firefox manages extension shortcuts. The button opens"
+	},
+	"optionsShortcutsHint2": {
+		"message": "shortcut settings, where you can assign a different key."
+	},
+	"optionsData": {
+		"message": "Data"
+	},
+	"optionsDataHint": {
+		"message": "Private windows are kept in memory only and are never written to extension storage."
+	},
+	"optionsTombstoneDays": {
+		"message": "Keep deleted-group tombstones for (days)"
+	},
+	"optionsAutoBackup": {
+		"message": "Keep local automatic backups"
+	},
+	"optionsExportHint": {
+		"message": "Export files contain tab URLs and titles. Store them securely."
+	},
+	"optionsExportData": {
+		"message": "Export data"
+	},
+	"optionsListBackups": {
+		"message": "List backups"
+	},
+	"optionsClearData": {
+		"message": "Clear all data"
+	},
+	"optionsImportMode": {
+		"message": "Import mode"
+	},
+	"optionsImportMerge": {
+		"message": "Merge with existing data"
+	},
+	"optionsImportReplace": {
+		"message": "Replace all data"
+	},
+	"optionsImportFile": {
+		"message": "Import JSON file"
+	},
+	"optionsImportData": {
+		"message": "Import data"
+	},
+	"optionsBackupAutomatic": {
+		"message": "Automatic"
+	},
+	"optionsBackupRecovery": {
+		"message": "Recovery"
+	},
+	"optionsBackupLine": {
+		"message": "$1 backup from $2 ($3 KB)"
+	}
+}
