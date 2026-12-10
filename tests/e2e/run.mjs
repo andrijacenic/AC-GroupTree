@@ -67,6 +67,22 @@ function checkpoint(result, name, detail) {
 	});
 }
 
+async function waitForQuickSearch(driver, query, timeoutMs = 5000) {
+	return waitFor(
+		driver,
+		`const input = document.querySelector(".qs-input");
+    if (!input || input.value !== ${JSON.stringify(query)}) return false;
+    // The results pane shows a loading status while the debounced search is
+    // pending. Only read rows once that status has cleared so a stale list from
+    // the previous query cannot satisfy an assertion.
+    if (document.querySelector(".qs-results .qs-status")) return false;
+    return [...document.querySelectorAll(".qs-row")].map((row) =>
+      row.querySelector(".qs-row-title")?.textContent?.trim() ?? "",
+    );`,
+		timeoutMs,
+	);
+}
+
 async function dragTreeRow(driver, sourceId, targetId, targetPosition) {
 	const started = await driver.executeScript(`
     const source = document.getElementById("tn-node-" + ${JSON.stringify(sourceId)});
@@ -335,11 +351,33 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 			result.checks.quickSearchIcons,
 		);
 		const quickSearchInput = await driver.findElement(By.css(".qs-input"));
-		await quickSearchInput.sendKeys("Beta");
-		await waitFor(
+		await quickSearchInput.sendKeys("alpha");
+		result.checks.quickSearchFilter = await waitForQuickSearch(
 			driver,
-			`return document.querySelectorAll(".qs-row").length > 0;`,
-			5000,
+			"alpha",
+		);
+		assert(
+			result.checks.quickSearchFilter.includes("Alpha"),
+			`Quick search did not show the Alpha row: ${JSON.stringify(result.checks.quickSearchFilter)}`,
+		);
+		assert(
+			!result.checks.quickSearchFilter.includes("Beta"),
+			`Quick search left the Beta row visible for "alpha": ${JSON.stringify(result.checks.quickSearchFilter)}`,
+		);
+		checkpoint(
+			result,
+			"quick-search-filter",
+			result.checks.quickSearchFilter,
+		);
+		await quickSearchInput.sendKeys(Key.chord(Key.CONTROL, "a"), "Beta");
+		result.checks.quickSearchBeta = await waitForQuickSearch(
+			driver,
+			"Beta",
+		);
+		assert(
+			result.checks.quickSearchBeta.length === 1 &&
+				result.checks.quickSearchBeta[0] === "Beta",
+			`Quick search did not narrow to the Beta row: ${JSON.stringify(result.checks.quickSearchBeta)}`,
 		);
 		await quickSearchInput.sendKeys(Key.ENTER);
 		// The content context is still the search tab, which has closed, so switch
