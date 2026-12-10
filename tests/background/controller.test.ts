@@ -4,6 +4,7 @@ import { ACGroupTreeController } from "@/background/controller";
 import { createInitialState, serializeState } from "@/core/persistence";
 import { findTabByTabId } from "@/core/tree";
 import { isGroup, isTab } from "@/core/types";
+import type { GroupNode } from "@/core/types";
 import type { PublicState, SearchCommandResult } from "@/shared/messages";
 import { emptyTree, withGroup, withTab } from "../core/helpers";
 
@@ -41,6 +42,36 @@ function makeFixture() {
 		persistDelayMs: 1000,
 	});
 	return { api, controller };
+}
+
+function makeTwoWindowFixture() {
+	const api = new FakeBrowser();
+	api.addWindow({ id: 1, focused: true });
+	api.addTab({ windowId: 1, title: "One", url: "https://one.test" });
+	api.addTab({ windowId: 1, title: "Two", url: "https://two.test" });
+	api.addWindow({ id: 2 });
+	api.addTab({ windowId: 2, title: "Three", url: "https://three.test" });
+	api.addTab({ windowId: 2, title: "Four", url: "https://four.test" });
+	const controller = new ACGroupTreeController({
+		api,
+		refreshDelayMs: 1000,
+		persistDelayMs: 1000,
+	});
+	return { api, controller };
+}
+
+async function createGroupForTab(
+	controller: ACGroupTreeController,
+	windowKey: string,
+	tabNodeId: string,
+): Promise<string> {
+	const created = await command(controller, "group:create", {
+		windowKey,
+		title: "Work",
+		tabIds: [tabNodeId],
+	});
+	if (!created.ok || !created.data) throw new Error("group create failed");
+	return (created.data as { groupId: string }).groupId;
 }
 
 const controllers: ACGroupTreeController[] = [];
@@ -263,6 +294,202 @@ describe("ACGroupTreeController", () => {
 				"race-safe",
 			);
 		});
+	});
+
+	it("HI-2: overlapping rename and color keep the newest state", async () => {
+		const { api, controller } = await initializedFixture();
+		const before = await publicState(controller);
+		const tree = before.state.windows[before.windowKey];
+		const tab = Object.values(tree.nodes).find((node) => isTab(node));
+		if (!tab) throw new Error("missing tab");
+		const groupId = await createGroupForTab(
+			controller,
+			before.windowKey,
+			tab.id,
+		);
+
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let updates = 0;
+		const originalUpdate = api.tabGroups.update;
+		api.tabGroups.update = async (nativeGroupId, props) => {
+			updates += 1;
+			if (updates === 1) await gate;
+			return originalUpdate(nativeGroupId, props);
+		};
+
+		const rename = command(controller, "group:rename", {
+			windowKey: before.windowKey,
+			groupId,
+			title: "Renamed",
+		});
+		await vi.waitFor(() => expect(updates).toBeGreaterThanOrEqual(1));
+		const recolor = command(controller, "group:color", {
+			windowKey: before.windowKey,
+			groupId,
+			color: "red",
+		});
+		await new Promise<void>((resolve) => {
+			const timer = setTimeout(finish, 60);
+			const interval = setInterval(() => {
+				if (updates >= 2) finish();
+			}, 5);
+			function finish(): void {
+				clearTimeout(timer);
+				clearInterval(interval);
+				resolve();
+			}
+		});
+		release();
+
+		const [renamed, recolored] = await Promise.all([rename, recolor]);
+		expect(renamed.ok).toBe(true);
+		expect(recolored.ok).toBe(true);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+
+		const after = await publicState(controller);
+		const group = after.state.windows[after.windowKey].nodes[groupId];
+		expect(group).toMatchObject({ title: "Renamed", color: "red" });
+
+		const nativeGroups = await api.tabGroups.query({ windowId: 1 });
+		expect(nativeGroups).toHaveLength(1);
+		expect(nativeGroups[0]).toMatchObject({
+			title: "Renamed",
+			color: "red",
+		});
+
+		const broadcasts = api.sentMessages.filter(
+			(message): message is { type: string; publicState: PublicState } =>
+				!!message &&
+				typeof message === "object" &&
+				(message as { type?: string }).type === "acgrouptree:state",
+		);
+		const last = broadcasts.at(-1);
+		if (!last) throw new Error("missing broadcast");
+		expect(
+			last.publicState.state.windows[last.publicState.windowKey].nodes[
+				groupId
+			],
+		).toMatchObject({ title: "Renamed", color: "red" });
+	});
+
+	it("HI-2: mutations in different windows proceed independently", async () => {
+		const fixture = makeTwoWindowFixture();
+		await fixture.controller.initialize();
+		controllers.push(fixture.controller);
+		const { api, controller } = fixture;
+
+		const state = controller.getState();
+		const treeOne = Object.values(state.windows).find(
+			(tree) => tree.windowId === 1,
+		);
+		const treeTwo = Object.values(state.windows).find(
+			(tree) => tree.windowId === 2,
+		);
+		if (!treeOne || !treeTwo) throw new Error("missing window trees");
+		const tabOne = Object.values(treeOne.nodes).find((node) => isTab(node));
+		const tabTwo = Object.values(treeTwo.nodes).find((node) => isTab(node));
+		if (!tabOne || !tabTwo) throw new Error("missing tabs");
+		const groupOne = await createGroupForTab(
+			controller,
+			treeOne.windowKey,
+			tabOne.id,
+		);
+		const groupTwo = await createGroupForTab(
+			controller,
+			treeTwo.windowKey,
+			tabTwo.id,
+		);
+		const nativeGroupOne = (
+			controller.getState().windows[treeOne.windowKey].nodes[
+				groupOne
+			] as GroupNode
+		).nativeGroupId;
+		if (nativeGroupOne === null) throw new Error("missing native group");
+
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let blocked = false;
+		const originalUpdate = api.tabGroups.update;
+		api.tabGroups.update = async (nativeGroupId, props) => {
+			if (nativeGroupId === nativeGroupOne && props.title !== undefined) {
+				blocked = true;
+				await gate;
+			}
+			return originalUpdate(nativeGroupId, props);
+		};
+
+		const rename = command(controller, "group:rename", {
+			windowKey: treeOne.windowKey,
+			groupId: groupOne,
+			title: "Blocked",
+		});
+		await vi.waitFor(() => expect(blocked).toBe(true));
+
+		let secondWindowDone = false;
+		const recolor = command(controller, "group:color", {
+			windowKey: treeTwo.windowKey,
+			groupId: groupTwo,
+			color: "red",
+		}).then((response) => {
+			secondWindowDone = true;
+			return response;
+		});
+		await vi.waitFor(() => expect(secondWindowDone).toBe(true));
+		release();
+		const [renamed, recolored] = await Promise.all([rename, recolor]);
+
+		expect(renamed.ok).toBe(true);
+		expect(recolored.ok).toBe(true);
+		expect(
+			recolored.ok &&
+				recolored.publicState?.state.windows[treeTwo.windowKey].nodes[
+					groupTwo
+				],
+		).toMatchObject({ color: "red" });
+	});
+
+	it("HI-2: a failed command releases the window queue", async () => {
+		const { controller } = await initializedFixture();
+		const before = await publicState(controller);
+		const tree = before.state.windows[before.windowKey];
+		const tab = Object.values(tree.nodes).find((node) => isTab(node));
+		if (!tab) throw new Error("missing tab");
+		const groupId = await createGroupForTab(
+			controller,
+			before.windowKey,
+			tab.id,
+		);
+
+		const failed = await command(controller, "group:rename", {
+			windowKey: before.windowKey,
+			groupId: "missing-group",
+			title: "Nope",
+		});
+		expect(failed.ok).toBe(false);
+
+		const result = await Promise.race([
+			command(controller, "group:color", {
+				windowKey: before.windowKey,
+				groupId,
+				color: "red",
+			}),
+			new Promise<never>((_, reject) =>
+				setTimeout(
+					() => reject(new Error("window queue deadlocked")),
+					500,
+				),
+			),
+		]);
+		expect(result.ok).toBe(true);
+		const after = await publicState(controller);
+		expect(
+			after.state.windows[after.windowKey].nodes[groupId],
+		).toMatchObject({ color: "red" });
 	});
 
 	it("keeps a group created while a refresh is in flight", async () => {

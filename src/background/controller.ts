@@ -73,6 +73,20 @@ export interface ControllerOptions {
 const WINDOW_KEY = "acgrouptree.windowKey";
 const MOVED_TAB_TTL_MS = 2 * 60 * 1000;
 const MOVED_TAB_LIMIT = 100;
+const WINDOW_MUTATION_COMMANDS = new Set([
+	"group:create",
+	"group:rename",
+	"group:color",
+	"group:collapse",
+	"group:delete",
+	"group:setDetached",
+	"node:move",
+	"node:moveToParent",
+	"tab:close",
+	"tab:create",
+	"tag:add",
+	"tag:remove",
+]);
 
 interface MovedTab {
 	node: TabNode;
@@ -160,6 +174,7 @@ export class ACGroupTreeController {
 	>();
 	private readonly busyWindows = new Set<number>();
 	private readonly pendingWindows = new Set<number>();
+	private readonly windowMutationQueues = new Map<WindowKey, Promise<void>>();
 	private persistTimer: ReturnType<typeof setTimeout> | null = null;
 	private initialized = false;
 	private initPromise: Promise<void> | null = null;
@@ -335,83 +350,118 @@ export class ACGroupTreeController {
 			return { ok: false, error: "Invalid AC-GroupTree command" };
 		}
 		const args = asArgs(message);
-		try {
-			switch (message.command) {
-				case "state:get":
-					return {
-						ok: true,
-						publicState: await this.resolvePublicState(
-							optionalNumber(args, "windowId"),
-						),
-					};
-				case "group:create":
-					return await this.commandCreateGroup(args);
-				case "group:rename":
-					return await this.commandRenameGroup(args);
-				case "group:color":
-					return await this.commandSetGroupColor(args);
-				case "group:collapse":
-					return await this.commandSetGroupCollapsed(args);
-				case "group:delete":
-					return await this.commandDeleteGroup(args);
-				case "group:setDetached":
-					return await this.commandSetGroupDetached(args);
-				case "node:move":
-					return await this.commandMoveNode(args);
-				case "node:moveToParent":
-					return await this.commandMoveNodeToParent(args);
-				case "tab:activate":
-					return await this.commandActivateTab(args);
-				case "tab:close":
-					return await this.commandCloseTab(args);
-				case "tab:create":
-					return await this.commandCreateTab(args);
-				case "tab:setPinned":
-					return await this.commandSetTabPinned(args);
-				case "tab:setMuted":
-					return await this.commandSetTabMuted(args);
-				case "tag:add":
-					return await this.commandAddTag(args);
-				case "tag:remove":
-					return await this.commandRemoveTag(args);
-				case "tag:rename":
-					return await this.commandRenameTag(args);
-				case "tag:delete":
-					return await this.commandDeleteTag(args);
-				case "settings:update":
-					return await this.commandUpdateSettings(args);
-				case "search":
-					return await this.commandSearch(args);
-				case "search:open":
-					await this.openSearch();
-					return { ok: true };
-				case "search:close": {
-					const tabId = this.searchTabId;
-					this.searchTabId = null;
-					if (tabId !== null) {
-						try {
-							await this.api.tabs.remove(tabId);
-						} catch {
-							// The user may have already closed the search tab.
+		const execute = async (): Promise<CommandResponse> => {
+			try {
+				switch (message.command) {
+					case "state:get":
+						return {
+							ok: true,
+							publicState: await this.resolvePublicState(
+								optionalNumber(args, "windowId"),
+							),
+						};
+					case "group:create":
+						return await this.commandCreateGroup(args);
+					case "group:rename":
+						return await this.commandRenameGroup(args);
+					case "group:color":
+						return await this.commandSetGroupColor(args);
+					case "group:collapse":
+						return await this.commandSetGroupCollapsed(args);
+					case "group:delete":
+						return await this.commandDeleteGroup(args);
+					case "group:setDetached":
+						return await this.commandSetGroupDetached(args);
+					case "node:move":
+						return await this.commandMoveNode(args);
+					case "node:moveToParent":
+						return await this.commandMoveNodeToParent(args);
+					case "tab:activate":
+						return await this.commandActivateTab(args);
+					case "tab:close":
+						return await this.commandCloseTab(args);
+					case "tab:create":
+						return await this.commandCreateTab(args);
+					case "tab:setPinned":
+						return await this.commandSetTabPinned(args);
+					case "tab:setMuted":
+						return await this.commandSetTabMuted(args);
+					case "tag:add":
+						return await this.commandAddTag(args);
+					case "tag:remove":
+						return await this.commandRemoveTag(args);
+					case "tag:rename":
+						return await this.commandRenameTag(args);
+					case "tag:delete":
+						return await this.commandDeleteTag(args);
+					case "settings:update":
+						return await this.commandUpdateSettings(args);
+					case "search":
+						return await this.commandSearch(args);
+					case "search:open":
+						await this.openSearch();
+						return { ok: true };
+					case "search:close": {
+						const tabId = this.searchTabId;
+						this.searchTabId = null;
+						if (tabId !== null) {
+							try {
+								await this.api.tabs.remove(tabId);
+							} catch {
+								// The user may have already closed the search tab.
+							}
 						}
+						return { ok: true };
 					}
-					return { ok: true };
+					case "options:open":
+						await this.api.runtime.openOptionsPage?.();
+						return { ok: true };
+					default:
+						return {
+							ok: false,
+							error: `Unknown command ${String(message.command)}`,
+						};
 				}
-				case "options:open":
-					await this.api.runtime.openOptionsPage?.();
-					return { ok: true };
-				default:
-					return {
-						ok: false,
-						error: `Unknown command ${String(message.command)}`,
-					};
+			} catch (error) {
+				return {
+					ok: false,
+					error:
+						error instanceof Error ? error.message : String(error),
+					code:
+						error instanceof CommandError ? error.code : undefined,
+				};
 			}
-		} catch (error) {
-			return {
-				ok: false,
-				error: error instanceof Error ? error.message : String(error),
-				code: error instanceof CommandError ? error.code : undefined,
-			};
+		};
+		const windowKey = optionalString(args, "windowKey");
+		if (windowKey && WINDOW_MUTATION_COMMANDS.has(message.command)) {
+			return this.withWindowMutation(windowKey, execute);
+		}
+		return execute();
+	}
+
+	private async withWindowMutation<T>(
+		windowKey: WindowKey,
+		run: () => Promise<T>,
+	): Promise<T> {
+		const previous =
+			this.windowMutationQueues.get(windowKey) ?? Promise.resolve();
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const tail = previous.then(
+			() => gate,
+			() => gate,
+		);
+		this.windowMutationQueues.set(windowKey, tail);
+		await previous.catch(() => undefined);
+		try {
+			return await run();
+		} finally {
+			release();
+			if (this.windowMutationQueues.get(windowKey) === tail) {
+				this.windowMutationQueues.delete(windowKey);
+			}
 		}
 	}
 
