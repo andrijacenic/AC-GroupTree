@@ -128,9 +128,15 @@ export async function mountSearch(options: {
 			input.dispatchEvent(new Event("input", { bubbles: true }));
 		},
 		press(key: string, init: KeyboardEventInit = {}) {
-			window.dispatchEvent(
-				new KeyboardEvent("keydown", { key, ...init }),
-			);
+			const event = new KeyboardEvent("keydown", { key, ...init });
+			const keyCode = (init as { keyCode?: number }).keyCode;
+			if (typeof keyCode === "number") {
+				Object.defineProperty(event, "keyCode", {
+					configurable: true,
+					value: keyCode,
+				});
+			}
+			window.dispatchEvent(event);
 		},
 		emitState(publicState: PublicState) {
 			for (const listener of listeners) {

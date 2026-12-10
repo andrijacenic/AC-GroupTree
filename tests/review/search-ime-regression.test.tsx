@@ -62,5 +62,6 @@ describe("issue #6 search IME regressions", () => {
 		);
 
 		expect(sent).not.toContain("tab:activate");
+		expect(sent).not.toContain("search:close");
 	});
 });

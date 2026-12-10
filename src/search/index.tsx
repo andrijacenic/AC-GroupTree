@@ -73,6 +73,7 @@ function QuickSearch() {
 	let refreshPending = false;
 	let boundWindowId: number | null = null;
 	let stopStateSubscription: (() => void) | null = null;
+	let composing = false;
 
 	function focusInput(): void {
 		input?.focus();
@@ -84,6 +85,8 @@ function QuickSearch() {
 		focusInput();
 		window.addEventListener("focus", handleWindowFocus);
 		window.addEventListener("keydown", handleKeyDown);
+		window.addEventListener("compositionstart", handleCompositionStart);
+		window.addEventListener("compositionend", handleCompositionEnd);
 		stopStateSubscription = api.subscribe(handlePublicState);
 		void api.currentWindowId().then((windowId) => {
 			boundWindowId = windowId;
@@ -94,6 +97,8 @@ function QuickSearch() {
 		window.clearTimeout(searchTimer);
 		window.removeEventListener("focus", handleWindowFocus);
 		window.removeEventListener("keydown", handleKeyDown);
+		window.removeEventListener("compositionstart", handleCompositionStart);
+		window.removeEventListener("compositionend", handleCompositionEnd);
 		stopStateSubscription?.();
 	});
 
@@ -176,6 +181,14 @@ function QuickSearch() {
 		requestRefresh();
 	}
 
+	function handleCompositionStart(): void {
+		composing = true;
+	}
+
+	function handleCompositionEnd(): void {
+		composing = false;
+	}
+
 	function handlePublicState(publicState: PublicState): void {
 		if (boundWindowId !== null && publicState.windowId !== boundWindowId) {
 			return;
@@ -225,6 +238,9 @@ function QuickSearch() {
 			return;
 		}
 		if (event.key === "Enter") {
+			if (composing || event.isComposing || event.keyCode === 229) {
+				return;
+			}
 			event.preventDefault();
 			void activate();
 		}
