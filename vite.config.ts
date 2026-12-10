@@ -4,6 +4,9 @@ import { resolve } from "node:path";
 
 export default defineConfig(({ mode }) => ({
 	plugins: [solid({ solid: { moduleName: "@/shared/solid-web" } })],
+	define: {
+		__DEMO_SEED__: JSON.stringify(mode === "demo"),
+	},
 	resolve: {
 		alias: {
 			"@": resolve(__dirname, "src"),

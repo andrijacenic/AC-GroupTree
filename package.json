@@ -14,6 +14,7 @@
 		"dev": "vite build --watch --mode development",
 		"build": "tsc --noEmit && vite build",
 		"build:demo": "tsc --noEmit && vite build --mode demo",
+		"check:demo-bundle": "node scripts/check-demo-bundle.mjs",
 		"package": "npm run build && node scripts/package-extension.mjs",
 		"package:repro-check": "node scripts/check-reproducible-package.mjs",
 		"package:source": "node scripts/package-source.mjs",
@@ -32,7 +33,7 @@
 		"format:check": "prettier --check . --ignore-unknown",
 		"prepare": "git config core.hooksPath .githooks || true",
 		"install:userchrome": "node scripts/install-userchrome.mjs",
-		"verify": "npm run typecheck && npm run format:check && npm test && npm run build && npm run lint && npm run package:repro-check"
+		"verify": "npm run typecheck && npm run format:check && npm test && npm run build && npm run check:demo-bundle && npm run lint && npm run package:repro-check"
 	},
 	"dependencies": {
 		"minisearch": "^7.2.0",
