@@ -2213,6 +2213,50 @@ describe("issue #6 sidebar regressions", () => {
 		}
 	});
 
+	knownBug("M-9: Enter chooses the focused Alpha/Beta option", async () => {
+		const initial = pickerFixture();
+		const { store, sent, cleanup } = createTestStore(initial);
+		try {
+			await vi.waitFor(() => expect(store.rows().length).toBe(4));
+			render(() => <TreeView store={store} />);
+			const row = document.getElementById("tn-node-t0");
+			if (!row) throw new Error("missing tab row");
+
+			const dialog = openGroupPickerAt(row);
+			const choices = [
+				...dialog.querySelectorAll<HTMLButtonElement>(
+					".tn-picker-group",
+				),
+			];
+			const alpha = choices.find((choice) =>
+				choice.textContent?.includes("Alpha"),
+			);
+			const beta = choices.find((choice) =>
+				choice.textContent?.includes("Beta"),
+			);
+			if (!alpha || !beta) throw new Error("missing Alpha or Beta");
+			expect(alpha.getAttribute("aria-selected")).toBe("true");
+
+			beta.focus();
+
+			expect(beta.getAttribute("aria-selected")).toBe("true");
+			expect(alpha.getAttribute("aria-selected")).toBe("false");
+			fireEvent.keyDown(dialog, { key: "Enter" });
+
+			expect(screen.queryByRole("dialog")).toBeNull();
+			const move = sent.find(
+				(entry) => entry.command === "node:moveToParent",
+			);
+			expect(move?.args).toMatchObject({
+				windowKey: "w1",
+				nodeId: "t0",
+				parentId: "g2",
+			});
+		} finally {
+			cleanup();
+		}
+	});
+
 	knownBug(
 		"ME-3: Tab from the last picker control wraps to the first",
 		async () => {

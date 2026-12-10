@@ -854,6 +854,11 @@ button.tn-tag-chip:hover {
 	background: var(--tn-hover);
 }
 
+.tn-picker-group:focus-visible {
+	outline: 2px solid var(--tn-focus);
+	outline-offset: -2px;
+}
+
 .tn-picker-group .tn-group-dot {
 	background: var(--tn-row-color, var(--tn-group-gray));
 }

@@ -91,6 +91,17 @@ export default function GroupPicker(props: GroupPickerProps) {
 		);
 	}
 
+	function focusedOptionIndex(): number | null {
+		const active = document.activeElement;
+		if (!dialog || !(active instanceof HTMLElement)) return null;
+		if (!dialog.contains(active)) return null;
+		const options = [
+			...dialog.querySelectorAll<HTMLElement>(".tn-picker-group"),
+		];
+		const index = options.indexOf(active);
+		return index === -1 ? null : index;
+	}
+
 	function handleKeyDown(event: KeyboardEvent): void {
 		if (event.key === "Escape") {
 			event.preventDefault();
@@ -132,7 +143,7 @@ export default function GroupPicker(props: GroupPickerProps) {
 		}
 		if (event.key === "Enter") {
 			event.preventDefault();
-			choose(activeIndex());
+			choose(focusedOptionIndex() ?? activeIndex());
 		}
 	}
 
@@ -201,6 +212,7 @@ export default function GroupPicker(props: GroupPickerProps) {
 									style={`--tn-row-color:var(--tn-group-${choice.group.color})`}
 									role="option"
 									aria-selected={activeIndex() === index()}
+									onFocus={() => setActiveIndex(index())}
 									onMouseEnter={() => setActiveIndex(index())}
 									onClick={() => choose(index())}
 								>
