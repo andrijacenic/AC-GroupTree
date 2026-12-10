@@ -342,7 +342,6 @@ export function createSidebarStore(api: SidebarApi) {
 		latestAuthoritative = next;
 		prunePendingToggles(next);
 		setPublicState(overlayPendingToggles(next));
-		setError(null);
 		setLoading(false);
 		setSelectedId((current) => {
 			if (!current) return current;
@@ -383,6 +382,8 @@ export function createSidebarStore(api: SidebarApi) {
 					setError(
 						"AC-GroupTree returned state for a different window.",
 					);
+				} else {
+					setError(null);
 				}
 			} else {
 				setError("AC-GroupTree did not return window state.");

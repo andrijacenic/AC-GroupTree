@@ -578,3 +578,26 @@ describe("sidebar state refresh ordering", () => {
 		}
 	});
 });
+
+describe("sidebar command errors", () => {
+	it("keeps a command error through an unrelated broadcast", async () => {
+		const { initialState } = hiddenTabFixture();
+		const { store, emitState, cleanup } = createTestStore(initialState, {
+			failCommands: ["group:collapse"],
+		});
+		try {
+			await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+
+			store.collapseGroupChildren("g1");
+			await vi.waitFor(() => expect(store.error()).toContain("failed"));
+
+			emitState(initialState);
+			expect(store.error()).toContain("failed");
+
+			await store.refresh();
+			await vi.waitFor(() => expect(store.error()).toBeNull());
+		} finally {
+			cleanup();
+		}
+	});
+});
