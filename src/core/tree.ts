@@ -292,6 +292,16 @@ export function moveNodeToParent(
 	maxGroupDepth = DEFAULT_MAX_GROUP_DEPTH,
 ): WindowTree {
 	const node = requireNode(tree, nodeId);
+	if (isTab(node) && node.splitViewId !== null) {
+		return moveSplitPairToParent(
+			tree,
+			node,
+			parentId,
+			index,
+			maxGroupDepth,
+		);
+	}
+	assertDoesNotSplitPair(tree, nodeId, parentId, index);
 	const oldParent = node.parentId;
 	const oldIndex = indexOfNode(tree, nodeId);
 	if (oldParent === parentId) {
@@ -306,6 +316,130 @@ export function moveNodeToParent(
 	assertCanInsert(tree, nodeId, parentId, maxGroupDepth);
 	detachNode(tree, nodeId);
 	insertNode(tree, nodeId, parentId, index, maxGroupDepth);
+	return tree;
+}
+
+function findSplitPartner(tree: WindowTree, tab: TabNode): TabNode | undefined {
+	if (tab.splitViewId === null) return undefined;
+	return Object.values(tree.nodes).find(
+		(candidate): candidate is TabNode =>
+			isTab(candidate) &&
+			candidate.id !== tab.id &&
+			candidate.splitViewId === tab.splitViewId,
+	);
+}
+
+function assertDoesNotSplitPair(
+	tree: WindowTree,
+	nodeId: NodeId,
+	parentId: NodeId | null,
+	index: number,
+): void {
+	const siblings =
+		parentId === null ? tree.root : getChildren(tree, parentId);
+	const node = requireNode(tree, nodeId);
+	let list = siblings;
+	let insertAt: number;
+	if (node.parentId === parentId) {
+		const oldIndex = indexOfNode(tree, nodeId);
+		const targetIndex = clampIndex(index, siblings.length - 1);
+		insertAt = oldIndex < targetIndex ? targetIndex - 1 : targetIndex;
+		list = siblings.filter((id) => id !== nodeId);
+	} else {
+		insertAt = clampIndex(index, siblings.length);
+	}
+	if (insertAt <= 0 || insertAt >= list.length) return;
+	const left = tree.nodes[list[insertAt - 1]];
+	const right = tree.nodes[list[insertAt]];
+	if (
+		isTab(left) &&
+		isTab(right) &&
+		left.splitViewId !== null &&
+		left.splitViewId === right.splitViewId
+	) {
+		throw new InvalidTargetError(
+			`Cannot insert between split view ${left.splitViewId} tabs`,
+		);
+	}
+}
+
+function moveSplitPairToParent(
+	tree: WindowTree,
+	dragged: TabNode,
+	parentId: NodeId | null,
+	index: number,
+	maxGroupDepth: number,
+): WindowTree {
+	const partner = findSplitPartner(tree, dragged);
+	if (!partner) {
+		clearSplitViewPartners(tree, [dragged]);
+		return moveNodeToParent(
+			tree,
+			dragged.id,
+			parentId,
+			index,
+			maxGroupDepth,
+		);
+	}
+	const siblings =
+		parentId === null ? tree.root : getChildren(tree, parentId);
+	const draggedInside = dragged.parentId === parentId;
+	const partnerInside = partner.parentId === parentId;
+	if (draggedInside !== partnerInside) {
+		const anchor = draggedInside ? dragged : partner;
+		const mover = draggedInside ? partner : dragged;
+		const anchorIndex = siblings.indexOf(anchor.id);
+		const insertAt = index > anchorIndex ? anchorIndex + 1 : anchorIndex;
+		assertCanInsert(tree, mover.id, parentId, maxGroupDepth);
+		detachNode(tree, mover.id);
+		insertNode(tree, mover.id, parentId, insertAt, maxGroupDepth);
+		return tree;
+	}
+	const currentSiblings =
+		dragged.parentId === null
+			? tree.root
+			: getChildren(tree, dragged.parentId);
+	const draggedIndex = currentSiblings.indexOf(dragged.id);
+	const partnerIndex = currentSiblings.indexOf(partner.id);
+	const first = draggedIndex < partnerIndex ? dragged : partner;
+	const second = first === dragged ? partner : dragged;
+	const clamped = clampIndex(index, siblings.length);
+	let list = siblings;
+	let insertAt = clamped;
+	if (dragged.parentId === parentId) {
+		let removedBefore = 0;
+		for (let i = 0; i < clamped; i += 1) {
+			if (siblings[i] === first.id || siblings[i] === second.id) {
+				removedBefore += 1;
+			}
+		}
+		list = siblings.filter((id) => id !== first.id && id !== second.id);
+		insertAt = clamped - removedBefore;
+	}
+	if (insertAt > 0 && insertAt < list.length) {
+		const left = tree.nodes[list[insertAt - 1]];
+		const right = tree.nodes[list[insertAt]];
+		if (
+			isTab(left) &&
+			isTab(right) &&
+			left.splitViewId !== null &&
+			left.splitViewId === right.splitViewId
+		) {
+			throw new InvalidTargetError(
+				`Cannot insert between split view ${left.splitViewId} tabs`,
+			);
+		}
+	}
+	if (dragged.parentId === parentId) {
+		const currentInsert = siblings.indexOf(first.id);
+		if (currentInsert === insertAt) return tree;
+	}
+	assertCanInsert(tree, first.id, parentId, maxGroupDepth);
+	assertCanInsert(tree, second.id, parentId, maxGroupDepth);
+	detachNode(tree, first.id);
+	detachNode(tree, second.id);
+	insertNode(tree, first.id, parentId, insertAt, maxGroupDepth);
+	insertNode(tree, second.id, parentId, insertAt + 1, maxGroupDepth);
 	return tree;
 }
 
