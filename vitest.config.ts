@@ -17,7 +17,14 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text", "html"],
-			include: ["src/core/**", "src/background/**", "src/sidebar/**"],
+			include: [
+				"src/core/**",
+				"src/background/**",
+				"src/sidebar/**",
+				"src/search/**",
+				"src/options/**",
+				"src/shared/**",
+			],
 			exclude: ["src/**/*.d.ts", "src/sidebar/main.tsx"],
 			thresholds: {
 				lines: 70,
