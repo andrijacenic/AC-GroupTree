@@ -1,303 +1,486 @@
 import {
-  For,
-  Show,
-  createEffect,
-  createSignal,
-  onCleanup,
-  onMount,
+	For,
+	Show,
+	createEffect,
+	createSignal,
+	onCleanup,
+	onMount,
 } from "solid-js";
 import { render } from "solid-js/web";
 import { tagColor } from "@/core/tags";
 import type { SearchResult } from "@/core/types";
 import { createApi } from "@/sidebar/api";
+import { CloseIcon, PageIcon, SearchIcon } from "@/sidebar/components/Icons";
+import { applyDocumentTheme, clearDocumentTheme } from "@/sidebar/theme";
+import type { PublicState, SearchCommandResult } from "@/shared/messages";
 import {
-  CloseIcon,
-  PageIcon,
-  SearchIcon,
-} from "@/sidebar/components/Icons";
-import type { SearchCommandResult } from "@/shared/messages";
+	loadSearchHistory,
+	recordSearchHistory,
+	saveSearchHistory,
+} from "./history";
 import "../sidebar/styles/sidebar.css";
 import "./styles.css";
 
 const api = createApi();
 
 function isTabResult(result: SearchResult): boolean {
-  return result.doc.kind === "tab" && result.doc.tabId !== null;
+	return result.doc.kind === "tab" && result.doc.tabId !== null;
 }
 
 function resultLabel(result: SearchResult): string {
-  return result.doc.title || result.doc.url || "Untitled";
+	return result.doc.title || result.doc.url || "Untitled";
 }
 
 function resultMeta(result: SearchResult): string {
-  const doc = result.doc;
-  const location = doc.groupPath || doc.host || doc.url;
-  return [location, doc.active ? "current tab" : null]
-    .filter((part): part is string => Boolean(part))
-    .join(" · ");
+	const doc = result.doc;
+	const location = doc.groupPath || doc.host || doc.url;
+	return [location, doc.active ? "current tab" : null]
+		.filter((part): part is string => Boolean(part))
+		.join(" · ");
+}
+
+function normalizeQuery(value: string): string {
+	return value.trim() || "is:tab";
+}
+
+function scopeLabel(scope: "window" | "all-windows"): string {
+	return scope === "window"
+		? "Search open tabs in this window"
+		: "Search open tabs across windows";
 }
 
 function ResultFavicon(props: { url: string }) {
-  const [failed, setFailed] = createSignal(false);
-  return (
-    <Show
-      when={props.url && !failed()}
-      fallback={
-        <span class="qs-favicon-fallback" aria-hidden="true">
-          <PageIcon size={15} />
-        </span>
-      }
-    >
-      <img
-        class="qs-favicon"
-        src={props.url}
-        alt=""
-        loading="lazy"
-        onError={() => setFailed(true)}
-      />
-    </Show>
-  );
+	const [failed, setFailed] = createSignal(false);
+	return (
+		<Show
+			when={props.url && !failed()}
+			fallback={
+				<span class="qs-favicon-fallback" aria-hidden="true">
+					<PageIcon size={15} />
+				</span>
+			}
+		>
+			<img
+				class="qs-favicon"
+				src={props.url}
+				alt=""
+				loading="lazy"
+				onError={() => setFailed(true)}
+			/>
+		</Show>
+	);
 }
 
 function QuickSearch() {
-  const [query, setQuery] = createSignal("");
-  const [results, setResults] = createSignal<SearchResult[]>([]);
-  const [selected, setSelected] = createSignal(0);
-  const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
-  const [activating, setActivating] = createSignal(false);
-  let input: HTMLInputElement | undefined;
-  let searchTimer: number | undefined;
-  let requestSequence = 0;
+	const [query, setQuery] = createSignal("");
+	const [results, setResults] = createSignal<SearchResult[]>([]);
+	const [selected, setSelected] = createSignal(0);
+	const [loading, setLoading] = createSignal(false);
+	const [settledQuery, setSettledQuery] = createSignal<string | null>(null);
+	const [error, setError] = createSignal<string | null>(null);
+	const [activating, setActivating] = createSignal(false);
+	const [activeScope, setActiveScope] = createSignal<
+		"window" | "all-windows"
+	>("window");
+	const [showSearchHistory, setShowSearchHistory] = createSignal(false);
+	// Unknown privacy stays private until a confirmed own-window state says otherwise.
+	const [privateWindow, setPrivateWindow] = createSignal(true);
+	const [history, setHistory] = createSignal<string[]>(loadSearchHistory());
+	let input: HTMLInputElement | undefined;
+	let searchTimer: number | undefined;
+	let requestSequence = 0;
+	let refreshPending = false;
+	let boundWindowId: number | null = null;
+	let stopStateSubscription: (() => void) | null = null;
+	let composing = false;
 
-  function focusInput(): void {
-    input?.focus();
-    input?.select();
-  }
+	function focusInput(): void {
+		input?.focus();
+		input?.select();
+	}
 
-  onMount(() => {
-    void runSearch("");
-    focusInput();
-    window.addEventListener("focus", focusInput);
-    window.addEventListener("keydown", handleKeyDown);
-  });
+	onMount(() => {
+		void runSearch("");
+		focusInput();
+		window.addEventListener("focus", handleWindowFocus);
+		window.addEventListener("keydown", handleKeyDown);
+		window.addEventListener("compositionstart", handleCompositionStart);
+		window.addEventListener("compositionend", handleCompositionEnd);
+		stopStateSubscription = api.subscribe(handlePublicState);
+		void api.getState().then((outcome) => {
+			if (outcome.ok && outcome.publicState) {
+				applySearchTheme(outcome.publicState);
+			}
+		});
+		void api.currentWindowId().then((windowId) => {
+			boundWindowId = windowId;
+		});
+	});
 
-  onCleanup(() => {
-    window.clearTimeout(searchTimer);
-    window.removeEventListener("focus", focusInput);
-    window.removeEventListener("keydown", handleKeyDown);
-  });
+	onCleanup(() => {
+		window.clearTimeout(searchTimer);
+		window.removeEventListener("focus", handleWindowFocus);
+		window.removeEventListener("keydown", handleKeyDown);
+		window.removeEventListener("compositionstart", handleCompositionStart);
+		window.removeEventListener("compositionend", handleCompositionEnd);
+		stopStateSubscription?.();
+		clearDocumentTheme();
+	});
 
-  createEffect(() => {
-    const index = selected();
-    if (results().length === 0) return;
-    queueMicrotask(() => {
-      document
-        .querySelector<HTMLElement>(`[data-result-index="${index}"]`)
-        ?.scrollIntoView({ block: "nearest" });
-    });
-  });
+	createEffect(() => {
+		const index = selected();
+		if (results().length === 0) return;
+		queueMicrotask(() => {
+			document
+				.querySelector<HTMLElement>(`[data-result-index="${index}"]`)
+				?.scrollIntoView({ block: "nearest" });
+		});
+	});
 
-  function scheduleSearch(value: string): void {
-    setQuery(value);
-    setSelected(0);
-    setError(null);
-    window.clearTimeout(searchTimer);
-    const trimmed = value.trim();
-    if (!trimmed) {
-      requestSequence += 1;
-      setLoading(true);
-      searchTimer = window.setTimeout(() => {
-        void runSearch("");
-      }, 70);
-      return;
-    }
-    setLoading(true);
-    searchTimer = window.setTimeout(() => {
-      void runSearch(trimmed);
-    }, 70);
-  }
+	function applySettings(publicState: PublicState | undefined): void {
+		if (!publicState) return;
+		setShowSearchHistory(
+			publicState.state.settings.search.showSearchHistory,
+		);
+	}
 
-  async function runSearch(text: string): Promise<void> {
-    const sequence = ++requestSequence;
-    setLoading(true);
-    const query = text.trim() || "is:tab";
-    const outcome = await api.send<SearchCommandResult>("search", {
-      query,
-      scope: "all-windows",
-    });
-    if (sequence !== requestSequence) return;
-    setLoading(false);
-    if (!outcome.ok) {
-      setError(outcome.error);
-      setResults([]);
-      return;
-    }
-    const data = outcome.data;
-    const matches = Array.isArray(data) ? data : data?.results ?? [];
-    setResults(matches.filter(isTabResult));
-    setSelected(0);
-  }
+	function applyPrivacy(publicState: PublicState | undefined): void {
+		if (!publicState) return;
+		const tree = publicState.state.windows[publicState.windowKey];
+		setPrivateWindow(tree?.isPrivate !== false);
+	}
 
-  async function activate(index = selected()): Promise<void> {
-    const result = results()[index];
-    if (!result || result.doc.kind !== "tab" || result.doc.tabId === null) {
-      return;
-    }
-    if (activating()) return;
-    setActivating(true);
-    const outcome = await api.send("tab:activate", {
-      tabId: result.doc.tabId,
-    });
-    if (!outcome.ok) {
-      setActivating(false);
-      setError(outcome.error);
-      return;
-    }
-    await closeSearch();
-  }
+	function historyVisible(): boolean {
+		return (
+			!privateWindow() &&
+			showSearchHistory() &&
+			query().trim() === "" &&
+			history().length > 0
+		);
+	}
 
-  async function closeSearch(): Promise<void> {
-    await api.send("search:close");
-  }
+	function rememberQuery(): void {
+		if (privateWindow() || !showSearchHistory()) return;
+		const value = query().trim();
+		if (!value) return;
+		const next = recordSearchHistory(history(), value);
+		setHistory(next);
+		saveSearchHistory(next);
+	}
 
-  function handleKeyDown(event: KeyboardEvent): void {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      void closeSearch();
-      return;
-    }
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      setSelected((current) =>
-        Math.min(Math.max(0, results().length - 1), current + 1),
-      );
-      return;
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setSelected((current) => Math.max(0, current - 1));
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      void activate();
-    }
-  }
+	function selectHistoryEntry(value: string): void {
+		scheduleSearch(value);
+		focusInput();
+	}
 
-  return (
-    <main class="qs-app">
-      <div class="qs-search">
-        <span class="qs-search-icon" aria-hidden="true">
-          <SearchIcon size={16} />
-        </span>
-        <input
-          ref={(element) => {
-            input = element;
-          }}
-          type="search"
-          class="qs-input"
-          placeholder="Search open tabs across windows"
-          aria-label="Search open tabs across windows"
-          autocomplete="off"
-          spellcheck={false}
-          value={query()}
-          onInput={(event) => scheduleSearch(event.currentTarget.value)}
-        />
-        <Show when={query()}>
-          <button
-            type="button"
-            class="qs-clear"
-            aria-label="Clear search"
-            title="Clear search"
-            onClick={() => {
-              scheduleSearch("");
-              focusInput();
-            }}
-          >
-            <CloseIcon size={12} />
-          </button>
-        </Show>
-      </div>
+	function scheduleSearch(value: string): void {
+		setQuery(value);
+		setSelected(0);
+		setError(null);
+		setResults([]);
+		setSettledQuery(null);
+		refreshPending = false;
+		requestSequence += 1;
+		window.clearTimeout(searchTimer);
+		const trimmed = value.trim();
+		setLoading(true);
+		searchTimer = window.setTimeout(() => {
+			searchTimer = undefined;
+			void runSearch(trimmed);
+		}, 70);
+	}
 
-      <div class="qs-results" role="listbox" aria-label="Tab results">
-        <Show
-          when={!loading()}
-          fallback={<div class="qs-status">Searching…</div>}
-        >
-          <Show
-            when={!error()}
-            fallback={<div class="qs-status qs-error">{error()}</div>}
-          >
-            <Show
-              when={results().length > 0}
-              fallback={
-                <div class="qs-empty">
-                  {query().trim()
-                    ? `No tabs match “${query().trim()}”`
-                    : "No open tabs"}
-                </div>
-              }
-            >
-              <For each={results()}>
-                {(result, index) => (
-                  <button
-                    type="button"
-                    class="qs-row"
-                    classList={{ "qs-selected": index() === selected() }}
-                    data-result-index={index()}
-                    role="option"
-                    aria-selected={index() === selected()}
-                    onMouseEnter={() => setSelected(index())}
-                    onClick={() => void activate(index())}
-                  >
-                    <ResultFavicon url={result.doc.favIconUrl} />
-                    <span class="qs-row-body">
-                      <span class="qs-row-title">{resultLabel(result)}</span>
-                      <span class="qs-row-secondary">
-                        <Show when={resultMeta(result)}>
-                          <span class="qs-row-meta">{resultMeta(result)}</span>
-                        </Show>
-                        <Show when={result.doc.tags.length > 0}>
-                          <span class="qs-row-tags">
-                            <For each={result.doc.tags.slice(0, 3)}>
-                              {(tag) => (
-                                <span
-                                  class="tn-tag-chip qs-tag-chip"
-                                  style={`--tn-tag-color:${tagColor(tag)}`}
-                                >
-                                  @{tag}
-                                </span>
-                              )}
-                            </For>
-                            <Show when={result.doc.tags.length > 3}>
-                              <span class="qs-tag-more">
-                                +{result.doc.tags.length - 3}
-                              </span>
-                            </Show>
-                          </span>
-                        </Show>
-                      </span>
-                    </span>
-                  </button>
-                )}
-              </For>
-            </Show>
-          </Show>
-        </Show>
-      </div>
+	async function runSearch(
+		text: string,
+		options: { preserveSelection?: boolean } = {},
+	): Promise<void> {
+		const preserveSelection = options.preserveSelection ?? false;
+		const sequence = ++requestSequence;
+		setLoading(true);
+		const normalized = normalizeQuery(text);
+		const outcome = await api.send<SearchCommandResult>("search", {
+			query: normalized,
+		});
+		if (sequence !== requestSequence) return;
+		setLoading(false);
+		if (!outcome.ok) {
+			setError(outcome.error);
+			setResults([]);
+			setSettledQuery(null);
+			refreshPending = false;
+			return;
+		}
+		applySettings(outcome.publicState);
+		applyPrivacy(outcome.publicState);
+		const data = outcome.data;
+		if (!Array.isArray(data) && data?.scope) setActiveScope(data.scope);
+		const matches = Array.isArray(data) ? data : (data?.results ?? []);
+		setResults(matches.filter(isTabResult));
+		if (preserveSelection) {
+			setSelected((current) =>
+				Math.min(current, Math.max(0, matches.length - 1)),
+			);
+		} else {
+			setSelected(0);
+		}
+		setSettledQuery(normalized);
+		if (refreshPending) {
+			refreshPending = false;
+			void runSearch(query().trim(), { preserveSelection: true });
+		}
+	}
 
-      <footer class="qs-footer">
-        <span>↑↓ navigate · Enter open · Esc close</span>
-        <span>
-          {results().length} tab{results().length === 1 ? "" : "s"}
-        </span>
-      </footer>
-    </main>
-  );
+	function requestRefresh(): void {
+		if (searchTimer !== undefined) return;
+		if (loading()) {
+			refreshPending = true;
+			return;
+		}
+		void runSearch(query().trim(), { preserveSelection: true });
+	}
+
+	function handleWindowFocus(): void {
+		focusInput();
+		requestRefresh();
+	}
+
+	function handleCompositionStart(): void {
+		composing = true;
+	}
+
+	function handleCompositionEnd(): void {
+		composing = false;
+	}
+
+	function handlePublicState(publicState: PublicState): void {
+		applySearchTheme(publicState);
+		applySettings(publicState);
+		if (boundWindowId === null) {
+			requestRefresh();
+			return;
+		}
+		if (publicState.windowId !== boundWindowId) return;
+		applyPrivacy(publicState);
+		requestRefresh();
+	}
+
+	function applySearchTheme(publicState: PublicState): void {
+		applyDocumentTheme(publicState.state.settings.appearance.theme);
+	}
+
+	async function activate(index = selected()): Promise<void> {
+		if (loading() || settledQuery() !== normalizeQuery(query())) return;
+		const result = results()[index];
+		if (!result || result.doc.kind !== "tab" || result.doc.tabId === null) {
+			return;
+		}
+		if (activating()) return;
+		setActivating(true);
+		const outcome = await api.send("tab:activate", {
+			tabId: result.doc.tabId,
+		});
+		if (!outcome.ok) {
+			setActivating(false);
+			setError(outcome.error);
+			return;
+		}
+		rememberQuery();
+		await closeSearch();
+	}
+
+	async function closeSearch(): Promise<void> {
+		await api.send("search:close");
+	}
+
+	function handleKeyDown(event: KeyboardEvent): void {
+		if (event.key === "Escape") {
+			event.preventDefault();
+			void closeSearch();
+			return;
+		}
+		if (event.key === "ArrowDown") {
+			event.preventDefault();
+			setSelected((current) =>
+				Math.min(Math.max(0, results().length - 1), current + 1),
+			);
+			return;
+		}
+		if (event.key === "ArrowUp") {
+			event.preventDefault();
+			setSelected((current) => Math.max(0, current - 1));
+			return;
+		}
+		if (event.key === "Enter") {
+			if (composing || event.isComposing || event.keyCode === 229) {
+				return;
+			}
+			event.preventDefault();
+			void activate();
+		}
+	}
+
+	return (
+		<main class="qs-app">
+			<div class="qs-search">
+				<span class="qs-search-icon" aria-hidden="true">
+					<SearchIcon size={16} />
+				</span>
+				<input
+					ref={(element) => {
+						input = element;
+					}}
+					type="search"
+					class="qs-input"
+					placeholder={scopeLabel(activeScope())}
+					aria-label={scopeLabel(activeScope())}
+					autocomplete="off"
+					spellcheck={false}
+					value={query()}
+					onInput={(event) =>
+						scheduleSearch(event.currentTarget.value)
+					}
+				/>
+				<Show when={query()}>
+					<button
+						type="button"
+						class="qs-clear"
+						aria-label="Clear search"
+						title="Clear search"
+						onClick={() => {
+							scheduleSearch("");
+							focusInput();
+						}}
+					>
+						<CloseIcon size={12} />
+					</button>
+				</Show>
+			</div>
+
+			<Show when={historyVisible()}>
+				<section class="qs-history" aria-label="Recent searches">
+					<h2 class="qs-history-title">Recent searches</h2>
+					<For each={history()}>
+						{(entry) => (
+							<button
+								type="button"
+								class="qs-history-item"
+								onClick={() => selectHistoryEntry(entry)}
+							>
+								{entry}
+							</button>
+						)}
+					</For>
+				</section>
+			</Show>
+
+			<div class="qs-results" role="listbox" aria-label="Tab results">
+				<Show
+					when={!loading()}
+					fallback={<div class="qs-status">Searching…</div>}
+				>
+					<Show
+						when={!error()}
+						fallback={
+							<div class="qs-status qs-error">{error()}</div>
+						}
+					>
+						<Show
+							when={results().length > 0}
+							fallback={
+								<div class="qs-empty">
+									{query().trim()
+										? `No tabs match “${query().trim()}”`
+										: "No open tabs"}
+								</div>
+							}
+						>
+							<For each={results()}>
+								{(result, index) => (
+									<button
+										type="button"
+										class="qs-row"
+										classList={{
+											"qs-selected":
+												index() === selected(),
+										}}
+										data-result-index={index()}
+										role="option"
+										aria-selected={index() === selected()}
+										onMouseEnter={() =>
+											setSelected(index())
+										}
+										onClick={() => void activate(index())}
+									>
+										<ResultFavicon
+											url={result.doc.favIconUrl}
+										/>
+										<span class="qs-row-body">
+											<span class="qs-row-title">
+												{resultLabel(result)}
+											</span>
+											<span class="qs-row-secondary">
+												<Show when={resultMeta(result)}>
+													<span class="qs-row-meta">
+														{resultMeta(result)}
+													</span>
+												</Show>
+												<Show
+													when={
+														result.doc.tags.length >
+														0
+													}
+												>
+													<span class="qs-row-tags">
+														<For
+															each={result.doc.tags.slice(
+																0,
+																3,
+															)}
+														>
+															{(tag) => (
+																<span
+																	class="tn-tag-chip qs-tag-chip"
+																	style={`--tn-tag-color:${tagColor(tag)}`}
+																>
+																	@{tag}
+																</span>
+															)}
+														</For>
+														<Show
+															when={
+																result.doc.tags
+																	.length > 3
+															}
+														>
+															<span class="qs-tag-more">
+																+
+																{result.doc.tags
+																	.length - 3}
+															</span>
+														</Show>
+													</span>
+												</Show>
+											</span>
+										</span>
+									</button>
+								)}
+							</For>
+						</Show>
+					</Show>
+				</Show>
+			</div>
+
+			<footer class="qs-footer">
+				<span>↑↓ navigate · Enter open · Esc close</span>
+				<span>
+					{results().length} tab{results().length === 1 ? "" : "s"}
+				</span>
+			</footer>
+		</main>
+	);
 }
 
 const root = document.getElementById("root");
 if (root) {
-  render(() => <QuickSearch />, root);
+	render(() => <QuickSearch />, root);
 }

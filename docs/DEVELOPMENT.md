@@ -32,25 +32,25 @@ and custom Firefox binary support, use `npm run start:tabstrip` instead.
 
 ## Commands
 
-| Command | Purpose |
-| --- | --- |
-| `npm run dev` | Rebuild the extension on changes with Vite watch mode |
-| `npm run build` | Typecheck and build the production extension into `dist/` |
-| `npm run build:demo` | Build the demo seed used by the tab-strip launcher |
-| `npm run build:test` | Build the test bundle |
-| `npm run package` | Build and create a zip package under `artifacts/` |
-| `npm run package:source` | Create the source review archive under `artifacts/` |
-| `npm run release:metadata` | Write release checksums and notes after packaging |
-| `npm run lint` | Run `web-ext lint` against the built extension |
-| `npm start` | Launch a temporary extension session with `web-ext` |
-| `npm run start:tabstrip` | Launch the demo profile with userChrome and vertical tabs |
-| `npm run install:userchrome` | Install or update the userChrome block |
-| `npm run typecheck` | Run TypeScript without emitting files |
-| `npm test` | Run the Vitest suite once |
-| `npm run test:watch` | Run Vitest in watch mode |
-| `npm run test:coverage` | Run Vitest with V8 coverage |
-| `npm run test:e2e` | Run the Selenium suite in real Firefox |
-| `npm run verify` | Typecheck, unit tests, and production build |
+| Command                      | Purpose                                                   |
+| ---------------------------- | --------------------------------------------------------- |
+| `npm run dev`                | Rebuild the extension on changes with Vite watch mode     |
+| `npm run build`              | Typecheck and build the production extension into `dist/` |
+| `npm run build:demo`         | Build the demo seed used by the tab-strip launcher        |
+| `npm run build:test`         | Build the test bundle                                     |
+| `npm run package`            | Build and create a zip package under `artifacts/`         |
+| `npm run package:source`     | Create the source review archive under `artifacts/`       |
+| `npm run release:metadata`   | Write release checksums and notes after packaging         |
+| `npm run lint`               | Run `web-ext lint` against the built extension            |
+| `npm start`                  | Launch a temporary extension session with `web-ext`       |
+| `npm run start:tabstrip`     | Launch the demo profile with userChrome and vertical tabs |
+| `npm run install:userchrome` | Install or update the userChrome block                    |
+| `npm run typecheck`          | Run TypeScript without emitting files                     |
+| `npm test`                   | Run the Vitest suite once                                 |
+| `npm run test:watch`         | Run Vitest in watch mode                                  |
+| `npm run test:coverage`      | Run Vitest with V8 coverage                               |
+| `npm run test:e2e`           | Run the Selenium suite in real Firefox                    |
+| `npm run verify`             | Typecheck, unit tests, and production build               |
 
 `start:tabstrip` environment options are documented in [INSTALL.md](INSTALL.md).
 
@@ -64,13 +64,13 @@ and custom Firefox binary support, use `npm run start:tabstrip` instead.
 
 The tests are split by responsibility:
 
-| Area | Coverage |
-| --- | --- |
-| `tests/core/` | Tree mutations, invariants, projection, native reconciliation, tags, search, persistence, query parsing |
-| `tests/background/` | Controller commands, refresh races, native group behavior, pin/mute, persistence |
-| `tests/browser/` | Browser API normalization helpers |
-| `tests/ui/` | Sidebar store, tree flattening, group and tab context menus, API client |
-| `tests/e2e/` | Real Firefox packaged-extension flows through Selenium |
+| Area                | Coverage                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------- |
+| `tests/core/`       | Tree mutations, invariants, projection, native reconciliation, tags, search, persistence, query parsing |
+| `tests/background/` | Controller commands, refresh races, native group behavior, pin/mute, persistence                        |
+| `tests/browser/`    | Browser API normalization helpers                                                                       |
+| `tests/ui/`         | Sidebar store, tree flattening, group and tab context menus, API client                                 |
+| `tests/e2e/`        | Real Firefox packaged-extension flows through Selenium                                                  |
 
 The unit and integration suite uses an in-memory Firefox API fake at
 `src/browser/fake/FakeBrowser.ts`, plus `@solidjs/testing-library` for

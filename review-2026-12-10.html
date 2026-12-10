@@ -1,0 +1,2883 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>AC-GroupTree whole-repository review</title>
+		<style>
+			:root {
+			  color-scheme: light dark;
+			  --bg: #f5f5f7; --surface: #ffffff; --ink: #1d1d1f; --muted: #5c5c66;
+			  --border: #d9d9e0; --accent: #0b5fff; --accent-soft: #e8efff; --code: #f0f0f4;
+			  --crit: #b42318; --crit-soft: #fdecea; --high: #b54708; --high-soft: #fff1e6;
+			  --med: #8a5a00; --med-soft: #fff7d6; --low: #3f6212; --low-soft: #eef7dc;
+			}
+			@media (prefers-color-scheme: dark) {
+			  :root {
+			    --bg: #111216; --surface: #1a1b21; --ink: #ececf1; --muted: #a8a8b3;
+			    --border: #34353d; --accent: #8ab4ff; --accent-soft: #1c2a45; --code: #24252c;
+			    --crit: #ff9a90; --crit-soft: #3a1a18; --high: #ffb37a; --high-soft: #3a2414;
+			    --med: #e8c76a; --med-soft: #332b12; --low: #b8d98a; --low-soft: #223018;
+			  }
+			}
+			* { box-sizing: border-box; }
+			html { scroll-behavior: smooth; }
+			body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+			.wrap { max-width: 1080px; margin: 0 auto; padding: 28px 22px 96px; }
+			.hero { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 26px 28px 22px; margin: 0 0 22px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+			.hero .eyebrow { color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+			.hero h1 { margin: 6px 0 10px; font-size: clamp(28px, 4.2vw, 44px); line-height: 1.12; letter-spacing: -.02em; }
+			.hero p { margin: 4px 0; color: var(--muted); }
+			.hero .pill { display: inline-block; background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 650; margin-right: 6px; }
+			#toc { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px; margin: 0 0 26px; }
+			#toc h2 { border: 0; margin: 0 0 8px; padding: 0; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+			#toc ol { margin: 0; padding-left: 18px; columns: 2; column-gap: 28px; }
+			#toc li { margin: 2px 0; break-inside: avoid; }
+			#toc a { color: var(--ink); text-decoration: none; font-size: 14px; }
+			#toc a:hover { color: var(--accent); text-decoration: underline; }
+			h1, h2, h3 { letter-spacing: -.01em; line-height: 1.25; }
+			h1 { font-size: 34px; margin: 10px 0 16px; }
+			h2 { font-size: 25px; margin: 42px 0 14px; padding-bottom: 7px; border-bottom: 1px solid var(--border); }
+			h3 { font-size: 19px; margin: 30px 0 8px; }
+			p { margin: 10px 0; }
+			a { color: var(--accent); }
+			ul, ol { margin: 10px 0 14px; padding-left: 26px; }
+			li { margin: 5px 0; }
+			strong { font-weight: 700; }
+			code { background: var(--code); border: 1px solid var(--border); border-radius: 5px; padding: .08em .34em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: .88em; overflow-wrap: anywhere; }
+			pre { background: var(--code); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; overflow-x: auto; margin: 14px 0; }
+			pre code { background: none; border: 0; padding: 0; font-size: 13.5px; }
+			hr { border: 0; border-top: 1px solid var(--border); margin: 30px 0; }
+			.table-wrap { overflow-x: auto; margin: 14px 0 18px; }
+			table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; font-size: 14.5px; }
+			th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+			th { background: var(--code); font-weight: 700; white-space: nowrap; }
+			tr:last-child td { border-bottom: 0; }
+			.sev { display: inline-flex; align-items: center; gap: 8px; border: 1px solid currentColor; border-radius: 999px; padding: 2px 12px 2px 7px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; margin: 12px 0 6px; }
+			.sev span { opacity: .75; font-weight: 600; }
+			.sev b { font-weight: 800; }
+			.sev-critical { color: var(--crit); background: var(--crit-soft); }
+			.sev-high { color: var(--high); background: var(--high-soft); }
+			.sev-medium { color: var(--med); background: var(--med-soft); }
+			.sev-low { color: var(--low); background: var(--low-soft); }
+			.footer { margin-top: 54px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--border); padding-top: 16px; }
+			@media (max-width: 720px) { .wrap { padding: 16px 14px 64px; } .hero { padding: 20px 18px; } #toc ol { columns: 1; } h2 { font-size: 22px; } }
+			@media print {
+			  :root { --bg: #fff; --surface: #fff; --ink: #000; --muted: #444; --border: #bbb; --code: #f4f4f4; }
+			  body { font-size: 11.5pt; }
+			  .wrap { max-width: none; padding: 0; }
+			  #toc { break-after: page; }
+			  h2, h3 { break-after: avoid; }
+			  .table-wrap, pre { break-inside: avoid; }
+			  a { color: #000; text-decoration: none; }
+			}
+		</style>
+	</head>
+	<body>
+		<div class="wrap">
+			<header class="hero">
+				<div class="eyebrow">Repository review</div>
+				<h1>AC-GroupTree whole-repository review</h1>
+				<p>
+					<span class="pill">commit f1323df</span
+					><span class="pill">39 main + 13 appendix</span>
+				</p>
+				<p>
+					Read-only whole-repository audit after the issue #6 and
+					follow-up fixes. Prioritized by severity, with independent
+					reproduction of every Critical and High finding.
+				</p>
+			</header>
+			<nav id="toc" aria-label="Contents"></nav>
+			<main>
+				<h2 id="context">Context</h2>
+				<p>
+					This is a fresh review after all GitHub issue #6 findings
+					and the four follow-up regressions were fixed. Already-fixed
+					issue #6 items are not re-reported. The review was
+					read-only: no production files were changed and nothing was
+					committed or pushed.
+				</p>
+				<p>
+					Six reviewers worked in parallel on isolated worktrees, one
+					per area:
+				</p>
+				<ul>
+					<li>
+						core tree, invariants, native reconciliation,
+						projection, persistence, tags, search, settings
+					</li>
+					<li>
+						background controller, command queue, lifecycle, native
+						sync, private-window handling
+					</li>
+					<li>
+						sidebar store, selection, focus, keyboard, context
+						menus, drag and drop
+					</li>
+					<li>
+						search, options, shared code, manifest, CSP, CI and
+						build configuration
+					</li>
+					<li>tests, e2e harness, packaging, release flow, docs</li>
+					<li>
+						cross-cutting data safety and recent-regression edges
+					</li>
+				</ul>
+				<p>
+					The coordinator then deduplicated overlapping findings and
+					independently re-reproduced every Critical and High finding.
+					A second agent also reproduced each one from the written
+					report. Verification labels:
+				</p>
+				<ul>
+					<li>
+						<strong>Confirmed:</strong> reproduced from the current
+						commit by two independent agents.
+					</li>
+					<li>
+						<strong>Root reproduction:</strong> reproduced by the
+						area reviewer with a temporary test.
+					</li>
+					<li>
+						<strong>Code trace:</strong> established from control
+						flow and the stated contract.
+					</li>
+				</ul>
+				<p>
+					Baseline at this commit: 553 tests in 65 files pass,
+					typecheck passes, <code>format:check</code> passes, the
+					production build passes, and the earlier real-Firefox checks
+					for demo seeding, Ctrl+T placement, external links, and
+					new-tab selection passed. Those checks do not cover the gaps
+					below.
+				</p>
+				<h2 id="summary">Summary</h2>
+				<div class="table-wrap">
+					<table>
+						<thead>
+							<tr>
+								<th>Severity</th>
+								<th>Count</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td>Critical</td>
+								<td>1</td>
+							</tr>
+							<tr>
+								<td>High</td>
+								<td>5</td>
+							</tr>
+							<tr>
+								<td>Medium</td>
+								<td>12</td>
+							</tr>
+							<tr>
+								<td>Low</td>
+								<td>12</td>
+							</tr>
+							<tr>
+								<td>Test, release, and documentation gaps</td>
+								<td>9</td>
+							</tr>
+							<tr>
+								<td><strong>Total</strong></td>
+								<td><strong>39</strong></td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+				<p>
+					A separate appendix below adds 13 second-pass platform
+					findings: 2 high, 5 medium, and 6 low. They are not included
+					in this 39-count summary.
+				</p>
+				<p>
+					The highest-risk areas are still state durability, native
+					synchronization, and private-window isolation:
+				</p>
+				<ol>
+					<li>
+						A split-view move can persist a tree that the loader
+						rejects, resetting all saved state in a single-window
+						profile.
+					</li>
+					<li>
+						Native projection is not serialized with commands, and
+						an auto-detached group is never re-adopted, so native
+						groups can be duplicated or dissolved.
+					</li>
+					<li>
+						The search page does not identify its own window, so a
+						private search can display normal-window history and
+						persist a private query.
+					</li>
+					<li>
+						A rejected debounced save is unhandled and silent while
+						the mutation reports success.
+					</li>
+					<li>
+						The sidebar focus watchdog restores stale rows and
+						defeats the new-tab auto-selection fix.
+					</li>
+				</ol>
+				<p>
+					The rest are narrower correctness, privacy, keyboard, and
+					release issues. None of them invalidate the issue #6 fixes,
+					but several are regressions from the newest commits.
+				</p>
+				<hr />
+				<h2 id="critical-findings">Critical findings</h2>
+				<h3
+					id="c-1-moving-a-split-view-tab-can-persist-an-invalid-tree-and-reset-saved-state"
+				>
+					C-1. Moving a split-view tab can persist an invalid tree and
+					reset saved state
+				</h3>
+				<p class="sev sev-critical">
+					<span>Severity</span> <b>Critical</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/core/tree.ts:287-310</code>
+					(<code>moveNodeToParent</code>),
+					<code>src/core/tree.ts:312-343</code>
+					(<code>moveNode</code>),
+					<code>src/core/tree.ts:249-285</code>
+					(<code>insertNode</code>),
+					<code>src/core/tree.ts:540-565</code>
+					(<code>clearSplitViewPartners</code>),
+					<code>src/core/tree.ts:569-590</code> (the split handling
+					that <code>groupTabs</code> does have),
+					<code>src/background/controller.ts:783-811</code> (<code
+						>commandMoveNode</code
+					>
+					and <code>commandMoveNodeToParent</code>),
+					<code>src/background/controller.ts:1102-1119</code>
+					(<code>finishMutation</code>),
+					<code>src/core/persistence.ts:291-352</code> (loader drops
+					windows or throws)
+				</p>
+				<p>
+					<strong>Trigger:</strong> With native sync disabled, or when
+					the sync call fails or is suspended, drag a tab that is in a
+					Firefox split view to another parent or position, or drag
+					another tab between the two split tabs. Both
+					<code>node:move</code> and
+					<code>node:moveToParent</code> reach
+					<code>moveNodeToParent</code> directly.
+				</p>
+				<p>
+					<strong>Impact:</strong> <code>deleteNode</code> and
+					<code>groupTabs</code> were made split-aware, but the move
+					path is not. The persisted tree can contain a split view
+					whose tabs have different parents or are no longer adjacent.
+					<code>validateTree</code> rejects that window on the next
+					startup. With one window,
+					<code>deserializeState</code> throws (<code
+						>attemptedWindows &gt; 0 &amp;&amp; windows == 0</code
+					>) and <code>loadState</code> falls back to
+					<code>createInitialState</code>, discarding groups, tags,
+					tombstones, and settings. Even with sync enabled,
+					<code>finishMutation</code> schedules persistence before
+					<code>syncAfterTreeChange</code>, so a suspend or crash
+					between those writes saves the invalid tree. The native
+					reconcile can also pull both split tabs out of the group.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Confirmed. Core reproduction: a
+					group with children <code>[a, b, c]</code> and
+					<code>a</code>/<code>b</code> sharing
+					<code>splitViewId: 7</code>.
+					<code
+						>moveNode({nodeId:"c", targetId:"b",
+						position:"before"})</code
+					>
+					produced <code>Split view 7 tabs are not adjacent</code>.
+					<code
+						>moveNode({nodeId:"a", targetId:"d",
+						position:"after"})</code
+					>
+					produced
+					<code>Split view 7 tabs have different parents</code>.
+					Controller reproduction with sync off persisted the invalid
+					tree and
+					<code>deserializeState(serializeState(state))</code> threw
+					the same parent violation. Multi-window load drops only the
+					bad window, but a single-window profile resets everything.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> In
+					<code>moveNodeToParent</code> and <code>moveNode</code>,
+					treat a tab with <code>splitViewId !== null</code> like
+					<code>groupTabs</code> does: move its partner with it and
+					keep the pair adjacent, or clear <code>splitViewId</code> on
+					both tabs before moving. Reject insertion points between a
+					split pair. Add <code>node:move</code> and
+					<code>node:moveToParent</code> regression tests with sync
+					off.
+				</p>
+				<hr />
+				<h2 id="high-findings">High findings</h2>
+				<h3
+					id="h-1-native-projection-is-not-serialized-with-commands-producing-permanent-duplic"
+				>
+					H-1. Native projection is not serialized with commands,
+					producing permanent duplicate groups
+				</h3>
+				<p class="sev sev-high"><span>Severity</span> <b>High</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/controller.ts:276-377</code>
+					(<code>refreshWindow</code>),
+					<code>src/background/controller.ts:343-355</code> (refresh
+					triggers projection),
+					<code>src/background/controller.ts:379-420</code>
+					(<code>projectAndReconcile</code>),
+					<code>src/background/controller.ts:580-604</code>
+					(<code>withWindowMutation</code>),
+					<code>src/background/controller.ts:1128-1138</code>
+					(<code>syncAfterTreeChange</code>),
+					<code>src/background/sync.ts:289-397</code>
+					(<code>applySyncPlan</code>)
+				</p>
+				<p>
+					<strong>Trigger:</strong> A refresh with native work to
+					apply (a virtual group after a native group disappeared,
+					re-enabled native sync, or an earlier
+					<code>tabs.group</code> failure) overlaps a same-window
+					mutation such as <code>group:create</code>,
+					<code>group:rename</code>, or <code>node:move</code>.
+					<code>busyWindows</code> only blocks refresh against
+					refresh. Commands use <code>withWindowMutation</code>, but
+					<code>refreshWindow</code> and
+					<code>settings:update</code> do not.
+				</p>
+				<p>
+					<strong>Impact:</strong> Two native Firefox groups with the
+					same title can be created for one tree group. A new
+					AC-GroupTree group is adopted for the second native group,
+					the original group ends up empty, and the tab moves into the
+					duplicate. Two extra refreshes do not repair it, so the user
+					sees duplicate groups and lost children until manual
+					cleanup. The same window applies to
+					<code>tab:setPinned</code> and <code>tab:setMuted</code>,
+					which call <code>refreshWindow</code> outside the queue.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Confirmed. Gated
+					<code>tabs.group</code> reproduction: a virtual Group A was
+					created with the first <code>tabs.group</code> forced to
+					fail, then <code>refreshWindow</code> was parked inside
+					<code>tabs.group</code>. A <code>group:create</code> for
+					Group B ran while parked. After settling and two extra
+					refreshes:
+				</p>
+				<pre><code class="language-text">native groups: [Group A (empty), Group B, Group A]
+tree groups:   [Group A native=1 children=0, Group B native=2 children=1, Group A native=3 children=1]
+nativeGroupMap: {"1": ..., "2": ..., "3": ...}</code></pre>
+				<p>
+					The corruption persisted permanently. Scope: this requires
+					pending native work, not every refresh.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Put every native-mutating
+					operation for a window behind one lock. Route
+					<code>refreshWindow</code>'s
+					<code>projectAndReconcile</code> and
+					<code>syncAfterTreeChange</code> through
+					<code>withWindowMutation</code>, or take the
+					<code>busyWindows</code> marker before projecting and make
+					commands wait and re-reconcile. Add a regression test with
+					two gated <code>tabs.group</code> calls.
+				</p>
+				<h3
+					id="h-2-search-is-not-bound-to-its-own-window-so-it-can-show-private-tabs-and-persis"
+				>
+					H-2. Search is not bound to its own window, so it can show
+					private tabs and persist private queries
+				</h3>
+				<p class="sev sev-high"><span>Severity</span> <b>High</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/controller.ts:1077-1100</code>
+					(<code>commandSearch</code>),
+					<code>src/background/controller.ts:1298-1305</code>
+					(<code>currentWindowKey</code>),
+					<code>src/background/controller.ts:1836-1852</code> (<code
+						>handleMessage</code
+					>
+					ignores <code>sender</code>),
+					<code>src/search/index.tsx:201-205</code> (sends only
+					<code>query</code>),
+					<code>src/search/index.tsx:147-169</code> (<code
+						>applyPrivacy</code
+					>
+					and <code>rememberQuery</code>),
+					<code>src/core/search.ts:114-121</code> (private exclusion
+					keyed on <code>options.windowKey</code>),
+					<code>src/shared/messages.ts:174-178</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> A search page in window A requests
+					results while another window B is last focused. The request
+					contains only <code>query</code>, so
+					<code>commandSearch</code> falls back to
+					<code>getLastFocused()</code>. The page load path and every
+					own-window broadcast can trigger this. A private window can
+					be opened while a normal window is still last focused,
+					because <code>tabs.create</code> and
+					<code>windows.update</code> are asynchronous.
+				</p>
+				<p>
+					<strong>Impact:</strong> "This window" search returns window
+					B's tabs while the UI still says "this window". Worse, a
+					private search page can accept a normal-window response,
+					flip its private flag to false, display normal-window
+					history, and then save a query typed in the private window
+					into the extension origin's shared
+					<code>localStorage</code>. A normal page can also accept a
+					private-window response and render private tab titles, URLs,
+					hosts, and favicons. This is also the root cause of the
+					private-history exposure described below.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Confirmed.
+					<code>search {query:"secret"}</code> with only a private
+					window focused returned the private tab.
+					<code>search {query:"secret", windowKey: normal}</code>
+					returned nothing. Search page with
+					<code>getCurrent() = 2</code> (private) accepted a response
+					carrying <code>windowId: 1</code> and
+					<code>isPrivate: false</code>, rendered
+					<code>Recent searches: normal secret</code>, and after
+					typing <code>private secret</code> and pressing Enter,
+					<code>acgrouptree:search-history:v1</code> contained
+					<code>private secret</code>. A caller page bound to window 1
+					received window 2's <code>publicState</code> when window 2
+					was last focused.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Pass the search page's own
+					<code>windowId</code> or <code>windowKey</code> with every
+					request, have <code>commandSearch</code> prefer it over
+					last-focused, and have <code>handleMessage</code> pass
+					<code>sender</code> so the background can derive the caller
+					window. Reject responses whose window does not match
+					<code>boundWindowId</code>. Gate
+					<code>rememberQuery</code> on the bound window's tree being
+					non-private, not only on the last response.
+				</p>
+				<h3
+					id="h-3-debounced-persistence-failures-are-unhandled-and-silent"
+				>
+					H-3. Debounced persistence failures are unhandled and silent
+				</h3>
+				<p class="sev sev-high"><span>Severity</span> <b>High</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/controller.ts:1190-1200</code>
+					(<code>persistNow</code>),
+					<code>src/background/controller.ts:1252-1258</code> (<code
+						>schedulePersist</code
+					>
+					uses <code>void this.persistNow()</code>),
+					<code>src/background/controller.ts:1102-1126</code>
+					(mutations persist asynchronously),
+					<code>src/background/controller.ts:610-612</code>
+					(<code>flush</code>),
+					<code>src/background/controller.ts:1175-1187</code> (backup
+					writes)
+				</p>
+				<p>
+					<strong>Trigger:</strong>
+					<code>storage.local.set</code> rejects for the state key,
+					for example on quota exhaustion, a blocked profile, or a
+					storage backend error. This is the largest write the
+					extension makes.
+				</p>
+				<p>
+					<strong>Impact:</strong> The mutation has already returned
+					<code>ok: true</code> and broadcast the new state, so the
+					sidebar shows a change that is only in memory. The debounced
+					write produces an unhandled rejection with no retry and no
+					user-visible error. On the next suspend or restart the
+					change is gone. If the failure happens during
+					initialization, every command can keep retrying while the
+					sidebar stays in the error path. The invalid-state backup
+					write is also unguarded, so a full disk can turn a dropped
+					window into failed initialization.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Confirmed.
+					<code>tag:add</code> returned <code>ok: true</code>, the
+					debounced <code>storage.local.set</code> rejected with
+					<code>Error: quota exceeded</code>, an unhandled rejection
+					was observed, and storage still had <code>tags: []</code>. A
+					fresh controller over the same storage restarted with
+					<code>tags: []</code>; an explicit
+					<code>flush()</code> rejected with the same error. Scope:
+					the data survives while the page lives, and a later
+					successful write would save it, but there is no retry or
+					warning.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Catch in
+					<code>persistNow</code>, keep the state dirty, retry with
+					backoff on the next persist or flush, and surface a
+					persisted error in <code>PublicState</code> or a
+					notification. Guard the backup writes in
+					<code>loadState</code> so a backup failure does not fail
+					initialization.
+				</p>
+				<h3
+					id="h-4-auto-detached-native-groups-are-never-re-adopted-and-are-then-dissolved"
+				>
+					H-4. Auto-detached native groups are never re-adopted and
+					are then dissolved
+				</h3>
+				<p class="sev sev-high"><span>Severity</span> <b>High</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/core/native.ts:674-700</code> (<code
+						>autoDetachedGroupIds</code
+					>
+					is per call),
+					<code>src/core/native.ts:738-766</code> (adoption loop
+					ignores detached matches),
+					<code>src/core/native.ts:462-470</code>
+					(<code>findDetachedGroup</code>),
+					<code>src/core/native.ts:406-460</code>
+					(<code>findMatchingGroup</code>),
+					<code>src/core/projection.ts:83-95</code>,
+					<code>src/core/projection.ts:169-174</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> A native group is absent from one
+					<code>tabGroups.query</code> snapshot and present in a later
+					one, for example during extension startup before
+					session-restored groups are visible, across a native group
+					id change observed in two refreshes, or during an event-page
+					wake mid-operation. <code>keepVirtualGroups</code> is true
+					(the default).
+				</p>
+				<p>
+					<strong>Impact:</strong> On the missing snapshot the tree
+					group is auto-detached (<code>nativeGroupId: null</code>,
+					<code>detached: true</code>) and a warning is emitted. On
+					the later snapshot, <code>findDetachedGroup</code> matches
+					by tab overlap or title, the adoption loop classifies it as
+					user-detached, and the group is never re-adopted.
+					<code>diffProjection</code> then returns the still-existing
+					native group in <code>obsoleteNativeGroupIds</code> and its
+					tabs in <code>ungroupTabIds</code>.
+					<code>applySyncPlan</code> ungroups the tabs and destroys
+					the real Firefox group. This is not the same-snapshot
+					id-change case fixed earlier; that path works.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Confirmed. Snapshot 1 without
+					group 10 left group <code>g1</code> as
+					<code>{nativeGroupId:null, detached:true}</code> with tab 1
+					still inside. Snapshot 2 with group 10 back left
+					<code>g1</code> unchanged and
+					<code>nativeGroupMap</code> empty.
+					<code>diffProjection(tree, snapshot2)</code> returned
+					<code>obsoleteNativeGroupIds: [10]</code> and
+					<code>ungroupTabIds: [1]</code>, exactly the plan passed to
+					<code>applySyncPlan</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Persist the reason for
+					detachment, for example
+					<code>detachedBy: "user" | "native-missing"</code> or an
+					<code>autoDetachedAt</code> timestamp, and let
+					<code>findDetachedGroup</code> and
+					<code>findAdoptableGroup</code> re-adopt auto-detached
+					groups on later snapshots while excluding explicit user
+					detach. Alternatively, require absence across two
+					consecutive refreshes before auto-detaching.
+				</p>
+				<h3
+					id="h-5-the-focus-watchdog-reselects-stale-rows-and-undoes-new-tab-selection"
+				>
+					H-5. The focus watchdog reselects stale rows and undoes
+					new-tab selection
+				</h3>
+				<p class="sev sev-high"><span>Severity</span> <b>High</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/sidebar/components/TreeView.tsx:62-90</code>
+					(<code>focusedRowId</code>, <code>handleFocusIn</code>,
+					restore effect),
+					<code>src/sidebar/store.ts:389-392</code>
+					(<code>select</code>),
+					<code>src/sidebar/App.tsx:158-165</code> (Inspector
+					visibility)
+				</p>
+				<p>
+					<strong>Trigger:</strong> Focus a row, open details, then
+					close details with the Inspector close button. The button is
+					removed, <code>document.activeElement</code> becomes
+					<code>BODY</code>, and any later same-window broadcast such
+					as a tab title or new tab restores the stale row. The same
+					path fires when a new tab becomes active while a renamed or
+					tagged row was last focused.
+				</p>
+				<p>
+					<strong>Impact:</strong> After closing details, an unrelated
+					broadcast silently reselects the old row and refocuses it.
+					In non-tabstrip mode this remounts the Inspector because it
+					renders whenever a node is selected. The
+					<code>f727463</code> fix that selects a newly opened active
+					tab is defeated whenever the old focused row still exists,
+					so the active tab and the selected row diverge and the
+					two-highlight state returns. When the old row was an input,
+					the watchdog can also move focus away from a draft,
+					compounding M-5.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Confirmed. Select
+					<code>t0</code>, toggle details, focus and click Close
+					details, then emit a state with a new active tab. The tree
+					had three tabs and <code>activeTabId 9</code>, but
+					<code>selectedId</code>, <code>.tn-selected</code>, and
+					<code>document.activeElement</code> all stayed on
+					<code>t0</code>. A late <code>tab:activate</code> response
+					was flushed before the test, so it was not a timing
+					artifact.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Run focus recovery only when
+					the stored <code>focusedRowId</code> is no longer in
+					<code>ids</code>. Clear <code>focusedRowId</code> when focus
+					leaves the tree. Do not call
+					<code>store.select(targetId)</code> when selection was
+					deliberately cleared or changed by
+					<code>applyPublicState</code>. Add regressions for closing
+					details and for new-tab activation.
+				</p>
+				<hr />
+				<h2 id="medium-findings">Medium findings</h2>
+				<h3
+					id="m-1-numeric-tab-id-fallback-gives-a-stale-node-to-an-unrelated-tab-when-session-"
+				>
+					M-1. Numeric tab-id fallback gives a stale node to an
+					unrelated tab when session identity is missing
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/core/native.ts:542-597</code>
+					(<code>matchTabsToNodes</code>; stable-id pass 557-564,
+					numeric pass 566-575, fingerprint pass 577-596),
+					<code>src/core/native.ts:36-40</code> and
+					<code>createTabNode</code>,
+					<code>src/background/controller.ts:288-369</code> (startup
+					refresh reuses persisted tree)
+				</p>
+				<p>
+					<strong>Trigger:</strong> A persisted tree from a previous
+					browser session is reconciled against a new session where a
+					tab has no stored identity (the original tab did not return,
+					session values were cleared, or restore was partial), and
+					Firefox assigns that numeric <code>tabId</code> to a
+					different tab.
+				</p>
+				<p>
+					<strong>Impact:</strong> The numeric pass runs before the
+					URL and title fingerprint pass and matches across restart.
+					The old node keeps its tags, parent group, timestamps, and
+					node id, then its URL and title are overwritten from native.
+					The user sees an unrelated tab carrying another tab's tags
+					and group placement. Stable identity protects tabs that do
+					have a stored value; this collision remains for tabs that do
+					not.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction. Persisted node
+					<code>t-old</code> with <code>tabId: 5</code>, URL
+					<code>https://docs.example/secret</code>, tag
+					<code>private-ish</code>, inside <code>g1</code>.
+					New-session snapshot: tab
+					<code
+						>{id:5, title:"Mail",
+						url:"https://mail.example/inbox"}</code
+					>, no stable id. Result: <code>t-old</code> remained in
+					<code>g1</code> with tag <code>private-ish</code> and URL
+					<code>https://mail.example/inbox</code>. The fingerprint
+					pass would not have matched.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Store a session marker or
+					generation in <code>WindowTree</code> and skip the numeric
+					<code>tabId</code> pass for windows loaded from a previous
+					session. Rely on stable ids and the fingerprint pass there.
+					Keep the numeric pass within the same session.
+				</p>
+				<h3
+					id="m-2-a-private-window-tag-rename-or-delete-mutates-normal-window-state-and-can-pe"
+				>
+					M-2. A private-window tag rename or delete mutates
+					normal-window state and can persist a private tag name
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/controller.ts:1033-1054</code> (<code
+						>commandRenameTag</code
+					>
+					and <code>commandDeleteTag</code> take no window scope),
+					<code>src/core/tags.ts:345-427</code> (<code
+						>renameTag</code
+					>
+					iterates every window),
+					<code>src/core/tags.ts:437-488</code> (<code
+						>deleteTag</code
+					>
+					iterates every window),
+					<code>src/core/tags.ts:398-420</code> (<code
+						>oldMeta || publicChanged</code
+					>
+					seeds the registry), <code>src/sidebar/store.ts</code> tag
+					actions
+				</p>
+				<p>
+					<strong>Trigger:</strong> Rename or delete a tag from a
+					private-window sidebar. The command applies globally because
+					it does not receive the caller's window.
+				</p>
+				<p>
+					<strong>Impact:</strong> A private-window rename changes
+					tags on normal tabs and public URL bindings, and can add the
+					private-supplied new name to the persisted
+					<code>tagRegistry</code> when the old tag also exists
+					publicly. A private-window delete removes the tag from
+					normal tabs. This is the reverse direction of the issue #6
+					private URL-tag leak: a private action now changes persisted
+					public state.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Confirmed. Normal tab tagged
+					<code>alpha</code>; with private window 2 focused,
+					<code
+						>tag:rename {oldTag:"alpha",
+						newTag:"private-name"}</code
+					>
+					returned <code>ok:true</code>. The normal tab's tags became
+					<code>["private-name"]</code>,
+					<code>tagRegistry</code> became
+					<code>["private-name"]</code>, and serialized state
+					contained <code>private-name</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Scope tag rename and delete
+					to the caller's window. Reject or namespace operations whose
+					private status differs from the target state. Only update
+					the public registry when a public tree or URL binding
+					changed.
+				</p>
+				<h3
+					id="m-3-private-tags-and-virtual-groups-are-lost-on-every-event-page-suspension"
+				>
+					M-3. Private tags and virtual groups are lost on every
+					event-page suspension
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/controller.ts:233-274</code> (<code
+						>doInitialize</code
+					>
+					reloads state),
+					<code>src/background/controller.ts:307-309</code> (private
+					trees hydrated from native),
+					<code>src/core/persistence.ts:354-358</code> (<code
+						>serializeState</code
+					>
+					drops private trees),
+					<code>src/background/index.ts:5-23</code> (new controller
+					per page load)
+				</p>
+				<p>
+					<strong>Trigger:</strong> A private window is open, the user
+					tags tabs or creates virtual or detached groups there, and
+					the MV3 background page suspends and reloads. This happens
+					on idle timeout, much more often than a browser restart.
+				</p>
+				<p>
+					<strong>Impact:</strong> Private trees are memory-only and
+					are never restored after a page reload. Tab tags, group
+					titles, nesting, detached flags, and order silently
+					disappear. Tabs come back from native as a flat tree. This
+					is the durability cost of the correct decision to keep
+					private state off <code>storage.local</code>.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction. Tag a tab in
+					an incognito window with one controller,
+					<code>shutdown()</code>, then construct a fresh controller
+					over the same browser session.
+					<code>storage.local</code> contained only the public state,
+					and the reloaded tree had <code>tags: []</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Persist private trees to
+					<code>storage.session</code>, which is memory-only and
+					cleared when the browser session ends, keyed by private
+					window key. Rehydrate from it in
+					<code>doInitialize</code> before falling back to native. If
+					the loss is intentional, document it and surface it in the
+					private-window UI.
+				</p>
+				<h3
+					id="m-4-maxgroupdepth-blocks-harmless-reorders-and-deletions-in-existing-deep-trees"
+				>
+					M-4. <code>maxGroupDepth</code> blocks harmless reorders and
+					deletions in existing deep trees
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/core/tree.ts:186-229</code> (<code
+						>assertCanInsert</code
+					>
+					applies the limit when <code>parentId !== null</code>),
+					<code>src/core/tree.ts:287-310</code> (same-parent reorder),
+					<code>src/core/tree.ts:485-530</code> (<code
+						>deleteNode</code
+					>
+					uses the default 8),
+					<code>src/background/controller.ts:736-757</code> (<code
+						>commandDeleteGroup</code
+					>
+					passes no limit), <code>src/core/settings.ts:133-139</code>,
+					<code>src/core/tree.ts:24</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> Lower
+					<code>behavior.maxGroupDepth</code> after groups already
+					exist deeper than the new value, or load a tree deeper than
+					8 created before enforcement. Then reorder sibling groups
+					under a nested parent, or delete or reparent groups in that
+					tree.
+				</p>
+				<p>
+					<strong>Impact:</strong> <code>assertCanInsert</code> checks
+					<code>parentDepth + subtreeHeight &gt; max</code> even when
+					the move does not increase depth, so reordering two sibling
+					groups inside a nested parent throws
+					<code>MaxGroupDepthError</code>.
+					<code>deleteNode("reparent")</code> uses the hard-coded
+					default 8, so a group inside a legacy tree deeper than 8
+					cannot be removed. <code>reconcileTree</code>'s
+					<code>keepVirtualGroups:false</code> path uses the same call
+					and can abort a refresh.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction. Tree
+					<code>p -&gt; [a, b]</code>, <code>a -&gt; a1</code>,
+					<code>b -&gt; b1</code> (depth 3).
+					<code>moveNodeToParent(tree, "b", "p", 0, 2)</code> threw
+					<code>Groups cannot be nested deeper than 2 levels</code>
+					although depth was unchanged. Chain
+					<code>g0 -&gt; ... -&gt; g9</code> (depth 10):
+					<code>deleteNode(tree, "g8", "reparent")</code> threw
+					<code>Groups cannot be nested deeper than 8 levels</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Enforce the limit only when
+					a move increases the node's depth, and pass the configured
+					limit into <code>deleteNode</code> and reparent. On load or
+					settings change, migrate deeper trees or surface a warning
+					instead of blocking edits.
+				</p>
+				<h3
+					id="m-5-new-tab-auto-selection-silently-discards-rename-and-tag-drafts"
+				>
+					M-5. New-tab auto-selection silently discards rename and tag
+					drafts
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/sidebar/store.ts:302-338</code>
+					(<code>pendingNewTabIds</code>, <code>setSelectedId</code>),
+					<code>src/sidebar/components/Inspector.tsx:46-52</code>
+					(clears <code>renameDraft</code>),
+					<code>src/sidebar/components/Inspector.tsx:107-124</code>,
+					<code>src/sidebar/components/Inspector.tsx:386-398</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> Create a group from the header,
+					type a new name in the rename field, then let a new tab open
+					in the foreground in the same window. The same applies to a
+					tag draft or URL-scope tag editing.
+				</p>
+				<p>
+					<strong>Impact:</strong> Selection moves to the new tab,
+					<code>GroupDetails</code> unmounts, and the draft is neither
+					committed nor kept. No <code>group:rename</code> command is
+					sent, so the typed name is lost. Depending on stale focus
+					state, H-5 can instead revert the selection, which makes the
+					visible outcome inconsistent.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Confirmed. Click "Create a new
+					group", focus the rename input, type
+					<code>My new group</code>, then emit a new active tab.
+					<code>.tn-selected</code> moved to
+					<code>tn-node-t-new</code>, the rename input disappeared,
+					and the fake recorded zero
+					<code>group:rename</code> commands.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Do not auto-select a new tab
+					while the Inspector owns focus (an input, textarea, or
+					contenteditable), or only auto-select when details is
+					closed. Alternatively keep drafts per node id and restore or
+					commit them when selection changes.
+				</p>
+				<h3
+					id="m-6-new-tab-group-inheritance-is-reverted-when-native-sync-is-off-or-fails"
+				>
+					M-6. New-tab group inheritance is reverted when native sync
+					is off or fails
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/controller.ts:422-467</code>
+					(<code>applyNewTabOpenerHints</code>),
+					<code>src/background/controller.ts:343-355</code>
+					(projection skipped when <code>syncNativeGroups</code> is
+					false), <code>src/core/native.ts:817-831</code> (reconcile
+					pulls an ungrouped native tab out of a native-mapped group)
+				</p>
+				<p>
+					<strong>Trigger:</strong>
+					<code>behavior.syncNativeGroups</code> is off, or the
+					projection call fails, the active tab is in a group that
+					still has a <code>nativeGroupId</code>, and the user presses
+					Ctrl+T. The hint moves the new tab into the group in the
+					tree, no native projection happens, and the next reconcile
+					sees <code>nativeTab.groupId === -1</code> under a
+					native-mapped group.
+				</p>
+				<p>
+					<strong>Impact:</strong> The "open new tabs inside the
+					current tab's group" behavior only works while native
+					projection succeeds. With sync off, the tab visibly jumps
+					out of the group shortly after opening, and the placement is
+					not persisted. The same fallback applies whenever
+					<code>syncWindowToNative</code> throws, because that error
+					is swallowed.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction. Group tab 1,
+					disable sync, activate tab 1, open
+					<code>about:newtab</code>, refresh. After the hint the new
+					node had <code>parentId</code> of the group; after the
+					second reconcile it was <code>null</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> When native sync is off,
+					mark hint-inherited tabs as virtual placements that
+					reconcile must not undo, or skip the ungrouped-native
+					pull-out for tabs whose placement came from an opener hint
+					in an intentionally virtual group. Add a sync-off
+					inheritance test.
+				</p>
+				<h3
+					id="m-7-disabling-title-or-collapse-sync-causes-a-self-sustaining-native-update-loop"
+				>
+					M-7. Disabling title or collapse sync causes a
+					self-sustaining native update loop
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/sync.ts:342-359</code> (<code
+						>updateGroups</code
+					>
+					always sets <code>props.color</code>),
+					<code>src/core/projection.ts:140-151</code> (<code
+						>updateGroups</code
+					>
+					is any title, color, or collapse diff),
+					<code>src/core/native.ts:705-720</code>,
+					<code>src/background/controller.ts:343-355</code>,
+					<code>src/background/controller.ts:1673-1677</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> Turn off "sync native titles" or
+					collapse, then rename a group in AC-GroupTree. The tree
+					title no longer exists natively, so
+					<code>diffProjection</code> reports the group on every pass.
+					<code>applySyncPlan</code> gates <code>title</code> but
+					always sends <code>color</code>.
+				</p>
+				<p>
+					<strong>Impact:</strong> Every refresh sends a redundant
+					<code>tabGroups.update</code> with an unchanged color and
+					broadcasts state. In the fake, which emits
+					<code>onUpdated</code> for every update, the event schedules
+					another refresh, producing a loop at
+					<code>refreshDelayMs</code> (default 180 ms) that keeps the
+					event page awake and burns CPU. At minimum, every refresh
+					does a useless write per diverged group.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction with
+					<code>FakeBrowser</code>, <code>refreshDelayMs: 5</code>,
+					<code>syncNativeTitles: false</code>, and
+					<code>group:rename</code>: 58
+					<code>tabGroups.update</code> calls in 300 ms. The native
+					title stayed <code>Work</code> while the tree title was
+					<code>Renamed</code>, so the diff never resolved.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Filter planned updates to
+					fields whose sync option is enabled and that actually differ
+					from the native group. Skip the update when no gated
+					property changed. Add a regression that asserts one update
+					per action with title sync off.
+				</p>
+				<h3
+					id="m-8-cross-window-search-activation-leaves-an-orphaned-search-tab-and-duplicates-"
+				>
+					M-8. Cross-window search activation leaves an orphaned
+					search tab and duplicates the next one
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:271-289</code>,
+					<code>src/background/controller.ts:534-552</code>,
+					<code>src/background/controller.ts:837-848</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> Quick search scope is "all
+					windows". The search tab is in window A, the user activates
+					a result in window B, and <code>search:close</code> runs
+					after <code>tab:activate</code> has focused window B.
+				</p>
+				<p>
+					<strong>Impact:</strong> <code>search:close</code> reads the
+					newly focused window, sees it differs from the remembered
+					search-tab window, skips <code>tabs.remove</code>, but still
+					clears the stored search-tab id first. The search tab stays
+					open and is forgotten. The next search shortcut opens a
+					second search tab, reintroducing the duplicate-tab symptom
+					that ME-10 fixed. Same-window activation still closes
+					correctly.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Confirmed. Open search in window
+					1, <code>tab:activate</code> a tab in window 2, then
+					<code>search:close</code>. The search tab still existed
+					(<code>stillThere = true</code>) and the storage key was
+					undefined. The next <code>search:open</code> produced two
+					search tabs.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Do not gate removal on the
+					currently focused window. Resolve the remembered search tab,
+					re-check it with <code>isSearchTab</code>, and remove it by
+					id. Or have the search page send its own tab id with
+					<code>search:close</code>. Keep the cross-window guard only
+					for reusing a tab, not for closing the caller's own tab.
+				</p>
+				<h3
+					id="m-9-group-picker-enter-chooses-the-highlighted-option-not-the-focused-one-and-ha"
+				>
+					M-9. Group picker Enter chooses the highlighted option, not
+					the focused one, and has no focus ring
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/sidebar/components/GroupPicker.tsx:67-73</code>
+					(<code>choose</code>),
+					<code>src/sidebar/components/GroupPicker.tsx:94-136</code>
+					(<code>handleKeyDown</code>, Enter branch),
+					<code>src/sidebar/components/GroupPicker.tsx:197-205</code>
+					(option <code>aria-selected</code> and
+					<code>onMouseEnter</code>),
+					<code>src/sidebar/styles/sidebar.css:225-229</code>,
+					<code>src/sidebar/styles/sidebar.css:852-855</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> Open "Add to group", Tab from the
+					search field to a group other than the highlighted one, and
+					press Enter.
+				</p>
+				<p>
+					<strong>Impact:</strong> Enter selects
+					<code>activeIndex()</code>, which only updates on mouse
+					hover and on ArrowUp/ArrowDown while focus is in the search
+					field. Tabbing to an option does not update it. A keyboard
+					user moves the tab into the wrong group. The picker is
+					portaled outside <code>.tn-app</code>, so
+					<code>.tn-app button:focus-visible</code> does not apply and
+					the focused option has no visible focus ring while a
+					different row keeps the <code>tn-active</code> highlight.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction with choices
+					Alpha (<code>g1</code>) and Beta (<code>g2</code>): focusing
+					Beta and firing <code>keyDown(Enter)</code> called
+					<code>moveTabToGroup(tab, "g1")</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Update
+					<code>activeIndex</code> on option focus and pointer enter,
+					and have Enter choose the focused option. Or implement the
+					<code>aria-activedescendant</code> listbox pattern and keep
+					DOM focus in the search input. Add an explicit
+					<code>:focus-visible</code> style on
+					<code>.tn-picker-group</code>.
+				</p>
+				<h3
+					id="m-10-private-window-tombstones-and-search-tab-ids-are-persisted-to-storage-local"
+				>
+					M-10. Private-window tombstones and search-tab IDs are
+					persisted to <code>storage.local</code>
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/controller.ts:910-919</code>
+					(<code>recordTombstone</code>),
+					<code>src/background/controller.ts:866-882</code>
+					(<code>applyTombstones</code>),
+					<code>src/background/controller.ts:861</code>
+					(<code>commandCloseTab</code>),
+					<code>src/core/persistence.ts:354-368</code> (<code
+						>serializeState</code
+					>
+					filters private trees but not tombstones),
+					<code>src/background/controller.ts:1745-1761</code>
+					(<code>saveSearchTab</code>),
+					<code>src/background/controller.ts:1803-1834</code>
+					(<code>doOpenSearch</code>), contract:
+					<code>docs/PRIVACY.md:20-22</code>,
+					<code>SPEC.md:29</code> (D7)
+				</p>
+				<p>
+					<strong>Trigger:</strong> Close a tab in a private window,
+					either from the sidebar or natively, then flush or wait for
+					the debounced save. Or open quick search while the
+					last-focused window is private.
+				</p>
+				<p>
+					<strong>Impact:</strong> A private tab's node id and
+					ancestor group id are written into
+					<code>state.tombstones</code> for up to
+					<code>tombstoneDays</code> (30 by default). The same entries
+					appear in every normal-window <code>PublicState</code>, so
+					private node identifiers surface in normal sidebars. The
+					private search tab's numeric tab id and window id are
+					written under <code>acgrouptree.searchTab.v1</code>, which
+					survives the private session and could target an unrelated
+					window if IDs are reused. No URLs or titles are stored, so
+					this is metadata only, but it violates the stated
+					"private-window state is memory only" contract.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Confirmed. Closing a private tab
+					wrote
+					<code>{"t-27fc...":{"deletedAt":...,"groupId":null}}</code>
+					into <code>acgrouptree.state.v1</code>, and the same entry
+					appeared in normal <code>PublicState.tombstones</code>.
+					<code>search:open</code> with private window 2 focused
+					persisted
+					<code
+						>acgrouptree.searchTab.v1 =
+						{"tabId":4,"windowId":2}</code
+					>. The search key is not in <code>PublicState</code>, so
+					normal UI cannot read it directly.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Do not record tombstones for
+					private trees, or keep private tombstones in a per-tree
+					in-memory map and strip them from
+					<code>serializeState</code> and
+					<code>buildPublicState</code>. Keep the remembered search
+					tab in <code>storage.session</code> or memory, skip
+					persistence for private windows, and validate privacy when
+					resolving it.
+				</p>
+				<h3
+					id="m-11-favicons-make-remote-network-requests-and-have-no-referrer-policy"
+				>
+					M-11. Favicons make remote network requests and have no
+					referrer policy
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:52-67</code>
+					(<code>ResultFavicon</code>),
+					<code>src/sidebar/components/TreeView.tsx:461-480</code>,
+					<code>docs/PRIVACY.md:24-27</code>,
+					<code>SPEC.md:1618</code> (FR-D10),
+					<code>SPEC.md:1638</code> (NFR-7), <code>SPEC.md:1883</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> Any render of a tab whose
+					<code>favIconUrl</code> is a remote URL rather than a
+					<code>data:</code> URI, in the sidebar or in all-window
+					search results.
+				</p>
+				<p>
+					<strong>Impact:</strong> The
+					<code>&lt;img&gt;</code> element loads the remote favicon,
+					contacting the site or its CDN and disclosing browsing or
+					search activity and the client IP to third parties. The
+					privacy policy claims the extension does not make network
+					requests and that tab icons are provided by Firefox. The
+					spec already names the mitigation, but neither image
+					implements <code>referrerpolicy</code>, and the CSP does not
+					restrict <code>img-src</code>. Search makes this worse
+					because results can come from other windows.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace. Both
+					<code>&lt;img&gt;</code> elements set only
+					<code>class</code>, <code>src</code>, <code>alt</code>,
+					<code>loading</code>, and <code>onError</code>.
+					<code>docs/PRIVACY.md</code> makes the no-network claim.
+					<code>SPEC.md:1883</code> lists the leak as a known risk
+					with mitigations that are not applied.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add
+					<code>referrerpolicy="no-referrer"</code> to both images,
+					and either restrict <code>img-src</code> to
+					<code>'self' data:</code> in the manifest CSP, convert
+					favicons to data URLs before rendering, or add a setting
+					that disables remote favicons.
+				</p>
+				<h3
+					id="m-12-a-failed-search-leaves-a-sticky-error-that-hides-later-successful-results"
+				>
+					M-12. A failed search leaves a sticky error that hides later
+					successful results
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:206-231</code>,
+					<code>src/search/index.tsx:233-240</code>,
+					<code>src/search/index.tsx:376-385</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> A <code>search</code> response
+					fails once because of a background init or transient error.
+					A later state broadcast or window focus triggers
+					<code>requestRefresh()</code>, and that search succeeds.
+				</p>
+				<p>
+					<strong>Impact:</strong> <code>runSearch</code> sets
+					<code>error</code> on failure but never clears it on
+					success. Results are assigned, yet the render still takes
+					the <code>when={!error()}</code> fallback. The stale error
+					remains visible and the fresh rows stay hidden until the
+					user edits the query.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction with a browser
+					mock whose first <code>search</code> returned
+					<code>{ok:false, error:"boom"}</code> and subsequent calls
+					succeeded. After <code>emitState</code> triggered a second
+					search, <code>.qs-error</code> was still present and
+					<code>.qs-row</code> stayed empty.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Call
+					<code>setError(null)</code> in the success path of
+					<code>runSearch</code>, next to <code>setResults</code>.
+				</p>
+				<hr />
+				<h2 id="low-findings">Low findings</h2>
+				<h3
+					id="l-1-custom-new-tab-pages-no-longer-inherit-the-current-group"
+				>
+					L-1. Custom new-tab pages no longer inherit the current
+					group
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/controller.ts:87-91</code>
+					(<code>BROWSER_NEW_TAB_URLS</code>),
+					<code>src/background/controller.ts:435-441</code> (hint
+					dropped for other URLs),
+					<code>src/background/controller.ts:1601-1605</code>
+					(<code>requiresBrowserNewTab</code>)
+				</p>
+				<p>
+					<strong>Trigger:</strong> A custom new-tab page is
+					configured (an add-on or <code>about:config</code> URL other
+					than <code>about:newtab</code> or <code>about:home</code>),
+					and the user presses Ctrl+T while a grouped tab is active.
+				</p>
+				<p>
+					<strong>Impact:</strong> The fallback hint is deleted at the
+					first refresh because the URL is not in the allowlist, so
+					the tab stays at the root. This is the trade-off introduced
+					by <code>f1323df</code> to keep external links out of
+					groups, but it silently disables inheritance for a supported
+					Firefox configuration. The two cases are indistinguishable
+					by URL alone.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace.
+					<code>BROWSER_NEW_TAB_URLS</code> membership check at
+					<code>:438-441</code>. The "inherits when a new tab page
+					resolves from about:blank" test only covers
+					<code>about:newtab</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Decide inheritance from the
+					tab's creation context rather than its final URL. Track tabs
+					created with no opener while a window is focused and apply
+					the hint until the first committed navigation. At minimum,
+					add a documented custom new-tab URL setting and a test.
+				</p>
+				<h3
+					id="l-2-pending-new-tab-ids-never-expire-and-override-later-manual-selections"
+				>
+					L-2. Pending new-tab IDs never expire and override later
+					manual selections
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/sidebar/store.ts:124-128</code>
+					(<code>pendingNewTabIds</code>),
+					<code>src/sidebar/store.ts:302-336</code> (add on
+					appearance, delete on activation)
+				</p>
+				<p>
+					<strong>Trigger:</strong> Open a tab in the background,
+					explicitly select another row, then later switch to that
+					background tab.
+				</p>
+				<p>
+					<strong>Impact:</strong> When the old background tab becomes
+					active, <code>applyPublicState</code> moves the selection to
+					it, overriding the user's explicit selection and switching
+					the Inspector if details is open. Entries are removed only
+					when the node disappears, so this can fire long after the
+					tab was created.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction. With new node
+					<code>t-bg</code> present but inactive,
+					<code>select("t0")</code>, then emitting
+					<code>activeTabId: 20</code> moved
+					<code>selectedId</code> to <code>t-bg</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Clear pending IDs on
+					explicit <code>select</code> or Inspector interaction, or
+					honor a pending tab only for a short activation window after
+					it appears. At minimum, do not auto-select while the
+					Inspector is being edited.
+				</p>
+				<h3
+					id="l-3-context-menus-do-not-handle-tab-and-become-keyboard-inert"
+				>
+					L-3. Context menus do not handle Tab and become
+					keyboard-inert
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/sidebar/components/ContextMenu.tsx:55-94</code>
+					(<code>handleKeyDown</code>),
+					<code>src/sidebar/components/ContextMenu.tsx:110-130</code>
+					(mount, outside pointer, Escape)
+				</p>
+				<p>
+					<strong>Trigger:</strong> Open a row context menu with the
+					mouse or the context-menu key, then press Tab.
+				</p>
+				<p>
+					<strong>Impact:</strong> Tab is not prevented or handled.
+					Focus leaves the portaled menu into the page while the menu
+					remains open. Arrow, Home, and End handlers no longer
+					receive events, so the menu is keyboard-inert until Escape
+					or a pointer click dismisses it. Focus is not returned to
+					the trigger row on that path.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace. There is no Tab
+					branch and no focusout handling. <code>onKeyDown</code> is
+					attached only to the portaled menu container.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Trap Tab inside the menu, or
+					close the menu and restore focus to the trigger row when
+					focus leaves.
+				</p>
+				<h3
+					id="l-4-a-stale-state-get-response-can-overwrite-a-newer-broadcast"
+				>
+					L-4. A stale <code>state:get</code> response can overwrite a
+					newer broadcast
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/sidebar/store.ts:340-363</code>
+					(<code>refresh</code>),
+					<code>src/sidebar/store.ts:302-338</code>
+					(<code>applyPublicState</code>, no revision or sequence
+					guard)
+				</p>
+				<p>
+					<strong>Trigger:</strong> <code>refresh()</code> is in
+					flight at sidebar startup or after a failed toggle while
+					another mutation broadcasts newer state before the response
+					is delivered.
+				</p>
+				<p>
+					<strong>Impact:</strong> The older response replaces the
+					newer tree and can prune a selection for a node that exists
+					only in the newer state. The sidebar stays stale until the
+					next broadcast. Pending toggle overlays can also mask the
+					stale flags.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction with a deferred
+					<code>getState</code>. A newer broadcast containing
+					<code>t1</code> applied first, then the older response
+					resolved and removed <code>t1</code> from
+					<code>store.tree()</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Compare
+					<code>state.revision</code> against the latest applied
+					state, or use a local request generation, and ignore
+					responses older than the latest state.
+				</p>
+				<h3
+					id="l-5-any-accepted-broadcast-clears-a-command-error-toast"
+				>
+					L-5. Any accepted broadcast clears a command error toast
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/sidebar/store.ts:320-324</code> (<code
+						>applyPublicState</code
+					>
+					calls <code>setError(null)</code>),
+					<code>src/sidebar/store.ts:373-387</code> (<code
+						>runCommand</code
+					>
+					sets the error)
+				</p>
+				<p>
+					<strong>Trigger:</strong> A command fails, for example an
+					invalid drag target, and shows the error toast. Any
+					unrelated same-window broadcast then arrives.
+				</p>
+				<p>
+					<strong>Impact:</strong> The failure message disappears
+					before the user can read it, so the user has no indication
+					that the action failed.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace. Every accepted
+					<code>applyPublicState</code> unconditionally clears the
+					error, and broadcasts are produced for ordinary tab events.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Clear errors only on an
+					explicit successful command or refresh, not on every
+					broadcast, or associate the error with the revision that
+					produced it.
+				</p>
+				<h3
+					id="l-6-ime-composition-only-guards-enter-so-arrows-and-escape-still-hijack-the-inpu"
+				>
+					L-6. IME composition only guards Enter, so arrows and Escape
+					still hijack the input
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:295-320</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> A CJK or other IME composition is
+					active and an ArrowUp, ArrowDown, or Escape event reaches
+					the page with <code>isComposing</code> or the local
+					<code>composing</code> flag set.
+				</p>
+				<p>
+					<strong>Impact:</strong> ArrowDown and ArrowUp call
+					<code>preventDefault()</code> and move the result selection,
+					interfering with candidate navigation. Escape closes the
+					whole search tab instead of canceling composition. The
+					<code>composing</code> check exists only inside the Enter
+					branch.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction. Dispatching
+					<code>ArrowDown</code> with
+					<code>{ isComposing: true }</code> moved the selected row
+					from index 0 to 1.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> At the top of
+					<code>handleKeyDown</code>, return early for
+					<code
+						>composing || event.isComposing || event.keyCode ===
+						229</code
+					>
+					for arrows and Escape. Enter already handles it.
+				</p>
+				<h3
+					id="l-7-refresh-selection-clamp-counts-group-matches-that-the-ui-filters-out"
+				>
+					L-7. Refresh selection clamp counts group matches that the
+					UI filters out
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:26-28</code>,
+					<code>src/search/index.tsx:216-225</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> The query matches group documents
+					as well as tabs. A background refresh preserves the
+					selection while the number of tab rows drops but group
+					matches keep <code>matches.length</code> high.
+				</p>
+				<p>
+					<strong>Impact:</strong>
+					<code>setResults(matches.filter(isTabResult))</code> renders
+					only tabs, but <code>setSelected</code> clamps against the
+					unfiltered <code>matches.length</code>. The selection can
+					exceed the filtered tab count, so no row is highlighted and
+					Enter does nothing until the user presses an arrow key.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction. Initial query
+					returned two tabs and two groups, ArrowDown selected row 1,
+					then a refresh left one tab and two groups.
+					<code>.qs-selected</code> became null while one row was
+					displayed.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Compute
+					<code>const tabs = matches.filter(isTabResult)</code>, call
+					<code>setResults(tabs)</code>, and clamp with
+					<code>tabs.length</code>, or derive the selected index from
+					<code>results()</code>.
+				</p>
+				<h3
+					id="l-8-disabling-remember-recent-searches-does-not-erase-stored-queries"
+				>
+					L-8. Disabling "Remember recent searches" does not erase
+					stored queries
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/history.ts:1-83</code>,
+					<code>src/search/index.tsx:153-169</code>,
+					<code>src/options/index.tsx:736-744</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> Enable history, run some searches,
+					then disable the option. Optionally re-enable it or inspect
+					the extension <code>localStorage</code>.
+				</p>
+				<p>
+					<strong>Impact:</strong> <code>rememberQuery</code> stops
+					writing when the setting is off, but nothing calls
+					<code>removeItem</code> or <code>clear</code> for
+					<code>SEARCH_HISTORY_STORAGE_KEY</code>. Previously recorded
+					queries remain on disk indefinitely and reappear when
+					history is re-enabled. There is no "clear history" control
+					in options or search.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace. The only operations
+					on the key are <code>getItem</code> at
+					<code>history.ts:47</code> and <code>setItem</code> at
+					<code>history.ts:63</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> On the false transition, or
+					from an explicit "Clear search history" button, call
+					<code>storage.removeItem(SEARCH_HISTORY_STORAGE_KEY)</code>
+					and reset the history signal. Keep the existing best-effort
+					error handling.
+				</p>
+				<h3 id="l-9-coverage-gate-omits-search-options-and-shared-code">
+					L-9. Coverage gate omits search, options, and shared code
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong> <code>vitest.config.ts:17-21</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong>
+					<code>npm run test:coverage</code>.
+				</p>
+				<p>
+					<strong>Impact:</strong> <code>coverage.include</code> lists
+					only <code>src/core/**</code>,
+					<code>src/background/**</code>, and
+					<code>src/sidebar/**</code>. Search UI, search history,
+					options load and save paths, and shared message helpers are
+					not measured. The 70 percent thresholds can stay green while
+					privacy-sensitive code regresses.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace. A coverage run
+					produces only <code>background</code>, <code>core</code>,
+					and <code>sidebar</code> sections.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add
+					<code>src/search/**</code>, <code>src/options/**</code>, and
+					<code>src/shared/**</code> to <code>coverage.include</code>,
+					with the existing declaration exclusions.
+				</p>
+				<h3 id="l-10-ci-never-runs-web-ext-lint-or-packaging">
+					L-10. CI never runs <code>web-ext lint</code> or packaging
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>.github/workflows/ci.yml:18-28</code>,
+					<code>.github/workflows/release.yml:51-58</code>,
+					<code>package.json:20-31</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> A pull request changes
+					<code>public/manifest.json</code>, permissions, CSP,
+					<code>strict_min_version</code>, actions, or the packaged
+					output and passes <code>npm run verify</code>.
+				</p>
+				<p>
+					<strong>Impact:</strong> <code>verify</code> runs typecheck,
+					format check, tests, and build, but not
+					<code>web-ext lint</code> or <code>npm run package</code>.
+					Those run only in the manual release workflow after a
+					release is initiated. An AMO-invalid manifest, permission,
+					or CSP change can merge and fail only at release time. The
+					current manifest lints clean, so this is a process gap.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace.
+					<code>ci.yml</code> runs only <code>npm run verify</code>.
+					<code>release.yml</code> runs <code>npm run lint</code> and
+					<code>npm run package</code>. <code>npm run lint</code> is
+					not part of <code>verify</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add
+					<code
+						>npm run build &amp;&amp; npx web-ext lint --source-dir
+						dist</code
+					>
+					to the CI verify job, or fold lint into <code>verify</code>.
+					Optionally build the package in CI too.
+				</p>
+				<h3
+					id="l-11-user-facing-docs-still-name-the-1-0-0-release-while-the-project-is-on-1-0-2"
+				>
+					L-11. User-facing docs still name the 1.0.0 release while
+					the project is on 1.0.2
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong> <code>README.md:19</code>,
+					<code>README.md:89</code>, <code>README.md:126</code>,
+					<code>docs/RELEASE.md:3</code>,
+					<code>docs/RELEASE.md:9</code>,
+					<code>docs/INSTALL.md:18</code>,
+					<code>docs/INSTALL.md:105</code>,
+					<code>docs/INSTALL.md:210</code>,
+					<code>docs/INSTALL.md:224</code>,
+					<code>package.json:3</code>,
+					<code>public/manifest.json:4</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> A user follows the README, release
+					notes, or install guide, or copies an artifact path from the
+					install guide.
+				</p>
+				<p>
+					<strong>Impact:</strong> The docs link to the v1.0.0 release
+					and tell users to copy
+					<code>ac-grouptree-1.0.0.zip</code> and
+					<code>ac-grouptree-1.0.0.xpi</code>, while
+					<code>package.json</code> and the manifest are 1.0.2 and the
+					latest tag is v1.0.2. The named artifacts do not exist in a
+					1.0.2 build, so the install instructions fail at the copy
+					step.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code and docs trace.
+					<code>package.json</code> and
+					<code>public/manifest.json</code> report 1.0.2,
+					<code>git ls-remote --tags origin</code> lists v1.0.0,
+					v1.0.1, and v1.0.2, and the docs still reference 1.0.0.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Update the version strings
+					to 1.0.2, or replace hardcoded artifact names with a
+					version-agnostic placeholder and a current release link. Add
+					a docs check that compares the documented version against
+					<code>package.json</code>.
+				</p>
+				<h3
+					id="l-12-test-plan-documents-ci-jobs-and-coverage-floors-that-the-repository-does-no"
+				>
+					L-12. <code>TEST-PLAN</code> documents CI jobs and coverage
+					floors that the repository does not implement
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>docs/TEST-PLAN.md:1188-1210</code> (pull request job),
+					<code>docs/TEST-PLAN.md:1212-1224</code> (nightly job),
+					<code>docs/TEST-PLAN.md:1258-1266</code> (coverage floors),
+					<code>.github/workflows/ci.yml:18-53</code>,
+					<code>vitest.config.ts:22-30</code>
+				</p>
+				<p>
+					<strong>Trigger:</strong> A contributor relies on the test
+					plan to know what CI enforces, or expects the documented
+					nightly job and coverage gates.
+				</p>
+				<p>
+					<strong>Impact:</strong> The plan says the PR job runs
+					coverage, ESLint or <code>web-ext lint</code>, and uploads
+					reports, and that a nightly job runs e2e, property,
+					performance, and Firefox Nightly checks. CI runs only
+					<code>npm run verify</code> and <code>test:e2e</code>, and
+					there is no nightly workflow. The plan promises
+					<code>src/core</code> 90/90 and
+					<code>src/background</code> 85/85 branch floors, while
+					<code>vitest.config.ts</code> enforces only 70/65 overall
+					and the current core and background branch coverage is below
+					the documented floors.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace.
+					<code>ci.yml</code> has only <code>verify</code> and
+					<code>e2e</code> jobs,
+					<code>.github/workflows</code> contains only
+					<code>ci.yml</code> and <code>release.yml</code>, and
+					<code>vitest.config.ts</code> sets lines 70 and branches 65.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Either implement the
+					documented jobs and thresholds, or rewrite the plan to
+					describe the actual CI. If coverage floors are meant to be
+					gates, add them to <code>verify</code> and enforce them in
+					<code>vitest.config.ts</code>.
+				</p>
+				<hr />
+				<h2 id="test-release-and-documentation-gaps">
+					Test, release, and documentation gaps
+				</h2>
+				<h3
+					id="t-1-the-restart-e2e-is-never-run-and-cannot-catch-tab-identity-loss"
+				>
+					T-1. The restart e2e is never run and cannot catch tab
+					identity loss
+				</h3>
+				<p class="sev sev-high"><span>Severity</span> <b>High</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>tests/e2e/restart.mjs:15-19</code>,
+					<code>tests/e2e/restart.mjs:128-136</code>,
+					<code>tests/e2e/restart.mjs:159-161</code>,
+					<code>tests/e2e/restart.mjs:236-245</code>,
+					<code>package.json:29</code>,
+					<code>.github/workflows/ci.yml:38-53</code>,
+					<code>docs/DEVELOPMENT.md:52</code>,
+					<code>docs/RELEASE.md:94</code>
+				</p>
+				<p>
+					<strong>Impact:</strong> <code>package.json</code> defines
+					<code>test:e2e:restart</code>, but no workspace file invokes
+					it, and CI runs only <code>npm run test:e2e</code>. The
+					script reloads the extension with
+					<code>browser.runtime.reload()</code>, which keeps tab IDs
+					stable, and its tag assertion applies to a group, not a tab.
+					It would pass if tab tags were lost when tab IDs change,
+					which is the scenario it was meant to guard.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace plus the test comment
+					that a full browser restart still needs manual verification.
+					The restored assertions check group id, group tag, and
+					membership, not tab tags.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add
+					<code>npm run test:e2e:restart</code> to CI and upload its
+					result. Extend it to tag a tab, then simulate new tab IDs or
+					run a real Firefox restart with session restore, and assert
+					the tag follows the tab. Rename it if it only covers
+					extension reload.
+				</p>
+				<h3
+					id="t-2-the-amo-source-archive-omits-the-prettier-config-so-npm-run-verify-fails-fro"
+				>
+					T-2. The AMO source archive omits the Prettier config, so
+					<code>npm run verify</code> fails from the archive
+				</h3>
+				<p class="sev sev-high"><span>Severity</span> <b>High</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>scripts/package-source.mjs:22-42</code>,
+					<code>package.json:34</code>,
+					<code>tests/review/build-regressions.test.ts:456-501</code>,
+					<code>.prettierrc.json</code>, <code>.prettierignore</code>
+				</p>
+				<p>
+					<strong>Impact:</strong> A reviewer extracts
+					<code>ac-grouptree-&lt;version&gt;-source.zip</code>, runs
+					<code>npm ci &amp;&amp; npm run verify</code>, and the
+					format check fails on every tab-indented file. The archive
+					includes Vite, Vitest, and TypeScript configs but not
+					<code>.prettierrc.json</code> or
+					<code>.prettierignore</code>. The regression test named "the
+					source archive includes every root build and test config"
+					does not list either file, so it certifies an incomplete
+					archive.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace and archive listing.
+					Copying <code>src/core/tree.ts</code> to a directory without
+					the Prettier config and running the project's Prettier
+					binary with <code>--check</code> exits 1. The same file
+					passes in the repo.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add
+					<code>.prettierrc.json</code> and
+					<code>.prettierignore</code> to the source archive entries
+					and to the required-config assertion. Consider deriving the
+					required list from <code>package.json</code> scripts.
+				</p>
+				<h3 id="t-3-npm-run-package-is-not-byte-reproducible">
+					T-3. <code>npm run package</code> is not byte-reproducible
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong> <code>package.json:18</code>,
+					<code>.github/workflows/release.yml:49-65</code>,
+					<code>scripts/release-metadata.mjs:95-125</code>,
+					<code>docs/RELEASE.md:30-40</code>
+				</p>
+				<p>
+					<strong>Impact:</strong> Two consecutive packages from
+					identical sources produce different SHA-256 values. Release
+					notes publish a checksum that cannot be validated by
+					rebuilding the same commit. The <code>dist</code> output is
+					deterministic, so the mismatch comes from zip metadata such
+					as entry timestamps or ordering.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction. Two packages
+					from the same tree produced
+					<code>44fe1fd6...febcc</code> and
+					<code>0f1a00d1...d9bf</code> after a two-second pause. Two
+					builds produced identical per-file hashes.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Produce the zip
+					deterministically with fixed mtimes, sorted entries, and
+					fixed compression, for example with a small archive script.
+					If non-reproducibility is intentional, document it and do
+					not present the checksum as a build-verification mechanism.
+				</p>
+				<h3
+					id="t-4-npm-test-deletes-shared-release-artifacts-and-depends-on-an-undeclared-7z-bi"
+				>
+					T-4. <code>npm test</code> deletes shared release artifacts
+					and depends on an undeclared 7z binary
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>tests/review/build-regressions.test.ts:56-83</code>,
+					<code>tests/review/build-regressions.test.ts:86-93</code>,
+					<code>scripts/package-source.mjs:19-20</code>,
+					<code>.github/workflows/ci.yml:21-28</code>
+				</p>
+				<p>
+					<strong>Impact:</strong> Running the unit suite destroys any
+					existing
+					<code
+						>artifacts/ac-grouptree-&lt;version&gt;-source.zip</code
+					>, requires <code>7z</code>, and races other test or
+					packaging runs. The CI verify job does not install 7z, so
+					the suite depends on the runner image.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction. A sentinel at
+					<code>artifacts/ac-grouptree-1.0.2-source.zip</code> was
+					gone after running only
+					<code>tests/review/build-regressions.test.ts</code>. A
+					concurrent <code>node scripts/package-source.mjs</code> made
+					the test fail with 7z status 2. <code>verify</code> passed
+					when run alone.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Build test archives into a
+					unique temporary directory, pass the output path into the
+					script or copy its logic, and never touch
+					<code>artifacts/</code>. Skip the 7z assertion with a clear
+					message when 7z is unavailable, or use a JavaScript zip
+					reader.
+				</p>
+				<h3
+					id="t-5-build-test-is-a-no-op-and-the-documented-test-harness-does-not-exist"
+				>
+					T-5. <code>build:test</code> is a no-op and the documented
+					test harness does not exist
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong> <code>package.json:17</code>,
+					<code>docs/TEST-PLAN.md:71</code>,
+					<code>docs/TEST-PLAN.md:76-86</code>,
+					<code>docs/DEVELOPMENT.md:40</code>,
+					<code>vite.config.ts:1-36</code>,
+					<code>src/background/index.ts:1-26</code>
+				</p>
+				<p>
+					<strong>Impact:</strong> <code>npm run build:test</code> is
+					presented as a test build with a harness, but it emits the
+					production extension with only
+					<code>import.meta.env.MODE</code> changed. No source reads
+					that mode for test setup.
+					<code>docs/TEST-PLAN.md</code> claims a localhost content
+					script, a token-guarded command handler, and a manifest
+					overlay, none of which exist. Contributors relying on the
+					harness get none of it.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Root reproduction.
+					<code>dist/background.js</code> differs only in
+					<code>MODE:"production"</code> versus
+					<code>MODE:"test"</code>, and all other emitted files are
+					byte-identical. The e2e suite calls
+					<code>npm run package</code>, not <code>build:test</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Remove
+					<code>build:test</code> and the TEST-PLAN section if no
+					harness is planned. If it is intended, implement the overlay
+					and add a test that proves it appears only in the test
+					build.
+				</p>
+				<h3
+					id="t-6-usage-says-the-sidebar-opens-on-first-install-but-the-manifest-and-other-doc"
+				>
+					T-6. <code>USAGE</code> says the sidebar opens on first
+					install, but the manifest and other docs say it does not
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong> <code>docs/USAGE.md:26</code>,
+					<code>public/manifest.json:30</code>,
+					<code>docs/INSTALL.md:134</code>,
+					<code>docs/RELEASE.md:84</code>,
+					<code>docs/TEST-PLAN.md:1492</code>,
+					<code>README.md:49</code>
+				</p>
+				<p>
+					<strong>Impact:</strong> Users are told to expect the
+					sidebar to open after install, then see nothing. The
+					statement contradicts
+					<code>"open_at_install": false</code> and three other
+					documents. <code>src/background/index.ts</code> has no
+					<code>runtime.onInstalled</code> sidebar open.
+				</p>
+				<p><strong>Evidence:</strong> Code and docs trace.</p>
+				<p>
+					<strong>Suggested fix:</strong> Delete the sentence in
+					<code>docs/USAGE.md</code>, or change the manifest and add
+					an <code>onInstalled</code> handler plus an e2e assertion.
+					Keep the docs consistent either way.
+				</p>
+				<h3
+					id="t-7-the-e2e-harness-defaults-to-author-specific-paths-and-ignores-geckodriver-on"
+				>
+					T-7. The e2e harness defaults to author-specific paths and
+					ignores <code>geckodriver</code> on PATH
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>tests/e2e/harness.mjs:18-43</code>,
+					<code>docs/DEVELOPMENT.md:47-53</code>,
+					<code>docs/DEVELOPMENT.md:107</code>,
+					<code>docs/TEST-PLAN.md:56-59</code>
+				</p>
+				<p>
+					<strong>Impact:</strong> A contributor who installs
+					geckodriver as documented still gets a hardcoded
+					<code>/home/andrijacenic/.jcode/scratch/...</code> path. The
+					harness never tries <code>geckodriver</code> from PATH. CI
+					hides this because it sets <code>GECKODRIVER</code>.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace.
+					<code>GECKO</code> resolves from <code>GECKODRIVER</code> or
+					the author scratch path. <code>FIREFOX</code> resolves from
+					<code>FIREFOX_BIN</code>, the same scratch path, then
+					<code>/usr/lib/firefox/firefox</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Default to
+					<code>geckodriver</code> on PATH and a documented Firefox
+					path. Fail with a clear message naming the overrides. Remove
+					personal paths.
+				</p>
+				<h3
+					id="t-8-test-docs-give-stale-counts-and-commands-that-do-not-match-package-json"
+				>
+					T-8. Test docs give stale counts and commands that do not
+					match <code>package.json</code>
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong> <code>docs/TEST-PLAN.md:13</code>,
+					<code>docs/TEST-PLAN.md:59</code>,
+					<code>docs/TEST-PLAN.md:63-74</code>,
+					<code>docs/DEVELOPMENT.md:59-63</code>,
+					<code>README.md:129</code>, <code>package.json:21</code>,
+					<code>package.json:34</code>,
+					<code>.github/workflows/ci.yml:30-53</code>
+				</p>
+				<p>
+					<strong>Impact:</strong> <code>TEST-PLAN</code> says
+					<code>npm run lint</code> is ESLint, but it is
+					<code>web-ext lint</code>. It says
+					<code>verify</code> includes lint, but it does not. It says
+					CI uses xvfb, but the e2e job runs Firefox headless with no
+					xvfb. <code>DEVELOPMENT</code> and <code>README</code> say
+					173 tests across 19 files, while the current suite has 553
+					tests across 65 files.
+				</p>
+				<p><strong>Evidence:</strong> Code and docs trace.</p>
+				<p>
+					<strong>Suggested fix:</strong> Make command descriptions
+					match <code>package.json</code>, remove hardcoded counts or
+					generate them, and remove xvfb claims unless a workflow uses
+					it. Add <code>test:coverage</code> to <code>verify</code> if
+					the thresholds are meant to gate CI.
+				</p>
+				<h3
+					id="t-9-new-tab-inheritance-has-no-real-firefox-coverage-and-the-fake-hardcodes-even"
+				>
+					T-9. New-tab inheritance has no real-Firefox coverage and
+					the fake hardcodes event order
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>tests/background/controller.test.ts</code> (new-tab
+					and external-link tests around 1102-1185 and 1239-1268),
+					<code>src/browser/fake/FakeBrowser.ts:691-694</code>, no
+					group-inheritance e2e test
+				</p>
+				<p>
+					<strong>Impact:</strong> Real Firefox may deliver
+					<code>tabs.onActivated</code> for a new foreground tab
+					before <code>tabs.onCreated</code>.
+					<code>handleTabCreated</code> uses
+					<code>lastActiveTabByWindow</code> for the Ctrl+T fallback.
+					If activation is processed first, that map already points at
+					the new tab, the <code>opener !== tab.id</code> guard
+					suppresses the hint, and Ctrl+T stops inheriting the group.
+					The fake always emits <code>onCreated</code> before
+					<code>onActivated</code>, so unit tests cannot catch it. The
+					manual Firefox checks passed, but they are not a regression
+					test.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace plus fake event order.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add a FakeBrowser option to
+					emit <code>onActivated</code> first and assert inheritance
+					still works, or track the previously active tab
+					independently of transient activation events. Add a
+					real-Firefox e2e check for Ctrl+T and an opener-link case.
+				</p>
+				<hr />
+				<h2 id="recommended-order">Recommended order</h2>
+				<ol>
+					<li>
+						<strong>Stop state and native-group loss:</strong> C-1,
+						H-4. Prevent invalid persisted trees and make
+						auto-detach re-adoptable.
+					</li>
+					<li>
+						<strong>Serialize native projection:</strong> H-1. Route
+						every native mutation through one per-window lock.
+					</li>
+					<li>
+						<strong>Bind search to its window:</strong> H-2. Pass
+						caller identity, reject mismatched responses, and gate
+						history on the bound window.
+					</li>
+					<li>
+						<strong>Make persistence failures recoverable:</strong>
+						H-3. Retry, set a dirty flag, and surface an error.
+					</li>
+					<li>
+						<strong>Repair selection and drafts:</strong> H-5 and
+						M-5. Limit the focus watchdog to removed rows and pause
+						auto-selection while editing.
+					</li>
+					<li>
+						<strong>Close private-window leaks:</strong> M-2, M-3,
+						M-10, M-11. Scope tag operations, use
+						<code>storage.session</code>, strip private tombstones,
+						and fix favicon requests.
+					</li>
+					<li>
+						<strong>Restore release and test confidence:</strong>
+						T-1 and T-2, then T-3 through T-5.
+					</li>
+					<li>
+						<strong
+							>Clear the remaining medium and low items</strong
+						>
+						in the order listed.
+					</li>
+				</ol>
+				<h2 id="judged-not-a-defect-or-needs-product-intent">
+					Judged not a defect or needs product intent
+				</h2>
+				<p>
+					<strong
+						>External links opened with an opener still inherit the
+						group.</strong
+					>
+					Reproduced: with tab 1 in a group, a non-active tab with
+					<code>openerTabId: 1</code> and URL
+					<code>https://external.example/</code> was placed under the
+					group after refresh. The current
+					<code>f1323df</code> behavior only keeps
+					external-application links out. If Ctrl+Click and
+					<code>target=_blank</code> links are meant to inherit, this
+					is intended. If external destinations must always stay at
+					the root, compare origins or apply the URL guard to
+					opener-hinted tabs. This is not counted in the 39 main
+					findings or the 13 appendix findings.
+				</p>
+				<h2 id="areas-checked-with-no-new-finding">
+					Areas checked with no new finding
+				</h2>
+				<ul>
+					<li>
+						The manifest requests only <code>tabs</code>,
+						<code>tabGroups</code>, <code>storage</code>, and
+						<code>sessions</code>. There are no host permissions, no
+						<code>externally_connectable</code> entry points, no
+						<code>eval</code>, no <code>innerHTML</code>, and no
+						remote code in the shipped sources.
+					</li>
+					<li>
+						<code>web-ext lint</code> currently reports zero issues.
+					</li>
+					<li>
+						Private URL tags, direct private tab tags, and private
+						trees from the issue #6 paths no longer reach normal
+						<code>PublicState</code>. The residual private metadata
+						paths are M-10.
+					</li>
+					<li>
+						Same-snapshot native group id changes are re-adopted.
+						The gap is only across snapshots, described in H-4.
+					</li>
+					<li>
+						The per-window command queue covers commands. The gap is
+						projection and settings paths, described in H-1.
+					</li>
+					<li>
+						The <code>dist</code> build is deterministic. The
+						release zip is not, described in T-3.
+					</li>
+					<li>
+						The demo reseed, Ctrl+T placement, external-link, and
+						single-selection fixes were manually verified in real
+						Firefox at this commit. The missing automated coverage
+						is T-9.
+					</li>
+				</ul>
+				<hr />
+				<h2 id="appendix-second-pass-platform-audit">
+					Appendix: second-pass platform audit
+				</h2>
+				<p>
+					<strong>Scope:</strong> <code>src/search</code>,
+					<code>src/options</code>, <code>src/shared</code>, manifest,
+					permissions, CSP, Vite and Vitest configuration,
+					<code>scripts/</code>, CI, release packaging, and the data
+					handling in those paths.
+				</p>
+				<p>
+					<strong>Method:</strong> read-only review plus temporary
+					harness tests that were removed afterward. Baseline
+					re-verified at <code>f1323df</code>: typecheck clean, 553
+					tests in 65 files pass, <code>web-ext lint</code> reports
+					zero errors and warnings, and
+					<code>npm audit --omit=dev</code> is clean.
+				</p>
+				<p>
+					These findings are additive and are not included in the
+					39-count summary above. P-1 expands L-7. P-11 extends M-11.
+				</p>
+				<div class="table-wrap">
+					<table>
+						<thead>
+							<tr>
+								<th>ID</th>
+								<th>Severity</th>
+								<th>Finding</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td>P-1</td>
+								<td>High</td>
+								<td>
+									Quick search silently drops every group
+									result
+								</td>
+							</tr>
+							<tr>
+								<td>P-2</td>
+								<td>Medium</td>
+								<td>
+									Quick search never highlights the matched
+									text
+								</td>
+							</tr>
+							<tr>
+								<td>P-3</td>
+								<td>Medium</td>
+								<td>Quick search has no all-windows control</td>
+							</tr>
+							<tr>
+								<td>P-4</td>
+								<td>High</td>
+								<td>
+									Options has no data import, export, or
+									clear-all
+								</td>
+							</tr>
+							<tr>
+								<td>P-5</td>
+								<td>Medium</td>
+								<td>
+									<code>unlimitedStorage</code> is missing and
+									corrupt-state backups grow forever
+								</td>
+							</tr>
+							<tr>
+								<td>P-6</td>
+								<td>Medium</td>
+								<td>
+									Quoted phrase queries are not matched as
+									phrases
+								</td>
+							</tr>
+							<tr>
+								<td>P-7</td>
+								<td>Medium</td>
+								<td>
+									The search index is rebuilt on every query
+								</td>
+							</tr>
+							<tr>
+								<td>P-8</td>
+								<td>Low</td>
+								<td>
+									Demo seed data ships in the production
+									bundle
+								</td>
+							</tr>
+							<tr>
+								<td>P-9</td>
+								<td>Low</td>
+								<td>
+									UI strings are not externalized for
+									translation
+								</td>
+							</tr>
+							<tr>
+								<td>P-10</td>
+								<td>Low</td>
+								<td>
+									Quick search listbox has no
+									active-descendant wiring
+								</td>
+							</tr>
+							<tr>
+								<td>P-11</td>
+								<td>Low</td>
+								<td>
+									Search ignores the
+									<code>showFavicons</code> setting
+								</td>
+							</tr>
+							<tr>
+								<td>P-12</td>
+								<td>Low</td>
+								<td>
+									The release zip includes production source
+									maps
+								</td>
+							</tr>
+							<tr>
+								<td>P-13</td>
+								<td>Low</td>
+								<td>
+									"Reset defaults" can overwrite settings
+									after a load failure
+								</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+				<h3 id="p-1-quick-search-silently-drops-every-group-result">
+					P-1. Quick search silently drops every group result
+				</h3>
+				<p class="sev sev-high"><span>Severity</span> <b>High</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:26-28</code>
+					(<code>isTabResult</code>),
+					<code>src/search/index.tsx:218</code>
+					(<code>setResults(matches.filter(isTabResult))</code>),
+					<code>src/core/search.ts:43-90</code> (group docs are
+					built), <code>src/core/search.ts:323-330</code> (<code
+						>searchState</code
+					>
+					returns them)
+				</p>
+				<p>
+					<strong>Impact:</strong> The background returns group
+					documents for <code>is:group</code> and for title, tag, and
+					group-path matches. The search page filters them all out, so
+					a group query renders "No tabs match". Spec FR-S1, section
+					9.10.4 (a matching group is shown with a descendant count),
+					section 11.5 (group rows use a folder icon), and U-SRCH-010
+					are unimplemented. L-7 is the selection-clamp symptom of
+					this larger omission.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Reproduced with a temporary
+					harness test: a valid group <code>SearchResult</code> was
+					returned by the fake background, the page rendered zero
+					<code>.qs-row</code> elements and showed "No tabs match".
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Render group results as
+					their own row kind with a descendant count, keep the
+					selection clamp based on the rendered list, and test
+					<code>is:group</code> through the search UI.
+				</p>
+				<h3 id="p-2-quick-search-never-highlights-the-matched-text">
+					P-2. Quick search never highlights the matched text
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:30-32</code>
+					(<code>resultLabel</code>),
+					<code>src/search/index.tsx:418-421</code> (plain title span)
+				</p>
+				<p>
+					<strong>Impact:</strong> Spec FR-S7 and section 11.5 require
+					the matched substring to be wrapped in
+					<code>&lt;mark&gt;</code>. Result rows render the title as
+					one plain string, so users cannot see why a fuzzy or tag
+					match was returned. This also weakens keyboard scanning of
+					long result lists.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace, no
+					<code>&lt;mark&gt;</code> element is produced anywhere in
+					<code>src/search</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Compute the matched ranges
+					from the parsed query and render them as
+					<code>&lt;mark&gt;</code> segments, or expose match data
+					from the background result.
+				</p>
+				<h3 id="p-3-quick-search-has-no-all-windows-control">
+					P-3. Quick search has no all-windows control
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:82-84</code> (read-only scope
+					signal), <code>src/search/index.tsx:334-335</code> (scope
+					only used for the placeholder),
+					<code>src/core/types.ts:270-275</code> (default
+					<code>scope: "window"</code>),
+					<code>src/options/index.tsx</code> (scope select lives only
+					in options)
+				</p>
+				<p>
+					<strong>Impact:</strong> Spec D5 and section 10.9 say quick
+					search covers every open tab across all windows, and FR-S6
+					repeats it. The search page never sends a scope, so the
+					background always uses <code>settings.search.scope</code>,
+					whose default is the current window. A user must leave quick
+					search and change options to search other windows. Results
+					also show no window label, so identical tabs from different
+					windows are indistinguishable.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace plus
+					<code>tests/review/search-scope-window.test.tsx</code>,
+					which asserts that the page never sends a
+					<code>scope</code> argument. That test codifies the
+					settings-only design, so this is a product decision that
+					conflicts with the spec.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add a scope toggle in the
+					search header and send <code>scope</code> with each query,
+					or change the default to <code>all-windows</code> and show a
+					window label in each row.
+				</p>
+				<h3 id="p-4-options-has-no-data-import-export-or-clear-all">
+					P-4. Options has no data import, export, or clear-all
+				</h3>
+				<p class="sev sev-high"><span>Severity</span> <b>High</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/options/index.tsx:44-137</code> (load, save, reset
+					only), <code>src/shared/messages.ts:13-36</code> (no data
+					command), no export or import code in <code>src/</code>
+				</p>
+				<p>
+					<strong>Impact:</strong> FR-D4, FR-D5, FR-D8, FR-SET4,
+					U-PERS-007 through U-PERS-010, and the v1 definition of done
+					all require JSON export, merge and replace import, and a
+					confirmed clear-all. Only "Keep local automatic backups" and
+					tombstone days are exposed. The automatic backups have no
+					restore UI. Combined with C-1 and H-3, a user whose saved
+					state is rejected or fails to persist has no in-product
+					recovery path, even though the review recommends export as
+					the mitigation.
+				</p>
+				<p>
+					<strong>Evidence:</strong> The command union has 23 commands
+					and none reads or writes a backup or export file.
+					<code>grep</code> for export or import in
+					<code>src/</code> returns only ES module syntax.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add
+					<code>data:export</code>, <code>data:import</code>,
+					<code>data:clear</code>, and
+					<code>data:listBackups</code> commands with schema
+					validation, size limits, a confirmation step, and a warning
+					that the file contains URLs and titles.
+				</p>
+				<h3
+					id="p-5-unlimitedstorage-is-missing-and-corrupt-state-backups-grow-forever"
+				>
+					P-5. <code>unlimitedStorage</code> is missing and
+					corrupt-state backups grow forever
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>public/manifest.json:16</code> (permissions),
+					<code>src/background/controller.ts:1170-1187</code>
+					(unbounded <code>.backup.&lt;timestamp&gt;</code> keys),
+					<code>src/background/controller.ts:85</code> (three
+					automatic backups),
+					<code>docs/TEST-PLAN.md:1107</code> (SEC-010 expects
+					<code>unlimitedStorage</code>)
+				</p>
+				<p>
+					<strong>Impact:</strong> The spec manifest and SEC-010 both
+					require <code>unlimitedStorage</code>. The extension keeps
+					the primary state, up to three full auto backups, and one
+					unbounded <code>.backup.&lt;timestamp&gt;</code> copy for
+					every corrupt or rejected load. Nothing prunes those
+					corrupt-state copies. Storage pressure is therefore both
+					more likely and harder to recover from, and the write
+					failure itself is unhandled (H-3).
+				</p>
+				<p>
+					<strong>Evidence:</strong> Manifest inspection and code
+					trace. <code>pruneAutoBackups</code> only matches the
+					<code>.autoBackup.</code> prefix.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add
+					<code>unlimitedStorage</code> to the manifest, cap and prune
+					the <code>.backup.</code> keys, and surface a quota error
+					with an export action (U-PERS-012).
+				</p>
+				<h3 id="p-6-quoted-phrase-queries-are-not-matched-as-phrases">
+					P-6. Quoted phrase queries are not matched as phrases
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/core/query-parser.ts:78-88</code> (<code
+						>tokenize</code
+					>
+					keeps quotes),
+					<code>src/core/query-parser.ts:110-114</code>
+					(<code>unquote</code>),
+					<code>src/core/search.ts:216-230</code> (<code
+						>getFreeText</code
+					>
+					joins words, MiniSearch uses
+					<code>combineWith: "AND"</code>)
+				</p>
+				<p>
+					<strong>Impact:</strong> Spec section 9.10.2 says a quoted
+					phrase matches as a phrase. <code>"alpha beta"</code> is
+					converted to the free text <code>alpha beta</code> and
+					searched with AND, so a document containing
+					<code>alpha long beta</code> also matches.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Reproduced with a temporary test:
+					two documents, <code>alpha beta guide</code> and
+					<code>alpha long beta</code>, both matched
+					<code>"alpha beta"</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Keep phrase terms distinct
+					and post-filter candidates by a contiguous title or URL
+					substring, or use MiniSearch's phrase support.
+				</p>
+				<h3 id="p-7-the-search-index-is-rebuilt-on-every-query">
+					P-7. The search index is rebuilt on every query
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/controller.ts:1077-1104</code> (<code
+						>commandSearch</code
+					>
+					calls <code>searchState</code>),
+					<code>src/core/search.ts:323-330</code> (<code
+						>searchState</code
+					>
+					builds a new index),
+					<code>src/core/search.ts:135-176</code>
+					(<code>createSearchIndex</code>)
+				</p>
+				<p>
+					<strong>Impact:</strong> Spec section 9.10.5 requires an
+					index built at startup and updated incrementally, and FR-S10
+					and NFR-2 budget under 50ms after the index is built. Every
+					keystroke (70ms debounce) now rebuilds a MiniSearch index
+					for every tab in scope on the background thread.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Temporary benchmark at 5,000 tabs
+					with no groups: 38.4, 40.7, 41.2, 42.5, and 45.6ms per
+					query. That is already near the 50ms budget before groups,
+					tags, or slower hardware.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Cache one index per revision
+					in the controller and invalidate it on state changes, or
+					maintain the index incrementally.
+				</p>
+				<h3 id="p-8-demo-seed-data-ships-in-the-production-bundle">
+					P-8. Demo seed data ships in the production bundle
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/index.ts:8-17</code> (unconditional
+					call), <code>src/background/demoSeed.ts</code> (30 example
+					tabs and groups), <code>dist/background.js</code> (contains
+					<code>app.slack.com</code>,
+					<code>github.com/torvalds</code>, and the seed marker)
+				</p>
+				<p>
+					<strong>Impact:</strong> <code>VITE_DEMO_SEED</code> gates
+					the behavior at runtime, but the module and its URL list are
+					still in the production bundle. SEC-004 expects the test
+					harness not to be present in the production manifest or
+					bundle. The risk is small while the flag is false, but a
+					demo build closes every existing tab in the last focused
+					window on first run, so shipping the code path invites an
+					accidental activation.
+				</p>
+				<p>
+					<strong>Evidence:</strong> <code>grep</code> of the
+					production <code>dist/background.js</code> finds all demo
+					URLs and <code>acgrouptree.demo.seeded.v1</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Guard the import with a
+					compile-time branch so Rollup removes it, or keep the demo
+					seed in a separate demo entry that the production manifest
+					never loads.
+				</p>
+				<h3 id="p-9-ui-strings-are-not-externalized-for-translation">
+					P-9. UI strings are not externalized for translation
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>public/manifest.json</code> (no
+					<code>default_locale</code>),
+					<code>_locales/en/</code> (empty), <code>src/sidebar</code>,
+					<code>src/search</code>, <code>src/options</code> (hardcoded
+					strings)
+				</p>
+				<p>
+					<strong>Impact:</strong> NFR-9 requires UI strings to be
+					externalized for future translation. There is no
+					<code>browser.i18n</code> use and no message catalog, so
+					localization requires editing every component.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Empty
+					<code>_locales/en</code> directory and no
+					<code>default_locale</code> key.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add
+					<code>default_locale</code> plus
+					<code>_locales/en/messages.json</code>, and move user-facing
+					strings to <code>browser.i18n.getMessage</code>.
+				</p>
+				<h3
+					id="p-10-quick-search-listbox-has-no-active-descendant-wiring"
+				>
+					P-10. Quick search listbox has no active-descendant wiring
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:376</code> (listbox),
+					<code>src/search/index.tsx:400-410</code> (option buttons),
+					<code>src/search/index.tsx:287-330</code> (arrow keys only
+					change <code>selected</code>)
+				</p>
+				<p>
+					<strong>Impact:</strong> Focus stays in the input,
+					<code>aria-selected</code> changes, but there is no
+					<code>aria-activedescendant</code>, no option
+					<code>id</code>, and no <code>aria-controls</code>. A screen
+					reader is not told which result is selected. The result
+					count and "No tabs match" text are not in a live region.
+					This weakens FR-U10 and FR-U11, though the test plan scopes
+					screen-reader QA out for the personal build.
+				</p>
+				<p><strong>Evidence:</strong> DOM inspection after render.</p>
+				<p>
+					<strong>Suggested fix:</strong> Add stable option ids,
+					<code>aria-activedescendant</code> on the input,
+					<code>aria-controls</code>, and a polite live region for the
+					count.
+				</p>
+				<h3 id="p-11-search-ignores-the-showfavicons-setting">
+					P-11. Search ignores the <code>showFavicons</code> setting
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:52-75</code> (<code
+						>ResultFavicon</code
+					>
+					always renders),
+					<code>src/search/index.tsx:169-175</code> (<code
+						>applySettings</code
+					>
+					only reads <code>showSearchHistory</code>)
+				</p>
+				<p>
+					<strong>Impact:</strong> M-11 documents that favicons make
+					remote requests. Users who disable
+					<code>appearance.showFavicons</code> to avoid that still
+					trigger the requests on every search result. The only
+					privacy control for the feature does not cover the page that
+					shows the most results.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace. Sidebar rows honor
+					the setting, search rows do not.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Pass
+					<code>showFavicons</code> into
+					<code>ResultFavicon</code> and fall back to
+					<code>PageIcon</code>, and add
+					<code>referrerpolicy="no-referrer"</code> as M-11
+					recommends.
+				</p>
+				<h3 id="p-12-the-release-zip-includes-production-source-maps">
+					P-12. The release zip includes production source maps
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>vite.config.ts:15</code> (<code>sourcemap: true</code
+					>), <code>package.json:24</code> (<code
+						>web-ext build --source-dir dist</code
+					>), <code>dist/*.js.map</code> and
+					<code>dist/chunks/*.map</code>
+				</p>
+				<p>
+					<strong>Impact:</strong> The packaged extension includes
+					five <code>.js.map</code> files with
+					<code>sourcesContent</code>, covering the extension source
+					and <code>node_modules/minisearch</code>. The maps add about
+					700KB uncompressed to the build and expose the full source
+					inside the add-on zip. The repository is public and the
+					source archive is published, so this is bloat and release
+					hygiene rather than a secret leak.
+				</p>
+				<p>
+					<strong>Evidence:</strong>
+					<code>unzip -l artifacts/ac-grouptree-1.0.2.zip</code> lists
+					every map.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Emit source maps only for
+					development, or exclude <code>**/*.map</code> from the
+					<code>web-ext build</code> input.
+				</p>
+				<h3
+					id="p-13-reset-defaults-can-overwrite-settings-after-a-load-failure"
+				>
+					P-13. "Reset defaults" can overwrite settings after a load
+					failure
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/options/index.tsx:129-135</code> (<code
+						>reset</code
+					>
+					sets settings and <code>loadState: "ready"</code>),
+					<code>src/options/index.tsx:232-240</code> (header buttons
+					always rendered),
+					<code>src/options/index.tsx:105-121</code>
+					(<code>save</code>)
+				</p>
+				<p>
+					<strong>Impact:</strong> When <code>state:get</code> fails,
+					the page shows the error and Retry, but "Reset defaults" is
+					still enabled. Clicking it manufactures a full default
+					settings object and enables Save, so a transient background
+					failure can end with valid stored settings replaced by
+					defaults without the user ever seeing their current values.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace. The reset path does
+					not check <code>loadState</code> or whether settings were
+					loaded.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Disable "Reset defaults" and
+					Save until a successful load, or require a separate
+					confirmation that names the loss.
+				</p>
+			</main>
+			<div class="footer">
+				Prepared 2026-12-10 against
+				<code>test/issue-6-regressions</code> at <code>f1323df</code>.
+				No production files were changed.
+			</div>
+		</div>
+		<script>
+			(() => {
+			  const toc = document.getElementById('toc');
+			  const heads = [...document.querySelectorAll('main h2')];
+			  if (!heads.length) { toc.remove(); return; }
+			  const title = document.createElement('h2');
+			  title.textContent = 'Contents';
+			  toc.appendChild(title);
+			  const ol = document.createElement('ol');
+			  toc.appendChild(ol);
+			  for (const h of heads) {
+			    const li = document.createElement('li');
+			    const a = document.createElement('a');
+			    a.href = '#' + h.id;
+			    a.textContent = h.textContent;
+			    li.appendChild(a);
+			    ol.appendChild(li);
+			  }
+			})();
+		</script>
+	</body>
+</html>

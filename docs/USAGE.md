@@ -93,16 +93,16 @@ details toggle.
 
 Right-click a tab row for a custom, keyboard-navigable menu:
 
-| Action | Behavior |
-| --- | --- |
-| **Pin tab / Unpin tab** | Toggles the native pinned state. Pinning can move the tab to the pinned root block. |
-| **Mute tab / Unmute tab** | Toggles native tab audio muting. |
-| **New tab in group** | Available for nested, unpinned tabs. Creates a new tab in the same group. |
-| **Add to group** | Opens the searchable group picker. |
-| **Add to new group** | Wraps the tab in a new group and focuses the group name field. |
-| **Remove from group** | Available for nested tabs. Moves the tab back to the root. |
-| **Tab details** | Selects the tab and opens the details panel. |
-| **Close tab** | Closes the native tab. Destructive actions are separated at the bottom. |
+| Action                    | Behavior                                                                            |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| **Pin tab / Unpin tab**   | Toggles the native pinned state. Pinning can move the tab to the pinned root block. |
+| **Mute tab / Unmute tab** | Toggles native tab audio muting.                                                    |
+| **New tab in group**      | Available for nested, unpinned tabs. Creates a new tab in the same group.           |
+| **Add to group**          | Opens the searchable group picker.                                                  |
+| **Add to new group**      | Wraps the tab in a new group and focuses the group name field.                      |
+| **Remove from group**     | Available for nested tabs. Moves the tab back to the root.                          |
+| **Tab details**           | Selects the tab and opens the details panel.                                        |
+| **Close tab**             | Closes the native tab. Destructive actions are separated at the bottom.             |
 
 Pinned tabs hide the grouping actions.
 
@@ -110,17 +110,17 @@ Pinned tabs hide the grouping actions.
 
 Right-click a group row:
 
-| Action | Behavior |
-| --- | --- |
-| **Edit group** | Opens details, selects the group, and focuses the group name field. |
-| **New tab in group** | Creates a new tab in this group. |
-| **New subgroup** | Creates a nested group and focuses its name field. |
-| **Collapse group / Expand group** | Toggles this group only. |
-| **Collapse all children** | Collapses every descendant group while keeping the selected group open. Shown when descendant groups exist. |
-| **Collapse all groups** | Collapses every group in the window. |
-| **Attach native sync / Detach native sync** | Available for top-level groups. Controls whether the group is projected to a native Firefox tab group. |
-| **Delete group, keep tabs** | Removes the group and promotes its tabs to the parent. |
-| **Delete group and close tabs** | Removes the group and closes every tab inside it. This is the final, danger-styled action. |
+| Action                                      | Behavior                                                                                                    |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Edit group**                              | Opens details, selects the group, and focuses the group name field.                                         |
+| **New tab in group**                        | Creates a new tab in this group.                                                                            |
+| **New subgroup**                            | Creates a nested group and focuses its name field.                                                          |
+| **Collapse group / Expand group**           | Toggles this group only.                                                                                    |
+| **Collapse all children**                   | Collapses every descendant group while keeping the selected group open. Shown when descendant groups exist. |
+| **Collapse all groups**                     | Collapses every group in the window.                                                                        |
+| **Attach native sync / Detach native sync** | Available for top-level groups. Controls whether the group is projected to a native Firefox tab group.      |
+| **Delete group, keep tabs**                 | Removes the group and promotes its tabs to the parent.                                                      |
+| **Delete group and close tabs**             | Removes the group and closes every tab inside it. This is the final, danger-styled action.                  |
 
 Menus support `ArrowUp`, `ArrowDown`, `Home`, `End`, `Enter`, and `Escape`.
 
@@ -201,32 +201,32 @@ through its group path.
 
 Controls:
 
-| Key | Action |
-| --- | --- |
-| `ArrowDown` / `ArrowUp` | Move through results |
-| `Enter` | Activate the selected result |
-| `Escape` | Close quick search |
+| Key                     | Action                       |
+| ----------------------- | ---------------------------- |
+| `ArrowDown` / `ArrowUp` | Move through results         |
+| `Enter`                 | Activate the selected result |
+| `Escape`                | Close quick search           |
 
 ### Query syntax
 
 Multiple positive terms are combined with AND. Prefix a term with `-` to
 exclude it. Use quotes for phrases with spaces.
 
-| Query | Meaning |
-| --- | --- |
-| `firefox` | Free text across titles, URLs, hosts, tags, and group paths |
-| `@work` | Effective tag match, including inherited group tags and URL tags |
-| `tag:work` | Same as `@work` |
-| `group:research` | Match a group title or group path |
-| `url:mozilla` | Match the tab URL |
-| `site:example.com` | Match the hostname, including subdomains |
-| `is:tab` | Only tabs. Quick search lists tabs only, so this is mainly useful for clarity |
-| `is:pinned` | Pinned tabs |
-| `is:active` | Active tab |
-| `is:unloaded` | Discarded or unloaded tabs |
-| `-@archive` | Exclude a tag |
-| `-site:example.com` | Exclude a site |
-| `"pull request" @work` | Phrase plus tag filter |
+| Query                  | Meaning                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| `firefox`              | Free text across titles, URLs, hosts, tags, and group paths                   |
+| `@work`                | Effective tag match, including inherited group tags and URL tags              |
+| `tag:work`             | Same as `@work`                                                               |
+| `group:research`       | Match a group title or group path                                             |
+| `url:mozilla`          | Match the tab URL                                                             |
+| `site:example.com`     | Match the hostname, including subdomains                                      |
+| `is:tab`               | Only tabs. Quick search lists tabs only, so this is mainly useful for clarity |
+| `is:pinned`            | Pinned tabs                                                                   |
+| `is:active`            | Active tab                                                                    |
+| `is:unloaded`          | Discarded or unloaded tabs                                                    |
+| `-@archive`            | Exclude a tag                                                                 |
+| `-site:example.com`    | Exclude a site                                                                |
+| `"pull request" @work` | Phrase plus tag filter                                                        |
 
 Examples:
 
@@ -239,16 +239,16 @@ group:research @frontend
 
 ## Keyboard shortcuts
 
-| Shortcut | Action |
-| --- | --- |
-| `Alt+Shift+T` | Open the AC-GroupTree sidebar |
-| `Ctrl+Alt+F` / `Command+Alt+F` | Open quick search |
-| `ArrowDown` / `ArrowUp` | Move selection in the sidebar |
-| `Home` / `End` | Jump to the first or last visible row |
-| `Enter` | Activate the selected tab or toggle the selected group |
-| `Escape` | Clear the sidebar selection or close a menu |
-| `ArrowUp` / `ArrowDown` / `Home` / `End` | Navigate an open context menu |
-| `Enter` | Run the focused context menu item |
+| Shortcut                                 | Action                                                 |
+| ---------------------------------------- | ------------------------------------------------------ |
+| `Alt+Shift+T`                            | Open the AC-GroupTree sidebar                          |
+| `Ctrl+Alt+F` / `Command+Alt+F`           | Open quick search                                      |
+| `ArrowDown` / `ArrowUp`                  | Move selection in the sidebar                          |
+| `Home` / `End`                           | Jump to the first or last visible row                  |
+| `Enter`                                  | Activate the selected tab or toggle the selected group |
+| `Escape`                                 | Clear the sidebar selection or close a menu            |
+| `ArrowUp` / `ArrowDown` / `Home` / `End` | Navigate an open context menu                          |
+| `Enter`                                  | Run the focused context menu item                      |
 
 ## Native group behavior
 

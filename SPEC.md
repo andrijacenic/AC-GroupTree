@@ -2,15 +2,15 @@
 
 **Recursive tab groups, tags, and search for Firefox**
 
-| Field | Value |
-| --- | --- |
-| Status | Draft v0.3 |
-| Date | 2026-12-05 |
-| Working name | AC-GroupTree |
-| Target browser | Firefox 161+ desktop. Tested on 161.0 release and 162.0b5 Developer Edition. |
-| Extension platform | Manifest V3 |
-| Primary UI | Firefox sidebar, optionally used as a full vertical tab strip |
-| Repository | `/home/andrijacenic/Documents/Development/TabExtention` |
+| Field              | Value                                                                        |
+| ------------------ | ---------------------------------------------------------------------------- |
+| Status             | Draft v0.3                                                                   |
+| Date               | 2026-12-05                                                                   |
+| Working name       | AC-GroupTree                                                                 |
+| Target browser     | Firefox 161+ desktop. Tested on 161.0 release and 162.0b5 Developer Edition. |
+| Extension platform | Manifest V3                                                                  |
+| Primary UI         | Firefox sidebar, optionally used as a full vertical tab strip                |
+| Repository         | `/home/andrijacenic/Documents/Development/TabExtention`                      |
 
 ---
 
@@ -18,19 +18,19 @@
 
 These decisions shape the product. D1-D11 are accepted.
 
-| # | Decision | Accepted decision | Why it matters |
-| --- | --- | --- | --- |
-| D1 | How native groups map to the recursive tree | Top-level tree groups are real native tab groups. Nested groups are extension-owned and shown in the sidebar. | This is the only design that preserves native group behaviour while allowing true recursion. |
-| D2 | Primary tree surface | Firefox sidebar, with optional toolbar popup for quick search later. | WebExtensions cannot render inside the native tab strip. |
-| D3 | Primary tab surface | AC-GroupTree is the vertical tab surface. While its sidebar is open it replaces Firefox's native vertical tab strip, activates tabs on a single click, and opens at 200px. The panel stays user-resizable. | The extension cannot draw inside or hide browser chrome. `userChrome.css` is the supported path for the replacement. |
-| D4 | Tab tag scope | Tab instance by default, with an option to apply the tag to every tab with the same URL. | Tab-instance tags follow the user's mental model and survive restore through the sessions API. |
-| D5 | Search scope | Current window by default, with a "search all windows" toggle. | Keeps the common case fast and predictable. |
-| D6 | Visual language | Match Firefox 161 Nova by default, with a Classic appearance option. | The installed Firefox uses Nova design tokens. |
-| D7 | Private browsing | Tree works in memory. Nothing from private windows is written to `storage.local`. | Avoids accidental persistence of private browsing data. |
-| D8 | Native group deleted outside AC-GroupTree | Keep the extension group as a virtual folder with a "not in tab strip" badge. | Prevents silent loss of nested structure. |
-| D9 | Distribution | Public AMO release. GPL-3.0-only. | First listed release is `1.0.0`, with the source repository public at release. |
-| D10 | Framework | SolidJS + TypeScript 7 + Vite, Vitest, `@solidjs/testing-library`, fast-check, Selenium for end-to-end tests. | Fine-grained reactivity suits a dense sidebar, the runtime is small, and the stack stays fully typed and testable. |
-| D11 | Activation mode | Vertical-tabs only. AC-GroupTree is active only when Firefox's native vertical tabs are enabled. With horizontal tabs, the AC-GroupTree panel is hidden and native horizontal tabs remain. | The product replaces the native vertical tab surface rather than acting as a companion in every layout. WebExtensions cannot read the `sidebar.verticalTabs` pref, so the userChrome block enforces the visual on/off state. |
+| #   | Decision                                    | Accepted decision                                                                                                                                                                                          | Why it matters                                                                                                                                                                                                               |
+| --- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | How native groups map to the recursive tree | Top-level tree groups are real native tab groups. Nested groups are extension-owned and shown in the sidebar.                                                                                              | This is the only design that preserves native group behaviour while allowing true recursion.                                                                                                                                 |
+| D2  | Primary tree surface                        | Firefox sidebar, with optional toolbar popup for quick search later.                                                                                                                                       | WebExtensions cannot render inside the native tab strip.                                                                                                                                                                     |
+| D3  | Primary tab surface                         | AC-GroupTree is the vertical tab surface. While its sidebar is open it replaces Firefox's native vertical tab strip, activates tabs on a single click, and opens at 200px. The panel stays user-resizable. | The extension cannot draw inside or hide browser chrome. `userChrome.css` is the supported path for the replacement.                                                                                                         |
+| D4  | Tab tag scope                               | Tab instance by default, with an option to apply the tag to every tab with the same URL.                                                                                                                   | Tab-instance tags follow the user's mental model and survive restore through the sessions API.                                                                                                                               |
+| D5  | Search scope                                | Current window by default, with a "search all windows" toggle.                                                                                                                                             | Keeps the common case fast and predictable.                                                                                                                                                                                  |
+| D6  | Visual language                             | Match Firefox 161 Nova by default, with a Classic appearance option.                                                                                                                                       | The installed Firefox uses Nova design tokens.                                                                                                                                                                               |
+| D7  | Private browsing                            | Tree works in memory. Nothing from private windows is written to `storage.local`.                                                                                                                          | Avoids accidental persistence of private browsing data.                                                                                                                                                                      |
+| D8  | Native group deleted outside AC-GroupTree   | Keep the extension group as a virtual folder with a "not in tab strip" badge.                                                                                                                              | Prevents silent loss of nested structure.                                                                                                                                                                                    |
+| D9  | Distribution                                | Public AMO release. GPL-3.0-only.                                                                                                                                                                          | First listed release is `1.0.0`, with the source repository public at release.                                                                                                                                               |
+| D10 | Framework                                   | SolidJS + TypeScript 7 + Vite, Vitest, `@solidjs/testing-library`, fast-check, Selenium for end-to-end tests.                                                                                              | Fine-grained reactivity suits a dense sidebar, the runtime is small, and the stack stays fully typed and testable.                                                                                                           |
+| D11 | Activation mode                             | Vertical-tabs only. AC-GroupTree is active only when Firefox's native vertical tabs are enabled. With horizontal tabs, the AC-GroupTree panel is hidden and native horizontal tabs remain.                 | The product replaces the native vertical tab surface rather than acting as a companion in every layout. WebExtensions cannot read the `sidebar.verticalTabs` pref, so the userChrome block enforces the visual on/off state. |
 
 The M0 feasibility spike is complete. It validated session persistence and the
 native vertical-tab surface, and it corrected the earlier assumption that
@@ -112,20 +112,20 @@ These are explicitly out of scope for the first release.
 
 ## 5. Terminology
 
-| Term | Meaning |
-| --- | --- |
-| **Native group** | A Firefox tab group created through `tabs.group` or the Firefox UI. It has a numeric `groupId` that is valid for the current browser session. |
-| **Tree group** | A AC-GroupTree group node. It has a stable string ID and may contain tabs and other tree groups. |
-| **Top-level group** | A tree group whose parent is the window root. Non-empty top-level groups are projected to native groups by default. |
-| **Nested group** | A tree group with a parent group. It exists only in AC-GroupTree unless the user enables leaf projection in a future release. |
-| **Virtual group** | A tree group with no current native group. This happens when the group is empty, nested, or has been detached from the tab strip. |
-| **Projection** | The mapping from the tree to the native tab strip: which tabs belong to which native group and in what order. |
-| **Tab UUID** | A stable identifier stored on a tab through `sessions.setTabValue`. It survives close and restore. |
-| **Window key** | A stable identifier for a browser window, stored through `sessions.setWindowValue`. |
-| **Tag scope** | Whether a tag applies to one tab instance or to every tab with the same normalized URL. |
-| **Inherited tags** | Tags shown on a node because an ancestor group or the same URL carries them. |
-| **Reconciliation** | The process that compares the extension tree with the current browser tabs and native groups and resolves differences. |
-| **Echo suppression** | Ignoring browser events that were caused by the extension's own native operations. |
+| Term                 | Meaning                                                                                                                                       |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Native group**     | A Firefox tab group created through `tabs.group` or the Firefox UI. It has a numeric `groupId` that is valid for the current browser session. |
+| **Tree group**       | A AC-GroupTree group node. It has a stable string ID and may contain tabs and other tree groups.                                              |
+| **Top-level group**  | A tree group whose parent is the window root. Non-empty top-level groups are projected to native groups by default.                           |
+| **Nested group**     | A tree group with a parent group. It exists only in AC-GroupTree unless the user enables leaf projection in a future release.                 |
+| **Virtual group**    | A tree group with no current native group. This happens when the group is empty, nested, or has been detached from the tab strip.             |
+| **Projection**       | The mapping from the tree to the native tab strip: which tabs belong to which native group and in what order.                                 |
+| **Tab UUID**         | A stable identifier stored on a tab through `sessions.setTabValue`. It survives close and restore.                                            |
+| **Window key**       | A stable identifier for a browser window, stored through `sessions.setWindowValue`.                                                           |
+| **Tag scope**        | Whether a tag applies to one tab instance or to every tab with the same normalized URL.                                                       |
+| **Inherited tags**   | Tags shown on a node because an ancestor group or the same URL carries them.                                                                  |
+| **Reconciliation**   | The process that compares the extension tree with the current browser tabs and native groups and resolves differences.                        |
+| **Echo suppression** | Ignoring browser events that were caused by the extension's own native operations.                                                            |
 
 ---
 
@@ -135,28 +135,28 @@ These are explicitly out of scope for the first release.
 
 The following table is based on Firefox 161, the installed browser, and the MDN WebExtension documentation. The API schemas were inspected directly in `/usr/lib/firefox/browser/omni.ja` and `/usr/lib/firefox/omni.ja`.
 
-| Capability | Available | Details |
-| --- | --- | --- |
-| Read tabs, titles, URLs, favicons | Yes | Requires the `tabs` permission. |
-| Create a native tab group | Yes | `browser.tabs.group({ tabIds, createProperties })`. |
-| Add tabs to an existing native group | Yes | `browser.tabs.group({ groupId, tabIds })`. |
-| Remove tabs from a native group | Yes | `browser.tabs.ungroup(tabIds)`. |
-| Read and update native groups | Yes | `browser.tabGroups.get`, `query`, `update`, `move`. Requires the `tabGroups` permission. |
-| Create or delete a native group directly | No | Groups are created by grouping tabs and removed when the last tab leaves. |
-| Nest native groups | No | The `tabGroups.TabGroup` type has `collapsed`, `color`, `id`, `title`, and `windowId`. It has no `parentId`. |
-| Detect a tab changing group | Yes | `tabs.onUpdated` includes `changeInfo.groupId`. `tabGroups` events also fire. |
-| Detect native group order changes | Yes | `tabGroups.onMoved`. |
-| Render inside the native tab strip | No | Extensions cannot modify browser chrome. |
-| Style or hide the native tab strip | No | Requires unsupported `userChrome.css`. |
-| Add a sidebar | Yes | `sidebar_action` manifest key and `sidebarAction` API. |
-| Show native vertical tabs and an extension sidebar at once | Yes | In the revamped sidebar, the native vertical tab strip stays in the main column and one tool panel opens beside it. Opening another tool replaces that tool panel, not the native tab strip. |
-| Detect native tab orientation | No | No public API exposes whether tabs are horizontal or vertical. |
-| Persist per-tab data across restore | Yes | `sessions.setTabValue` and `sessions.getTabValue`. The sessions documentation explicitly mentions tab grouping as a use case. |
-| Read the active theme | Yes | `theme.getCurrent()` and `theme.onUpdated` without the `theme` permission. |
-| Add a native tab context menu item | Yes | `menus` with context `"tab"`. |
-| Add a native tab group context menu item | No | `menus.ContextType` has no `tab_group` value. Group actions live in the AC-GroupTree UI. |
-| Hide tabs | Yes, with `tabHide` | Pinned tabs, active tabs, and tabs sharing media cannot be hidden. Not used in v1. |
-| Change vertical tabs programmatically | No | The preference is `sidebar.verticalTabs`, but extensions cannot write browser preferences. |
+| Capability                                                 | Available           | Details                                                                                                                                                                                      |
+| ---------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read tabs, titles, URLs, favicons                          | Yes                 | Requires the `tabs` permission.                                                                                                                                                              |
+| Create a native tab group                                  | Yes                 | `browser.tabs.group({ tabIds, createProperties })`.                                                                                                                                          |
+| Add tabs to an existing native group                       | Yes                 | `browser.tabs.group({ groupId, tabIds })`.                                                                                                                                                   |
+| Remove tabs from a native group                            | Yes                 | `browser.tabs.ungroup(tabIds)`.                                                                                                                                                              |
+| Read and update native groups                              | Yes                 | `browser.tabGroups.get`, `query`, `update`, `move`. Requires the `tabGroups` permission.                                                                                                     |
+| Create or delete a native group directly                   | No                  | Groups are created by grouping tabs and removed when the last tab leaves.                                                                                                                    |
+| Nest native groups                                         | No                  | The `tabGroups.TabGroup` type has `collapsed`, `color`, `id`, `title`, and `windowId`. It has no `parentId`.                                                                                 |
+| Detect a tab changing group                                | Yes                 | `tabs.onUpdated` includes `changeInfo.groupId`. `tabGroups` events also fire.                                                                                                                |
+| Detect native group order changes                          | Yes                 | `tabGroups.onMoved`.                                                                                                                                                                         |
+| Render inside the native tab strip                         | No                  | Extensions cannot modify browser chrome.                                                                                                                                                     |
+| Style or hide the native tab strip                         | No                  | Requires unsupported `userChrome.css`.                                                                                                                                                       |
+| Add a sidebar                                              | Yes                 | `sidebar_action` manifest key and `sidebarAction` API.                                                                                                                                       |
+| Show native vertical tabs and an extension sidebar at once | Yes                 | In the revamped sidebar, the native vertical tab strip stays in the main column and one tool panel opens beside it. Opening another tool replaces that tool panel, not the native tab strip. |
+| Detect native tab orientation                              | No                  | No public API exposes whether tabs are horizontal or vertical.                                                                                                                               |
+| Persist per-tab data across restore                        | Yes                 | `sessions.setTabValue` and `sessions.getTabValue`. The sessions documentation explicitly mentions tab grouping as a use case.                                                                |
+| Read the active theme                                      | Yes                 | `theme.getCurrent()` and `theme.onUpdated` without the `theme` permission.                                                                                                                   |
+| Add a native tab context menu item                         | Yes                 | `menus` with context `"tab"`.                                                                                                                                                                |
+| Add a native tab group context menu item                   | No                  | `menus.ContextType` has no `tab_group` value. Group actions live in the AC-GroupTree UI.                                                                                                     |
+| Hide tabs                                                  | Yes, with `tabHide` | Pinned tabs, active tabs, and tabs sharing media cannot be hidden. Not used in v1.                                                                                                           |
+| Change vertical tabs programmatically                      | No                  | The preference is `sidebar.verticalTabs`, but extensions cannot write browser preferences.                                                                                                   |
 
 ### 6.2 The central constraint
 
@@ -355,18 +355,18 @@ remains an explicit userChrome setup step.
 
 ### Option comparison
 
-| Criterion | A: Sidebar + top-level projection | B: All-virtual | C: Flat path labels | D: Full replacement |
-| --- | --- | --- | --- | --- |
-| True recursive groups | Yes | Yes | No | Yes |
-| Native strip grouping | Top-level only | Optional or none | Flat only | Hidden or optional |
-| Native look and feel | High | Medium | High | High |
-| Tags and search | Yes | Yes | Partial | Yes |
-| Horizontal native tabs | Yes | Yes | Yes | Duplicate UI |
-| Vertical native tabs | Side-by-side panel | Side-by-side panel | Native only | Side-by-side or hidden |
-| Native sync complexity | High | Low | Low | Medium |
-| Data-loss risk on uninstall | Nested metadata lost | All groups lost | Low | All groups lost |
-| Effort | Medium-high | Medium | Low | High |
-| Recommendation | **Yes** | Fallback | No | Future |
+| Criterion                   | A: Sidebar + top-level projection | B: All-virtual     | C: Flat path labels | D: Full replacement    |
+| --------------------------- | --------------------------------- | ------------------ | ------------------- | ---------------------- |
+| True recursive groups       | Yes                               | Yes                | No                  | Yes                    |
+| Native strip grouping       | Top-level only                    | Optional or none   | Flat only           | Hidden or optional     |
+| Native look and feel        | High                              | Medium             | High                | High                   |
+| Tags and search             | Yes                               | Yes                | Partial             | Yes                    |
+| Horizontal native tabs      | Yes                               | Yes                | Yes                 | Duplicate UI           |
+| Vertical native tabs        | Side-by-side panel                | Side-by-side panel | Native only         | Side-by-side or hidden |
+| Native sync complexity      | High                              | Low                | Low                 | Medium                 |
+| Data-loss risk on uninstall | Nested metadata lost              | All groups lost    | Low                 | All groups lost        |
+| Effort                      | Medium-high                       | Medium             | Low                 | High                   |
+| Recommendation              | **Yes**                           | Fallback           | No                  | Future                 |
 
 ### Recommended path
 
@@ -430,14 +430,14 @@ Native drag and drop inside a projected top-level group cannot express nested bo
 
 ### 8.3 UI surfaces
 
-| Surface | Purpose | Priority |
-| --- | --- | --- |
-| Sidebar | Primary recursive tree, tags, search, group editing | P0 |
-| Options page | Appearance, sync behaviour, tag management, data import/export | P0 |
-| Toolbar button | Toggle sidebar | P0 |
-| Command palette / toolbar popup | Quick search from anywhere | P1 |
-| Full-page dashboard | Large tree overview, backup, diagnostics | P2 |
-| Native tab context menu | "Add tag", "Move to group", "New subgroup" | P1 |
+| Surface                         | Purpose                                                        | Priority |
+| ------------------------------- | -------------------------------------------------------------- | -------- |
+| Sidebar                         | Primary recursive tree, tags, search, group editing            | P0       |
+| Options page                    | Appearance, sync behaviour, tag management, data import/export | P0       |
+| Toolbar button                  | Toggle sidebar                                                 | P0       |
+| Command palette / toolbar popup | Quick search from anywhere                                     | P1       |
+| Full-page dashboard             | Large tree overview, backup, diagnostics                       | P2       |
+| Native tab context menu         | "Add tag", "Move to group", "New subgroup"                     | P1       |
 
 ### 8.4 Horizontal native tabs
 
@@ -612,69 +612,76 @@ src/
 
 ```ts
 type GroupColor =
-  | "blue" | "cyan" | "gray" | "green" | "orange"
-  | "pink" | "purple" | "red" | "yellow";
+	| "blue"
+	| "cyan"
+	| "gray"
+	| "green"
+	| "orange"
+	| "pink"
+	| "purple"
+	| "red"
+	| "yellow";
 
 interface GroupNode {
-  kind: "group";
-  id: NodeId;
-  windowKey: string;
-  parentId: NodeId | null;
-  children: NodeId[];
-  title: string;
-  color: GroupColor;
-  collapsed: boolean;
-  tags: string[];
-  nativeGroupId: number | null;   // runtime only
-  detached: boolean;              // native group was removed outside AC-GroupTree
-  createdAt: number;
-  updatedAt: number;
-  revision: number;
+	kind: "group";
+	id: NodeId;
+	windowKey: string;
+	parentId: NodeId | null;
+	children: NodeId[];
+	title: string;
+	color: GroupColor;
+	collapsed: boolean;
+	tags: string[];
+	nativeGroupId: number | null; // runtime only
+	detached: boolean; // native group was removed outside AC-GroupTree
+	createdAt: number;
+	updatedAt: number;
+	revision: number;
 }
 
 interface TabNode {
-  kind: "tab";
-  id: NodeId;                     // stable tab UUID
-  windowKey: string;
-  parentId: NodeId | null;
-  tabId: number;                  // runtime only
-  url: string;
-  title: string;
-  favIconUrl: string;
-  pinned: boolean;
-  splitViewId: number | null;
-  cookieStoreId: string;
-  tags: string[];
-  tagScope: "tab" | "url";
-  createdAt: number;
-  updatedAt: number;
-  revision: number;
+	kind: "tab";
+	id: NodeId; // stable tab UUID
+	windowKey: string;
+	parentId: NodeId | null;
+	tabId: number; // runtime only
+	url: string;
+	title: string;
+	favIconUrl: string;
+	pinned: boolean;
+	splitViewId: number | null;
+	cookieStoreId: string;
+	tags: string[];
+	tagScope: "tab" | "url";
+	createdAt: number;
+	updatedAt: number;
+	revision: number;
 }
 
 interface WindowTree {
-  windowKey: string;
-  windowId: number;               // runtime only
-  root: NodeId[];
-  nodes: Record<NodeId, GroupNode | TabNode>;
-  nativeGroupMap: Record<number, NodeId>; // runtime only
-  revision: number;
+	windowKey: string;
+	windowId: number; // runtime only
+	root: NodeId[];
+	nodes: Record<NodeId, GroupNode | TabNode>;
+	nativeGroupMap: Record<number, NodeId>; // runtime only
+	revision: number;
 }
 
 interface TagMeta {
-  name: string;
-  color: string | null;
-  createdAt: number;
-  updatedAt: number;
+	name: string;
+	color: string | null;
+	createdAt: number;
+	updatedAt: number;
 }
 
 interface AppState {
-  schemaVersion: number;
-  revision: number;
-  windows: Record<string, WindowTree>;
-  urlTags: Record<string, { tags: string[]; updatedAt: number }>;
-  tagRegistry: Record<string, TagMeta>;
-  settings: Settings;
-  tombstones: Record<string, { deletedAt: number; groupId: NodeId | null }>;
+	schemaVersion: number;
+	revision: number;
+	windows: Record<string, WindowTree>;
+	urlTags: Record<string, { tags: string[]; updatedAt: number }>;
+	tagRegistry: Record<string, TagMeta>;
+	settings: Settings;
+	tombstones: Record<string, { deletedAt: number; groupId: NodeId | null }>;
 }
 ```
 
@@ -806,10 +813,10 @@ The reconciler runs after native events and after extension commands. It has two
 5. Attach tabs by `sessions.getTabValue(tabId, "acgrouptree.tab")` UUID.
 6. For tabs without a UUID, match by URL, title, and position fingerprint, or create a new root tab.
 7. Match native groups to top-level tree groups by:
-   - Stored native group ID from the same session, if still valid.
-   - Tab UUID set overlap (Jaccard similarity).
-   - Title and colour.
-   - Position in the native strip.
+    - Stored native group ID from the same session, if still valid.
+    - Tab UUID set overlap (Jaccard similarity).
+    - Title and colour.
+    - Position in the native strip.
 8. Adopt unmatched native groups as new top-level tree groups.
 9. Keep unmatched tree groups as virtual folders.
 10. Run projection to repair gaps.
@@ -821,15 +828,15 @@ If matching confidence is low, the sidebar shows a repair banner with options: "
 
 `storage.local` keys:
 
-| Key | Value |
-| --- | --- |
-| `acgrouptree.schema` | Schema version and migration metadata |
-| `acgrouptree.settings` | User settings |
-| `acgrouptree.window.<windowKey>` | Serialized `WindowTree` without runtime fields |
-| `acgrouptree.urlTags` | URL keys to tag arrays |
-| `acgrouptree.tagRegistry` | Tag metadata |
-| `acgrouptree.tombstones` | Closed tab UUIDs and their last group, for restore and cleanup |
-| `acgrouptree.backup.<timestamp>` | Automatic backup before migration |
+| Key                              | Value                                                          |
+| -------------------------------- | -------------------------------------------------------------- |
+| `acgrouptree.schema`             | Schema version and migration metadata                          |
+| `acgrouptree.settings`           | User settings                                                  |
+| `acgrouptree.window.<windowKey>` | Serialized `WindowTree` without runtime fields                 |
+| `acgrouptree.urlTags`            | URL keys to tag arrays                                         |
+| `acgrouptree.tagRegistry`        | Tag metadata                                                   |
+| `acgrouptree.tombstones`         | Closed tab UUIDs and their last group, for restore and cleanup |
+| `acgrouptree.backup.<timestamp>` | Automatic backup before migration                              |
 
 Writes are coalesced. A single `storage.local.set` call writes all changed keys. The write is debounced by 250ms and flushed on `runtime.onSuspend` and on sidebar disconnect.
 
@@ -839,45 +846,45 @@ Example persisted window:
 
 ```json
 {
-  "schemaVersion": 1,
-  "windowKey": "0b6f2f0a-7d4a-4f0e-9f7a-6c2e5d7b9a11",
-  "root": ["g-work", "t-loose"],
-  "nodes": {
-    "g-work": {
-      "kind": "group",
-      "id": "g-work",
-      "parentId": null,
-      "children": ["t-jira", "g-alpha", "g-beta"],
-      "title": "Work",
-      "color": "blue",
-      "collapsed": false,
-      "tags": ["work"],
-      "createdAt": 1764931200000,
-      "updatedAt": 1764931200000
-    },
-    "g-alpha": {
-      "kind": "group",
-      "id": "g-alpha",
-      "parentId": "g-work",
-      "children": ["t-design", "t-pr"],
-      "title": "Project Alpha",
-      "color": "purple",
-      "collapsed": false,
-      "tags": ["project/alpha"],
-      "createdAt": 1764931200000,
-      "updatedAt": 1764931200000
-    },
-    "t-jira": {
-      "kind": "tab",
-      "id": "t-jira",
-      "parentId": "g-work",
-      "url": "https://example.atlassian.net/browse/ABC-1",
-      "title": "ABC-1 Board",
-      "tags": ["urgent"],
-      "createdAt": 1764931200000,
-      "updatedAt": 1764931200000
-    }
-  }
+	"schemaVersion": 1,
+	"windowKey": "0b6f2f0a-7d4a-4f0e-9f7a-6c2e5d7b9a11",
+	"root": ["g-work", "t-loose"],
+	"nodes": {
+		"g-work": {
+			"kind": "group",
+			"id": "g-work",
+			"parentId": null,
+			"children": ["t-jira", "g-alpha", "g-beta"],
+			"title": "Work",
+			"color": "blue",
+			"collapsed": false,
+			"tags": ["work"],
+			"createdAt": 1764931200000,
+			"updatedAt": 1764931200000
+		},
+		"g-alpha": {
+			"kind": "group",
+			"id": "g-alpha",
+			"parentId": "g-work",
+			"children": ["t-design", "t-pr"],
+			"title": "Project Alpha",
+			"color": "purple",
+			"collapsed": false,
+			"tags": ["project/alpha"],
+			"createdAt": 1764931200000,
+			"updatedAt": 1764931200000
+		},
+		"t-jira": {
+			"kind": "tab",
+			"id": "t-jira",
+			"parentId": "g-work",
+			"url": "https://example.atlassian.net/browse/ABC-1",
+			"title": "ABC-1 Board",
+			"tags": ["urgent"],
+			"createdAt": 1764931200000,
+			"updatedAt": 1764931200000
+		}
+	}
 }
 ```
 
@@ -887,9 +894,9 @@ On tab creation, adoption, or rename:
 
 ```ts
 await browser.sessions.setTabValue(tabId, "acgrouptree.tab", {
-  v: 1,
-  id: tabNode.id,
-  windowKey,
+	v: 1,
+	id: tabNode.id,
+	windowKey,
 });
 ```
 
@@ -897,8 +904,8 @@ On window creation:
 
 ```ts
 await browser.sessions.setWindowValue(windowId, "acgrouptree.window", {
-  v: 1,
-  windowKey,
+	v: 1,
+	windowKey,
 });
 ```
 
@@ -1042,20 +1049,20 @@ site:github.com -@done
 
 Suggested weights:
 
-| Match | Score |
-| --- | --- |
-| Exact title match | 100 |
-| Title prefix | 80 |
-| Exact tag | 70 |
-| Group path exact | 60 |
-| Title token | 50 |
-| URL prefix | 40 |
-| Fuzzy token | 20 to 35 |
-| Group tag exact | 55 |
-| Active tab | +15 |
-| Current window | +10 |
-| Pinned tab | +5 |
-| Recently used | +0 to 10 |
+| Match             | Score    |
+| ----------------- | -------- |
+| Exact title match | 100      |
+| Title prefix      | 80       |
+| Exact tag         | 70       |
+| Group path exact  | 60       |
+| Title token       | 50       |
+| URL prefix        | 40       |
+| Fuzzy token       | 20 to 35 |
+| Group tag exact   | 55       |
+| Active tab        | +15      |
+| Current window    | +10      |
+| Pinned tab        | +5       |
+| Recently used     | +0 to 10 |
 
 Ties are broken by group path, then title, using `Intl.Collator`.
 
@@ -1180,9 +1187,9 @@ This rule is deterministic and tested. The UI notes that nested reordering is be
 
 - **Close tab:** calls `tabs.remove`. The tab disappears from the tree. A tombstone keeps its UUID for 30 days.
 - **Close group:** shows a confirmation if the group contains more than 10 tabs. The dialog offers:
-  - Close tabs and delete group.
-  - Delete group but keep tabs (move tabs to the parent).
-  - Cancel.
+    - Close tabs and delete group.
+    - Delete group but keep tabs (move tabs to the parent).
+    - Cancel.
 - **Delete empty group:** immediate, with undo.
 - **Delete group with children:** confirmation. Children can be promoted to the parent or deleted with the group.
 - **Closing the last tab in a group:** the native group disappears. The tree group remains as a virtual folder. The sidebar shows "empty" and a "not in tab strip" badge if it is top-level.
@@ -1239,24 +1246,24 @@ This rule is deterministic and tested. The UI notes that nested reordering is be
 
 ### 10.10 Keyboard map
 
-| Shortcut | Action |
-| --- | --- |
-| `ArrowDown` / `ArrowUp` | Move focus |
-| `ArrowRight` | Expand group or move into first child |
-| `ArrowLeft` | Collapse group or move to parent |
-| `Home` / `End` | First or last visible row |
-| `Enter` | Activate tab or toggle group |
-| `Space` | Toggle selection |
-| `Shift+Arrow` | Extend selection |
-| `Ctrl/Cmd+Click` | Toggle selection |
-| `F2` | Rename group |
-| `Delete` | Close selected tabs or delete selected empty group |
-| `Escape` | Clear selection or cancel drag |
-| `Ctrl/Cmd+Z` | Undo |
-| `Ctrl/Cmd+Shift+Z` | Redo |
-| `Ctrl/Cmd+Shift+N` | New group from selection, provisional |
-| `Ctrl+Alt+F` | Open quick search |
-| `Alt+Shift+T` | Open AC-GroupTree sidebar, provisional global command |
+| Shortcut                | Action                                                |
+| ----------------------- | ----------------------------------------------------- |
+| `ArrowDown` / `ArrowUp` | Move focus                                            |
+| `ArrowRight`            | Expand group or move into first child                 |
+| `ArrowLeft`             | Collapse group or move to parent                      |
+| `Home` / `End`          | First or last visible row                             |
+| `Enter`                 | Activate tab or toggle group                          |
+| `Space`                 | Toggle selection                                      |
+| `Shift+Arrow`           | Extend selection                                      |
+| `Ctrl/Cmd+Click`        | Toggle selection                                      |
+| `F2`                    | Rename group                                          |
+| `Delete`                | Close selected tabs or delete selected empty group    |
+| `Escape`                | Clear selection or cancel drag                        |
+| `Ctrl/Cmd+Z`            | Undo                                                  |
+| `Ctrl/Cmd+Shift+Z`      | Redo                                                  |
+| `Ctrl/Cmd+Shift+N`      | New group from selection, provisional                 |
+| `Ctrl+Alt+F`            | Open quick search                                     |
+| `Alt+Shift+T`           | Open AC-GroupTree sidebar, provisional global command |
 
 Global commands are registered through the `commands` API and can be changed in Firefox's extension shortcut settings.
 
@@ -1353,29 +1360,29 @@ The sidebar footer shows:
 
 ```css
 :root {
-  /* Density: compact 28px, comfortable 32px, spacious 38px */
-  --tn-row-height: 32px;
-  --tn-group-pill-height: 24px;
-  --tn-indent: 16px;
-  --tn-group-rail-width: 2px;
-  --tn-radius-small: 4px;
-  --tn-radius-tab: 8px;
-  --tn-radius-pill: 9999px;
-  --tn-font-size: 13px;
-  --tn-font-size-small: 11px;
-  --tn-font-weight-semibold: 600;
-  --tn-transition: 150ms ease;
+	/* Density: compact 28px, comfortable 32px, spacious 38px */
+	--tn-row-height: 32px;
+	--tn-group-pill-height: 24px;
+	--tn-indent: 16px;
+	--tn-group-rail-width: 2px;
+	--tn-radius-small: 4px;
+	--tn-radius-tab: 8px;
+	--tn-radius-pill: 9999px;
+	--tn-font-size: 13px;
+	--tn-font-size-small: 11px;
+	--tn-font-weight-semibold: 600;
+	--tn-transition: 150ms ease;
 
-  /* Group palette, Nova light values */
-  --tn-group-blue: #455fe7;
-  --tn-group-cyan: #0a809f;
-  --tn-group-gray: #515054;
-  --tn-group-green: #008865;
-  --tn-group-orange: #cd4208;
-  --tn-group-pink: #d13c8c;
-  --tn-group-purple: #7c3aed;
-  --tn-group-red: #d7263d;
-  --tn-group-yellow: #b58900;
+	/* Group palette, Nova light values */
+	--tn-group-blue: #455fe7;
+	--tn-group-cyan: #0a809f;
+	--tn-group-gray: #515054;
+	--tn-group-green: #008865;
+	--tn-group-orange: #cd4208;
+	--tn-group-pink: #d13c8c;
+	--tn-group-purple: #7c3aed;
+	--tn-group-red: #d7263d;
+	--tn-group-yellow: #b58900;
 }
 ```
 
@@ -1437,11 +1444,11 @@ Anatomy:
 
 ### 11.6 Native appearance modes
 
-| Mode | Group label | Tab radius | Row height | Notes |
-| --- | --- | --- | --- | --- |
-| Nova (default) | Full pill with flat bottom-start corner | 8px | 32px | Matches Firefox 161 default. |
-| Classic | Rounded rectangle, 8px radius | 8px | 36px | Matches pre-Nova Firefox tab groups. |
-| Custom | User selects density and label shape | User | User | For personal preference. |
+| Mode           | Group label                             | Tab radius | Row height | Notes                                |
+| -------------- | --------------------------------------- | ---------- | ---------- | ------------------------------------ |
+| Nova (default) | Full pill with flat bottom-start corner | 8px        | 32px       | Matches Firefox 161 default.         |
+| Classic        | Rounded rectangle, 8px radius           | 8px        | 36px       | Matches pre-Nova Firefox tab groups. |
+| Custom         | User selects density and label shape    | User       | User       | For personal preference.             |
 
 The appearance mode is independent of light and dark. Light and dark follow the active Firefox theme. A manual override is available.
 
@@ -1449,8 +1456,11 @@ The appearance mode is independent of light and dark. Light and dark follow the 
 
 ```ts
 interface ThemeAdapter {
-  read(windowId?: number): Promise<ThemeTokens>;
-  subscribe(windowId: number, callback: (tokens: ThemeTokens) => void): () => void;
+	read(windowId?: number): Promise<ThemeTokens>;
+	subscribe(
+		windowId: number,
+		callback: (tokens: ThemeTokens) => void,
+	): () => void;
 }
 ```
 
@@ -1503,136 +1513,136 @@ Custom group iconography should not copy Firefox's proprietary SVG assets. Use s
 
 ### 12.1 Groups
 
-| ID | Requirement |
-| --- | --- |
-| FR-G1 | Create a top-level group. |
-| FR-G2 | Create a subgroup under any group. |
-| FR-G3 | Nest groups to at least 8 levels. |
-| FR-G4 | Rename a group inline. |
-| FR-G5 | Change a group's colour from the native palette. |
-| FR-G6 | Collapse and expand a group, with state persisted. |
-| FR-G7 | Move a group within its parent and across parents. |
-| FR-G8 | Move a group to the root. |
-| FR-G9 | Delete a group with options to keep or close its tabs. |
-| FR-G10 | Project non-empty top-level groups to native tab groups. |
-| FR-G11 | Keep empty groups as virtual folders. |
-| FR-G12 | Show a group path breadcrumb in search and tooltips. |
-| FR-G13 | Show direct and descendant tab counts. |
-| FR-G14 | Reject cycles and invalid moves. |
+| ID     | Requirement                                                                                    |
+| ------ | ---------------------------------------------------------------------------------------------- |
+| FR-G1  | Create a top-level group.                                                                      |
+| FR-G2  | Create a subgroup under any group.                                                             |
+| FR-G3  | Nest groups to at least 8 levels.                                                              |
+| FR-G4  | Rename a group inline.                                                                         |
+| FR-G5  | Change a group's colour from the native palette.                                               |
+| FR-G6  | Collapse and expand a group, with state persisted.                                             |
+| FR-G7  | Move a group within its parent and across parents.                                             |
+| FR-G8  | Move a group to the root.                                                                      |
+| FR-G9  | Delete a group with options to keep or close its tabs.                                         |
+| FR-G10 | Project non-empty top-level groups to native tab groups.                                       |
+| FR-G11 | Keep empty groups as virtual folders.                                                          |
+| FR-G12 | Show a group path breadcrumb in search and tooltips.                                           |
+| FR-G13 | Show direct and descendant tab counts.                                                         |
+| FR-G14 | Reject cycles and invalid moves.                                                               |
 | FR-G15 | Keep group title, colour, collapse, and order in sync with native groups for top-level groups. |
-| FR-G16 | Allow a detached native group to be recreated or removed. |
+| FR-G16 | Allow a detached native group to be recreated or removed.                                      |
 
 ### 12.2 Tabs
 
-| ID | Requirement |
-| --- | --- |
-| FR-T1 | List every tab in the current window in the tree. |
-| FR-T2 | Activate a tab from the sidebar. |
-| FR-T3 | Close a tab from the sidebar. |
-| FR-T4 | Close all tabs in a group with confirmation. |
-| FR-T5 | Move a tab within and between groups. |
-| FR-T6 | Pin and unpin a tab, with grouping guards. |
-| FR-T7 | Create a new tab in a group. |
-| FR-T8 | Reopen a closed tab into its previous group when possible. |
-| FR-T9 | Show favicon, title, audio, mute, unloaded, pinned, split-view, and container indicators. |
-| FR-T10 | Keep split-view pairs adjacent and in the same group. |
-| FR-T11 | Adopt native tab reorders and grouping changes. |
-| FR-T12 | Show hidden tabs with an indicator and a "show" action if the tabHide API is used by other extensions. |
+| ID     | Requirement                                                                                                                      |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| FR-T1  | List every tab in the current window in the tree.                                                                                |
+| FR-T2  | Activate a tab from the sidebar.                                                                                                 |
+| FR-T3  | Close a tab from the sidebar.                                                                                                    |
+| FR-T4  | Close all tabs in a group with confirmation.                                                                                     |
+| FR-T5  | Move a tab within and between groups.                                                                                            |
+| FR-T6  | Pin and unpin a tab, with grouping guards.                                                                                       |
+| FR-T7  | Create a new tab in a group.                                                                                                     |
+| FR-T8  | Reopen a closed tab into its previous group when possible.                                                                       |
+| FR-T9  | Show favicon, title, audio, mute, unloaded, pinned, split-view, and container indicators.                                        |
+| FR-T10 | Keep split-view pairs adjacent and in the same group.                                                                            |
+| FR-T11 | Adopt native tab reorders and grouping changes.                                                                                  |
+| FR-T12 | Show hidden tabs with an indicator and a "show" action if the tabHide API is used by other extensions.                           |
 | FR-T13 | Right-click a tab to add it to an existing group through a searchable picker, or wrap it in a new group and name it immediately. |
 
 ### 12.3 Tags
 
-| ID | Requirement |
-| --- | --- |
-| FR-TAG1 | Add and remove tags on tabs and groups. |
-| FR-TAG2 | Normalize and validate tags. |
-| FR-TAG3 | Autocomplete from the tag registry. |
-| FR-TAG4 | Rename, merge, and delete tags globally. |
-| FR-TAG5 | Assign tag colours. |
-| FR-TAG6 | Support URL-scoped tab tags. |
-| FR-TAG7 | Show inherited group and URL tags distinctly. |
-| FR-TAG8 | Show tag chips on rows, with overflow. |
-| FR-TAG9 | Bulk tag selected nodes. |
+| ID       | Requirement                                       |
+| -------- | ------------------------------------------------- |
+| FR-TAG1  | Add and remove tags on tabs and groups.           |
+| FR-TAG2  | Normalize and validate tags.                      |
+| FR-TAG3  | Autocomplete from the tag registry.               |
+| FR-TAG4  | Rename, merge, and delete tags globally.          |
+| FR-TAG5  | Assign tag colours.                               |
+| FR-TAG6  | Support URL-scoped tab tags.                      |
+| FR-TAG7  | Show inherited group and URL tags distinctly.     |
+| FR-TAG8  | Show tag chips on rows, with overflow.            |
+| FR-TAG9  | Bulk tag selected nodes.                          |
 | FR-TAG10 | Persist tags across restarts and session restore. |
-| FR-TAG11 | Filter search results by tag. |
+| FR-TAG11 | Filter search results by tag.                     |
 
 ### 12.4 Search
 
-| ID | Requirement |
-| --- | --- |
-| FR-S1 | Live search by title, URL, tag, and group path. |
-| FR-S2 | Support the query grammar in section 9.10.2. |
-| FR-S3 | Rank and fuzzy match results. |
-| FR-S4 | Navigate results with the keyboard. |
-| FR-S5 | Activate or open a result. |
-| FR-S6 | Quick search covers all windows. |
-| FR-S7 | Show breadcrumbs and highlighted matches. |
-| FR-S8 | Handle empty queries and no-result queries. |
-| FR-S9 | Search history off by default. |
+| ID     | Requirement                                                             |
+| ------ | ----------------------------------------------------------------------- |
+| FR-S1  | Live search by title, URL, tag, and group path.                         |
+| FR-S2  | Support the query grammar in section 9.10.2.                            |
+| FR-S3  | Rank and fuzzy match results.                                           |
+| FR-S4  | Navigate results with the keyboard.                                     |
+| FR-S5  | Activate or open a result.                                              |
+| FR-S6  | Quick search covers all windows.                                        |
+| FR-S7  | Show breadcrumbs and highlighted matches.                               |
+| FR-S8  | Handle empty queries and no-result queries.                             |
+| FR-S9  | Search history off by default.                                          |
 | FR-S10 | Return results in under 50ms for 5,000 tabs on the development machine. |
 
 ### 12.5 UI and accessibility
 
-| ID | Requirement |
-| --- | --- |
-| FR-U1 | Render a sidebar per window. |
-| FR-U2 | Hide the AC-GroupTree panel when Firefox uses horizontal tabs. |
-| FR-U3 | Replace the native vertical-tabs strip while the AC-GroupTree sidebar is shown and vertical tabs are enabled. |
-| FR-U4 | Match Firefox tab and group appearance. |
-| FR-U5 | Follow the active Firefox theme and system contrast settings. |
-| FR-U6 | Offer density and group-label style settings. |
-| FR-U7 | Support drag and drop with clear drop indicators. |
-| FR-U8 | Support multi-select. |
-| FR-U9 | Provide context menus for tabs, groups, and empty space. |
-| FR-U10 | Provide keyboard navigation and shortcuts. |
-| FR-U11 | Meet WCAG 2.1 AA for the sidebar. |
-| FR-U12 | Work at sidebar widths from 180px to 600px. |
-| FR-U13 | Provide first-run onboarding. |
-| FR-U14 | Show status counts and sync state. |
-| FR-U15 | Show toasts with undo for destructive actions. |
-| FR-U16 | Provide an alternative to drag and drop through menus and the keyboard. |
+| ID     | Requirement                                                                                                   |
+| ------ | ------------------------------------------------------------------------------------------------------------- |
+| FR-U1  | Render a sidebar per window.                                                                                  |
+| FR-U2  | Hide the AC-GroupTree panel when Firefox uses horizontal tabs.                                                |
+| FR-U3  | Replace the native vertical-tabs strip while the AC-GroupTree sidebar is shown and vertical tabs are enabled. |
+| FR-U4  | Match Firefox tab and group appearance.                                                                       |
+| FR-U5  | Follow the active Firefox theme and system contrast settings.                                                 |
+| FR-U6  | Offer density and group-label style settings.                                                                 |
+| FR-U7  | Support drag and drop with clear drop indicators.                                                             |
+| FR-U8  | Support multi-select.                                                                                         |
+| FR-U9  | Provide context menus for tabs, groups, and empty space.                                                      |
+| FR-U10 | Provide keyboard navigation and shortcuts.                                                                    |
+| FR-U11 | Meet WCAG 2.1 AA for the sidebar.                                                                             |
+| FR-U12 | Work at sidebar widths from 180px to 600px.                                                                   |
+| FR-U13 | Provide first-run onboarding.                                                                                 |
+| FR-U14 | Show status counts and sync state.                                                                            |
+| FR-U15 | Show toasts with undo for destructive actions.                                                                |
+| FR-U16 | Provide an alternative to drag and drop through menus and the keyboard.                                       |
 
 ### 12.6 Data and settings
 
-| ID | Requirement |
-| --- | --- |
-| FR-D1 | Persist the tree per window. |
-| FR-D2 | Restore the tree after restart and session restore. |
-| FR-D3 | Reconcile native group IDs after restart. |
-| FR-D4 | Export all AC-GroupTree data as JSON. |
-| FR-D5 | Import JSON with merge and replace modes. |
-| FR-D6 | Migrate schema versions with an automatic backup. |
-| FR-D7 | Keep private-window data in memory only. |
-| FR-D8 | Clear all data with confirmation. |
-| FR-D9 | Handle storage quota errors gracefully. |
-| FR-D10 | Make no network requests. |
-| FR-D11 | Provide a diagnostic report without sensitive URLs by default. |
-| FR-SET1 | Configure appearance, density, and group style. |
-| FR-SET2 | Configure native sync behaviour. |
-| FR-SET3 | Configure tag and search defaults. |
-| FR-SET4 | Manage data import, export, backup, and reset. |
+| ID      | Requirement                                                              |
+| ------- | ------------------------------------------------------------------------ |
+| FR-D1   | Persist the tree per window.                                             |
+| FR-D2   | Restore the tree after restart and session restore.                      |
+| FR-D3   | Reconcile native group IDs after restart.                                |
+| FR-D4   | Export all AC-GroupTree data as JSON.                                    |
+| FR-D5   | Import JSON with merge and replace modes.                                |
+| FR-D6   | Migrate schema versions with an automatic backup.                        |
+| FR-D7   | Keep private-window data in memory only.                                 |
+| FR-D8   | Clear all data with confirmation.                                        |
+| FR-D9   | Handle storage quota errors gracefully.                                  |
+| FR-D10  | Make no network requests.                                                |
+| FR-D11  | Provide a diagnostic report without sensitive URLs by default.           |
+| FR-SET1 | Configure appearance, density, and group style.                          |
+| FR-SET2 | Configure native sync behaviour.                                         |
+| FR-SET3 | Configure tag and search defaults.                                       |
+| FR-SET4 | Manage data import, export, backup, and reset.                           |
 | FR-SET5 | Show current keyboard shortcuts and a link to Firefox's shortcut editor. |
 
 ---
 
 ## 13. Non-functional requirements
 
-| ID | Requirement |
-| --- | --- |
-| NFR-1 | Initial sidebar render under 500ms with 1,000 tabs and 100 groups on the development machine. |
-| NFR-2 | Search under 50ms for 5,000 tabs after the index is built. |
-| NFR-3 | Native projection under 1s for 500 tabs in a window with 50 groups, excluding browser animation time. |
-| NFR-4 | No data loss on normal shutdown. At most 250ms of changes may be lost on a crash. |
-| NFR-5 | No unhandled promise rejections in normal operation. |
-| NFR-6 | WCAG 2.1 AA for the sidebar and options page. |
-| NFR-7 | No network access, telemetry, or remote code. |
-| NFR-8 | Works on Firefox 161 and later desktop, Linux, macOS, and Windows. Firefox 139 to 160 is untested. |
-| NFR-9 | UI strings are externalized for future translation. |
-| NFR-10 | Core domain code has at least 90% line and branch coverage. |
-| NFR-11 | Every browser API call has an injectable fake for tests. |
-| NFR-12 | The extension passes `web-ext lint` with no errors. |
-| NFR-13 | The sidebar works with the Firefox sidebar on the left or right. |
-| NFR-14 | The sidebar works at 100%, 150%, and 200% display scaling. |
+| ID     | Requirement                                                                                           |
+| ------ | ----------------------------------------------------------------------------------------------------- |
+| NFR-1  | Initial sidebar render under 500ms with 1,000 tabs and 100 groups on the development machine.         |
+| NFR-2  | Search under 50ms for 5,000 tabs after the index is built.                                            |
+| NFR-3  | Native projection under 1s for 500 tabs in a window with 50 groups, excluding browser animation time. |
+| NFR-4  | No data loss on normal shutdown. At most 250ms of changes may be lost on a crash.                     |
+| NFR-5  | No unhandled promise rejections in normal operation.                                                  |
+| NFR-6  | WCAG 2.1 AA for the sidebar and options page.                                                         |
+| NFR-7  | No network access, telemetry, or remote code.                                                         |
+| NFR-8  | Works on Firefox 161 and later desktop, Linux, macOS, and Windows. Firefox 139 to 160 is untested.    |
+| NFR-9  | UI strings are externalized for future translation.                                                   |
+| NFR-10 | Core domain code has at least 90% line and branch coverage.                                           |
+| NFR-11 | Every browser API call has an injectable fake for tests.                                              |
+| NFR-12 | The extension passes `web-ext lint` with no errors.                                                   |
+| NFR-13 | The sidebar works with the Firefox sidebar on the left or right.                                      |
+| NFR-14 | The sidebar works at 100%, 150%, and 200% display scaling.                                            |
 
 ---
 
@@ -1856,22 +1866,22 @@ Total: roughly 6 to 8 weeks part-time. The core risk is native reconciliation, n
 
 ## 16. Risks and mitigations
 
-| Risk | Likelihood | Impact | Mitigation |
-| --- | --- | --- | --- |
-| Native group sync enters an event loop | Medium | High | Async queue, expected snapshots, debounce, idempotent projection, scenario tests. |
-| Native group IDs change after restart | High | Medium | Sessions tab UUIDs, Jaccard matching, title and position fallback, repair banner. |
-| Sessions values do not survive full restart | Medium | High | Verify in M0. Fall back to URL and position fingerprints. |
-| Sidebar and native vertical tabs reduce page width | High | Medium | Compact responsive layout, resizable panel, onboarding guidance, optional focus mode later. |
-| Native drag inside a nested group is ambiguous | High | Medium | Deterministic adoption rules, sidebar-first nested editing, user documentation. |
-| Pinned tabs are silently unpinned by `tabs.group` | Medium | High | Guard all grouping commands, require confirmation, test. |
-| Split-view pairs are separated | Medium | Medium | Atomic pair handling, rejection rules, test. |
-| Extension disabled or uninstalled loses nested structure | Medium | High | Export and backup, top-level native groups remain, onboarding warning. |
-| MV3 event page suspends mid-operation | Medium | Medium | Persist after each command, reconnect ports, idempotent commands. |
-| Large tab counts degrade rendering | Medium | Medium | Virtualization, incremental patches, performance benchmarks. |
-| Firefox UI changes break the look | Medium | Low | Token layer, appearance modes, visual regression tests. |
-| Storage quota exceeded | Low | Medium | `unlimitedStorage`, size estimates, export prompt, cleanup tools. |
-| Favicon loading leaks browsing data | Low | Medium | `referrerpolicy="no-referrer"`, lazy loading, setting to disable favicons. |
-| Private window data persisted by mistake | Low | High | Separate in-memory store, tests that assert no writes. |
+| Risk                                                     | Likelihood | Impact | Mitigation                                                                                  |
+| -------------------------------------------------------- | ---------- | ------ | ------------------------------------------------------------------------------------------- |
+| Native group sync enters an event loop                   | Medium     | High   | Async queue, expected snapshots, debounce, idempotent projection, scenario tests.           |
+| Native group IDs change after restart                    | High       | Medium | Sessions tab UUIDs, Jaccard matching, title and position fallback, repair banner.           |
+| Sessions values do not survive full restart              | Medium     | High   | Verify in M0. Fall back to URL and position fingerprints.                                   |
+| Sidebar and native vertical tabs reduce page width       | High       | Medium | Compact responsive layout, resizable panel, onboarding guidance, optional focus mode later. |
+| Native drag inside a nested group is ambiguous           | High       | Medium | Deterministic adoption rules, sidebar-first nested editing, user documentation.             |
+| Pinned tabs are silently unpinned by `tabs.group`        | Medium     | High   | Guard all grouping commands, require confirmation, test.                                    |
+| Split-view pairs are separated                           | Medium     | Medium | Atomic pair handling, rejection rules, test.                                                |
+| Extension disabled or uninstalled loses nested structure | Medium     | High   | Export and backup, top-level native groups remain, onboarding warning.                      |
+| MV3 event page suspends mid-operation                    | Medium     | Medium | Persist after each command, reconnect ports, idempotent commands.                           |
+| Large tab counts degrade rendering                       | Medium     | Medium | Virtualization, incremental patches, performance benchmarks.                                |
+| Firefox UI changes break the look                        | Medium     | Low    | Token layer, appearance modes, visual regression tests.                                     |
+| Storage quota exceeded                                   | Low        | Medium | `unlimitedStorage`, size estimates, export prompt, cleanup tools.                           |
+| Favicon loading leaks browsing data                      | Low        | Medium | `referrerpolicy="no-referrer"`, lazy loading, setting to disable favicons.                  |
+| Private window data persisted by mistake                 | Low        | High   | Separate in-memory store, tests that assert no writes.                                      |
 
 ---
 
@@ -1889,17 +1899,17 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
 
 ### 17.2 Tooling
 
-| Layer | Tool |
-| --- | --- |
-| Test runner | Vitest |
-| Component testing | `@solidjs/testing-library` + happy-dom |
-| Property testing | fast-check |
-| Browser automation | Selenium WebDriver for Firefox + geckodriver |
-| Extension build and install | `web-ext` |
-| Lint | ESLint + `web-ext lint` |
-| Types | TypeScript 7 `tsc --noEmit` |
-| Coverage | `@vitest/coverage-v8` |
-| CI | GitHub Actions with Firefox, geckodriver, and xvfb |
+| Layer                       | Tool                                               |
+| --------------------------- | -------------------------------------------------- |
+| Test runner                 | Vitest                                             |
+| Component testing           | `@solidjs/testing-library` + happy-dom             |
+| Property testing            | fast-check                                         |
+| Browser automation          | Selenium WebDriver for Firefox + geckodriver       |
+| Extension build and install | `web-ext`                                          |
+| Lint                        | ESLint + `web-ext lint`                            |
+| Types                       | TypeScript 7 `tsc --noEmit`                        |
+| Coverage                    | `@vitest/coverage-v8`                              |
+| CI                          | GitHub Actions with Firefox, geckodriver, and xvfb |
 
 ### 17.3 Coverage targets
 
@@ -1964,56 +1974,56 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
 
 ```json
 {
-  "manifest_version": 3,
-  "name": "AC-GroupTree",
-  "version": "1.0.2",
-  "description": "AC-GroupTree: recursive tab groups, tags, and search for Firefox.",
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "acgrouptree@andrijacenic.github.io",
-      "strict_min_version": "161.0"
-    }
-  },
-  "permissions": [
-    "tabs",
-    "tabGroups",
-    "storage",
-    "sessions",
-    "menus",
-    "unlimitedStorage"
-  ],
-  "background": {
-    "scripts": ["background.js"],
-    "type": "module"
-  },
-  "sidebar_action": {
-    "default_title": "AC-GroupTree",
-    "default_panel": "sidebar.html",
-    "default_icon": "icons/sidebar.svg",
-  },
-  "action": {
-    "default_title": "Toggle AC-GroupTree",
-    "default_icon": "icons/action.svg"
-  },
-  "options_ui": {
-    "page": "options.html",
-    "open_in_tab": true
-  },
-  "commands": {
-    "toggle-sidebar": {
-      "suggested_key": {
-        "default": "Alt+Shift+T"
-      },
-      "description": "Toggle the AC-GroupTree sidebar"
-    },
-    "focus-search": {
-      "suggested_key": {
-        "default": "Alt+Shift+F"
-      },
-      "description": "Search tabs and groups"
-    }
-  },
-  "default_locale": "en"
+	"manifest_version": 3,
+	"name": "AC-GroupTree",
+	"version": "1.0.2",
+	"description": "AC-GroupTree: recursive tab groups, tags, and search for Firefox.",
+	"browser_specific_settings": {
+		"gecko": {
+			"id": "acgrouptree@andrijacenic.github.io",
+			"strict_min_version": "161.0"
+		}
+	},
+	"permissions": [
+		"tabs",
+		"tabGroups",
+		"storage",
+		"sessions",
+		"menus",
+		"unlimitedStorage"
+	],
+	"background": {
+		"scripts": ["background.js"],
+		"type": "module"
+	},
+	"sidebar_action": {
+		"default_title": "AC-GroupTree",
+		"default_panel": "sidebar.html",
+		"default_icon": "icons/sidebar.svg"
+	},
+	"action": {
+		"default_title": "Toggle AC-GroupTree",
+		"default_icon": "icons/action.svg"
+	},
+	"options_ui": {
+		"page": "options.html",
+		"open_in_tab": true
+	},
+	"commands": {
+		"toggle-sidebar": {
+			"suggested_key": {
+				"default": "Alt+Shift+T"
+			},
+			"description": "Toggle the AC-GroupTree sidebar"
+		},
+		"focus-search": {
+			"suggested_key": {
+				"default": "Alt+Shift+F"
+			},
+			"description": "Search tabs and groups"
+		}
+	},
+	"default_locale": "en"
 }
 ```
 
@@ -2029,39 +2039,39 @@ Notes:
 
 ```ts
 interface Settings {
-  appearance: {
-    mode: "nova" | "classic" | "custom";
-    theme: "auto" | "light" | "dark";
-    density: "compact" | "comfortable" | "spacious";
-    showFavicons: boolean;
-    showUrls: boolean;
-    showTagChips: boolean;
-    groupLabelStyle: "pill" | "dot" | "folder";
-  };
-  behavior: {
-    syncNativeGroups: boolean;
-    syncNativeCollapse: boolean;
-    syncNativeTitles: boolean;
-    keepVirtualGroups: boolean;
-    maxGroupDepth: number;
-    closeGroupConfirmThreshold: number;
-  };
-  tags: {
-    includeGroupTagsInSearch: boolean;
-    includeUrlTagsInSearch: boolean;
-    defaultTabTagScope: "tab" | "url";
-  };
-  search: {
-    scope: "window" | "all-windows";
-    fuzzy: boolean;
-    resultLimit: number;
-    showSearchHistory: boolean;
-  };
-  data: {
-    persistPrivateWindows: false;
-    tombstoneDays: number;
-    autoBackup: boolean;
-  };
+	appearance: {
+		mode: "nova" | "classic" | "custom";
+		theme: "auto" | "light" | "dark";
+		density: "compact" | "comfortable" | "spacious";
+		showFavicons: boolean;
+		showUrls: boolean;
+		showTagChips: boolean;
+		groupLabelStyle: "pill" | "dot" | "folder";
+	};
+	behavior: {
+		syncNativeGroups: boolean;
+		syncNativeCollapse: boolean;
+		syncNativeTitles: boolean;
+		keepVirtualGroups: boolean;
+		maxGroupDepth: number;
+		closeGroupConfirmThreshold: number;
+	};
+	tags: {
+		includeGroupTagsInSearch: boolean;
+		includeUrlTagsInSearch: boolean;
+		defaultTabTagScope: "tab" | "url";
+	};
+	search: {
+		scope: "window" | "all-windows";
+		fuzzy: boolean;
+		resultLimit: number;
+		showSearchHistory: boolean;
+	};
+	data: {
+		persistPrivateWindows: false;
+		tombstoneDays: number;
+		autoBackup: boolean;
+	};
 }
 ```
 
@@ -2079,23 +2089,23 @@ For 5,000 tabs with 10 tags each and 500 groups:
 
 ### 18.5 Glossary of Firefox APIs
 
-| API | Use in AC-GroupTree |
-| --- | --- |
-| `tabs.query` | Snapshot tabs for a window. |
-| `tabs.group` | Create a native group or add tabs to one. |
-| `tabs.ungroup` | Remove tabs from native groups. |
-| `tabs.move` | Reorder tabs and move them between native groups. |
-| `tabs.remove` | Close tabs. |
-| `tabs.create` | Create a new tab in a group. |
-| `tabGroups.query` | Snapshot native groups. |
-| `tabGroups.update` | Sync title, colour, and collapse. |
-| `tabGroups.move` | Reorder native groups. |
-| `sessions.setTabValue` | Stable tab UUID. |
-| `sessions.setWindowValue` | Stable window key. |
-| `theme.getCurrent` | Read theme colours. |
-| `sidebarAction.toggle` | Toolbar button action. |
-| `menus.create` | Tab context menu items. |
-| `storage.local` | Persist tree, tags, settings, and backups. |
+| API                       | Use in AC-GroupTree                               |
+| ------------------------- | ------------------------------------------------- |
+| `tabs.query`              | Snapshot tabs for a window.                       |
+| `tabs.group`              | Create a native group or add tabs to one.         |
+| `tabs.ungroup`            | Remove tabs from native groups.                   |
+| `tabs.move`               | Reorder tabs and move them between native groups. |
+| `tabs.remove`             | Close tabs.                                       |
+| `tabs.create`             | Create a new tab in a group.                      |
+| `tabGroups.query`         | Snapshot native groups.                           |
+| `tabGroups.update`        | Sync title, colour, and collapse.                 |
+| `tabGroups.move`          | Reorder native groups.                            |
+| `sessions.setTabValue`    | Stable tab UUID.                                  |
+| `sessions.setWindowValue` | Stable window key.                                |
+| `theme.getCurrent`        | Read theme colours.                               |
+| `sidebarAction.toggle`    | Toolbar button action.                            |
+| `menus.create`            | Tab context menu items.                           |
+| `storage.local`           | Persist tree, tags, settings, and backups.        |
 
 ---
 

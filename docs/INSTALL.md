@@ -61,10 +61,10 @@ must be loaded again after every Firefox restart.
 
 1. Install dependencies and build:
 
-   ```bash
-   npm ci
-   npm run build
-   ```
+    ```bash
+    npm ci
+    npm run build
+    ```
 
 2. Open `about:debugging#/runtime/this-firefox`.
 
@@ -72,9 +72,9 @@ must be loaded again after every Firefox restart.
 
 4. Install the userChrome stylesheet:
 
-   ```bash
-   npm run install:userchrome
-   ```
+    ```bash
+    npm run install:userchrome
+    ```
 
 5. Restart Firefox.
 
@@ -120,9 +120,9 @@ same checklist, copy buttons, and downloadable snippets.
 5. Add the userChrome preference to `user.js`, or set it to `true` in
    `about:config`:
 
-   ```js
-   user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
-   ```
+    ```js
+    user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
+    ```
 
 6. Restart Firefox.
 7. In Firefox Settings → General → Startup, enable **Open previous windows and
@@ -180,7 +180,7 @@ cannot run npm should use the Setup section in the options page instead.
 
 1. Open `chrome/userChrome.css` in the Firefox profile.
 2. Remove the whole marked block, including the `AC-GroupTree vertical tab strip
-   START` and `END` comments.
+START` and `END` comments.
 3. Remove the matching
    `toolkit.legacyUserProfileCustomizations.stylesheets` line from `user.js` if
    AC-GroupTree added it.
@@ -205,42 +205,42 @@ For Developer Edition or Nightly:
 
 1. Build the package and give it an `.xpi` name:
 
-   ```bash
-   npm run package
-   cp artifacts/ac-grouptree-1.0.0.zip artifacts/ac-grouptree-1.0.0.xpi
-   ```
+    ```bash
+    npm run package
+    cp artifacts/ac-grouptree-1.0.0.zip artifacts/ac-grouptree-1.0.0.xpi
+    ```
 
 2. In `about:config`, set:
 
-   ```text
-   xpinstall.signatures.required = false
-   extensions.autoDisableScopes = 0
-   ```
+    ```text
+    xpinstall.signatures.required = false
+    extensions.autoDisableScopes = 0
+    ```
 
 3. Open the Browser Console with `Ctrl+Shift+J` and install the absolute XPI
    path through the AddonManager:
 
-   ```js
-   const xpiPath = "/absolute/path/to/artifacts/ac-grouptree-1.0.0.xpi";
-   const { AddonManager } = ChromeUtils.importESModule(
-     "resource://gre/modules/AddonManager.sys.mjs"
-   );
-   const { FileUtils } = ChromeUtils.importESModule(
-     "resource://gre/modules/FileUtils.sys.mjs"
-   );
+    ```js
+    const xpiPath = "/absolute/path/to/artifacts/ac-grouptree-1.0.0.xpi";
+    const { AddonManager } = ChromeUtils.importESModule(
+        "resource://gre/modules/AddonManager.sys.mjs",
+    );
+    const { FileUtils } = ChromeUtils.importESModule(
+        "resource://gre/modules/FileUtils.sys.mjs",
+    );
 
-   const install = await AddonManager.getInstallForFile(
-     new FileUtils.File(xpiPath)
-   );
+    const install = await AddonManager.getInstallForFile(
+        new FileUtils.File(xpiPath),
+    );
 
-   await new Promise((resolve) => {
-     install.addListener({
-       onInstallEnded: (installer, addon) => resolve(addon),
-       onInstallFailed: (installer, error) => resolve(error),
-     });
-     install.install();
-   });
-   ```
+    await new Promise((resolve) => {
+        install.addListener({
+            onInstallEnded: (installer, addon) => resolve(addon),
+            onInstallFailed: (installer, error) => resolve(error),
+        });
+        install.install();
+    });
+    ```
 
 4. Run `npm run install:userchrome` for that profile and restart Firefox.
 
@@ -274,15 +274,15 @@ reinstalling can clear it, so keep a backup if the data matters.
 
 ## Troubleshooting
 
-| Symptom | Fix |
-| --- | --- |
-| AC-GroupTree is missing in horizontal-tabs mode | Expected. The userChrome block hides the panel unless Firefox is in vertical-tabs mode. |
-| Native vertical tabs are still visible | Run `npm run install:userchrome`, confirm the preference is enabled, and restart Firefox. |
-| The sidebar is blank | The temporary add-on was removed by a restart. Load `dist/manifest.json` again from `about:debugging`. |
-| The installer cannot find a profile | Pass `--profile /path/to/profile`. Find the path in `about:profiles`. |
-| Release Firefox rejects the persistent XPI | Release Firefox requires a signed build. Use Developer Edition or Nightly, or use a temporary install. |
-| The demo workspace reset | Expected. The demo reseeds on every launch. |
-| Changes disappear after restart | Temporary add-ons are not persistent. Use a persistent install or reload the add-on. |
+| Symptom                                         | Fix                                                                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| AC-GroupTree is missing in horizontal-tabs mode | Expected. The userChrome block hides the panel unless Firefox is in vertical-tabs mode.                |
+| Native vertical tabs are still visible          | Run `npm run install:userchrome`, confirm the preference is enabled, and restart Firefox.              |
+| The sidebar is blank                            | The temporary add-on was removed by a restart. Load `dist/manifest.json` again from `about:debugging`. |
+| The installer cannot find a profile             | Pass `--profile /path/to/profile`. Find the path in `about:profiles`.                                  |
+| Release Firefox rejects the persistent XPI      | Release Firefox requires a signed build. Use Developer Edition or Nightly, or use a temporary install. |
+| The demo workspace reset                        | Expected. The demo reseeds on every launch.                                                            |
+| Changes disappear after restart                 | Temporary add-ons are not persistent. Use a persistent install or reload the add-on.                   |
 
 ## Related documents
 

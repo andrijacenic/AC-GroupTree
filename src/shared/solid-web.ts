@@ -15,32 +15,35 @@ type TemplateFn = (() => Node) & { cloneNode: () => Node };
  * HTML, SVG, import-node, and cloning behavior.
  */
 export function template(
-  html: string,
-  isImportNode?: boolean,
-  isSVG?: boolean,
-  isMathML?: boolean,
+	html: string,
+	isImportNode?: boolean,
+	isSVG?: boolean,
+	isMathML?: boolean,
 ): TemplateFn {
-  let node: Node | undefined;
+	let node: Node | undefined;
 
-  const create = (): Node => {
-    const doc = new DOMParser().parseFromString(
-      `<template>${html}</template>`,
-      "text/html",
-    );
-    const template = doc.querySelector("template");
-    const first = template?.content.firstChild;
-    if (!first) {
-      throw new Error("Unable to parse a Solid template");
-    }
-    // isSVG templates are wrapped in a synthetic <svg> root by the compiler,
-    // so the requested node is its first child. MathML templates start with
-    // the MathML root itself.
-    return isSVG ? (first.firstChild ?? first) : first;
-  };
+	const create = (): Node => {
+		const doc = new DOMParser().parseFromString(
+			`<template>${html}</template>`,
+			"text/html",
+		);
+		const template = doc.querySelector("template");
+		const first = template?.content.firstChild;
+		if (!first) {
+			throw new Error("Unable to parse a Solid template");
+		}
+		// isSVG templates are wrapped in a synthetic <svg> root by the compiler,
+		// so the requested node is its first child. MathML templates start with
+		// the MathML root itself.
+		return isSVG ? (first.firstChild ?? first) : first;
+	};
 
-  const clone = isImportNode
-    ? () => untrack(() => document.importNode(node ?? (node = create()), true))
-    : () => (node ?? (node = create())).cloneNode(true);
+	const clone = isImportNode
+		? () =>
+				untrack(() =>
+					document.importNode(node ?? (node = create()), true),
+				)
+		: () => (node ?? (node = create())).cloneNode(true);
 
-  return Object.assign(clone, { cloneNode: clone });
+	return Object.assign(clone, { cloneNode: clone });
 }

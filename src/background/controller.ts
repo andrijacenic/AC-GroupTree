@@ -1,1117 +1,1899 @@
 import {
-  isTabMuted,
-  type BrowserApi,
-  type BrowserWindow,
+	isTabMuted,
+	type BrowserApi,
+	type BrowserTab,
+	type BrowserWindow,
 } from "@/browser/api";
 import { CommandError } from "@/core/errors";
 import {
-  hydrateTreeFromNative,
-  reconcileTree,
-  type ReconcileOptions,
+	hydrateTreeFromNative,
+	reconcileTree,
+	type ReconcileOptions,
 } from "@/core/native";
 import {
-  createInitialState,
-  deserializeState,
-  serializeState,
-  cloneState,
+	createInitialState,
+	deserializeState,
+	serializeState,
+	cloneState,
 } from "@/core/persistence";
 import { searchState } from "@/core/search";
 import { normalizeSettings } from "@/core/settings";
 import {
-  addTagToNode,
-  deleteTag,
-  removeTagFromNode,
-  renameTag,
+	addTagToNode,
+	deleteTag,
+	removeTagFromNode,
+	renameTag,
 } from "@/core/tags";
 import {
-  cloneWindowTree,
-  createGroup,
-  createTab,
-  deleteNode,
-  getDescendantGroups,
-  getDescendantTabs,
-  groupTabs,
-  moveNode,
-  moveNodeToParent,
-  renameGroup,
-  setGroupCollapsed,
-  setGroupColor,
-  setNativeGroupId,
-  touchNode,
+	cloneWindowTree,
+	createGroup,
+	createTab,
+	deleteNode,
+	findTabByTabId,
+	getDescendantGroups,
+	getDescendantTabs,
+	groupTabs,
+	indexOfNode,
+	moveNode,
+	moveNodeToParent,
+	renameGroup,
+	setGroupCollapsed,
+	setGroupColor,
+	setNativeGroupId,
+	touchNode,
 } from "@/core/tree";
 import type {
-  AppState,
-  GroupColor,
-  NativeSnapshot,
-  NodeId,
-  TagScope,
-  WindowKey,
-  WindowTree,
+	AppState,
+	GroupColor,
+	NativeSnapshot,
+	NodeId,
+	TabNode,
+	TagScope,
+	WindowKey,
+	WindowTree,
 } from "@/core/types";
 import { isGroup, isTab } from "@/core/types";
 import {
-  isCommandMessage,
-  type CommandMessage,
-  type CommandResponse,
-  type PublicState,
-  type SearchCommandResult,
-  type StateUpdateMessage,
+	isCommandMessage,
+	type CommandMessage,
+	type CommandResponse,
+	type PublicState,
+	type SearchCommandResult,
+	type StateUpdateMessage,
 } from "@/shared/messages";
-import { takeNativeSnapshot, syncWindowToNative } from "./sync";
+import {
+	attachTabStableIds,
+	getTabStableId,
+	TAB_IDENTITY_KEY,
+	tabIdentityValue,
+	takeNativeSnapshot,
+	syncWindowToNative,
+} from "./sync";
 
 export interface ControllerOptions {
-  api: BrowserApi;
-  storageKey?: string;
-  refreshDelayMs?: number;
-  persistDelayMs?: number;
+	api: BrowserApi;
+	storageKey?: string;
+	refreshDelayMs?: number;
+	persistDelayMs?: number;
 }
 
 const WINDOW_KEY = "acgrouptree.windowKey";
+const SEARCH_TAB_KEY = "acgrouptree.searchTab.v1";
+const MOVED_TAB_TTL_MS = 2 * 60 * 1000;
+const MOVED_TAB_LIMIT = 100;
+const AUTO_BACKUP_INTERVAL_MS = 60 * 60 * 1000;
+const AUTO_BACKUP_LIMIT = 3;
+const AUTO_BACKUP_SUFFIX = ".autoBackup.";
+const BROWSER_NEW_TAB_URLS = new Set([
+	"about:newtab",
+	"about:home",
+	"about:privatebrowsing",
+]);
+const WINDOW_MUTATION_COMMANDS = new Set([
+	"group:create",
+	"group:rename",
+	"group:color",
+	"group:collapse",
+	"group:delete",
+	"group:setDetached",
+	"node:move",
+	"node:moveToParent",
+	"tab:close",
+	"tab:create",
+	"tag:add",
+	"tag:remove",
+]);
 
-function asArgs(message: CommandMessage): Record<string, unknown> {
-  return message.args ?? {};
+interface MovedTab {
+	node: TabNode;
+	at: number;
 }
 
-function requireString(
-  args: Record<string, unknown>,
-  key: string,
-): string {
-  const value = args[key];
-  if (typeof value !== "string" || !value) {
-    throw new CommandError(`Missing string argument "${key}"`);
-  }
-  return value;
+interface PendingNewTabOpener {
+	openerTabId: number;
+	requiresBrowserNewTab: boolean;
+}
+
+function asArgs(message: CommandMessage): Record<string, unknown> {
+	return message.args ?? {};
+}
+
+function requireString(args: Record<string, unknown>, key: string): string {
+	const value = args[key];
+	if (typeof value !== "string" || !value) {
+		throw new CommandError(`Missing string argument "${key}"`);
+	}
+	return value;
 }
 
 function optionalString(
-  args: Record<string, unknown>,
-  key: string,
+	args: Record<string, unknown>,
+	key: string,
 ): string | undefined {
-  const value = args[key];
-  return typeof value === "string" ? value : undefined;
+	const value = args[key];
+	return typeof value === "string" ? value : undefined;
 }
 
-function requireNumber(
-  args: Record<string, unknown>,
-  key: string,
-): number {
-  const value = args[key];
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new CommandError(`Missing number argument "${key}"`);
-  }
-  return value;
+function requireNumber(args: Record<string, unknown>, key: string): number {
+	const value = args[key];
+	if (typeof value !== "number" || !Number.isFinite(value)) {
+		throw new CommandError(`Missing number argument "${key}"`);
+	}
+	return value;
 }
 
 function optionalNumber(
-  args: Record<string, unknown>,
-  key: string,
+	args: Record<string, unknown>,
+	key: string,
 ): number | undefined {
-  const value = args[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+	const value = args[key];
+	return typeof value === "number" && Number.isFinite(value)
+		? value
+		: undefined;
 }
 
 function optionalStringArray(
-  args: Record<string, unknown>,
-  key: string,
+	args: Record<string, unknown>,
+	key: string,
 ): string[] | undefined {
-  const value = args[key];
-  if (!Array.isArray(value)) return undefined;
-  return value.filter((item): item is string => typeof item === "string");
+	const value = args[key];
+	if (!Array.isArray(value)) return undefined;
+	return value.filter((item): item is string => typeof item === "string");
 }
 
 function asTagScope(value: unknown): TagScope | undefined {
-  return value === "tab" || value === "url" ? value : undefined;
+	return value === "tab" || value === "url" ? value : undefined;
 }
 
 function isGroupColorValue(value: unknown): value is GroupColor {
-  return (
-    typeof value === "string" &&
-    [
-      "blue",
-      "cyan",
-      "gray",
-      "green",
-      "orange",
-      "pink",
-      "purple",
-      "red",
-      "yellow",
-    ].includes(value)
-  );
+	return (
+		typeof value === "string" &&
+		[
+			"blue",
+			"cyan",
+			"gray",
+			"green",
+			"orange",
+			"pink",
+			"purple",
+			"red",
+			"yellow",
+		].includes(value)
+	);
 }
 
 export class ACGroupTreeController {
-  private readonly api: BrowserApi;
-  private readonly storageKey: string;
-  private readonly refreshDelayMs: number;
-  private readonly persistDelayMs: number;
-  private state: AppState = createInitialState();
-  private readonly windowKeys = new Map<number, WindowKey>();
-  private readonly refreshTimers = new Map<number, ReturnType<typeof setTimeout>>();
-  private readonly busyWindows = new Set<number>();
-  private readonly pendingWindows = new Set<number>();
-  private persistTimer: ReturnType<typeof setTimeout> | null = null;
-  private initialized = false;
-  private initPromise: Promise<void> | null = null;
-  private listenersRegistered = false;
-  private searchTabId: number | null = null;
+	private readonly api: BrowserApi;
+	private readonly storageKey: string;
+	private readonly refreshDelayMs: number;
+	private readonly persistDelayMs: number;
+	private state: AppState = createInitialState();
+	private readonly windowKeys = new Map<number, WindowKey>();
+	private readonly refreshTimers = new Map<
+		number,
+		ReturnType<typeof setTimeout>
+	>();
+	private readonly busyWindows = new Set<number>();
+	private readonly pendingWindows = new Set<number>();
+	private readonly windowMutationQueues = new Map<WindowKey, Promise<void>>();
+	private persistTimer: ReturnType<typeof setTimeout> | null = null;
+	private initialized = false;
+	private initPromise: Promise<void> | null = null;
+	private listenersRegistered = false;
+	private readonly startupWindowIds = new Set<number>();
+	private searchTabId: number | null = null;
+	private searchTabWindowId: number | null = null;
+	private searchOpenPromise: Promise<void> | null = null;
+	private readonly movedTabNodes = new Map<string, MovedTab>();
+	private readonly lastActiveTabByWindow = new Map<number, number>();
+	private readonly pendingNewTabOpeners = new Map<
+		number,
+		PendingNewTabOpener
+	>();
+	private readonly explicitNewTabIds = new Set<number>();
+	private lastAutoBackupAt = 0;
 
-  constructor(options: ControllerOptions) {
-    this.api = options.api;
-    this.storageKey = options.storageKey ?? "acgrouptree.state.v1";
-    this.refreshDelayMs = options.refreshDelayMs ?? 180;
-    this.persistDelayMs = options.persistDelayMs ?? 250;
-  }
+	constructor(options: ControllerOptions) {
+		this.api = options.api;
+		this.storageKey = options.storageKey ?? "acgrouptree.state.v1";
+		this.refreshDelayMs = options.refreshDelayMs ?? 180;
+		this.persistDelayMs = options.persistDelayMs ?? 250;
+	}
 
-  async initialize(): Promise<void> {
-    if (this.initialized) return;
-    if (this.initPromise) return this.initPromise;
-    this.initPromise = this.doInitialize();
-    return this.initPromise;
-  }
+	async initialize(): Promise<void> {
+		if (this.initialized) return;
+		if (this.initPromise) return this.initPromise;
+		this.initPromise = this.doInitialize().catch((error) => {
+			this.initPromise = null;
+			throw error;
+		});
+		return this.initPromise;
+	}
 
-  private async doInitialize(): Promise<void> {
-    this.registerListeners();
-    this.state = await this.loadState();
-    const windows = await this.api.windows.getAll({ windowTypes: ["normal"] });
-    for (const window of windows) {
-      await this.refreshWindow(window.id, { broadcast: false, persist: false });
-    }
-    const activeKeys = new Set(this.windowKeys.values());
-    const windowsMap: AppState["windows"] = {};
-    for (const [key, tree] of Object.entries(this.state.windows)) {
-      if (activeKeys.has(key)) windowsMap[key] = tree;
-    }
-    this.state = { ...this.state, windows: windowsMap };
-    await this.persistNow();
-    this.initialized = true;
-  }
+	private async doInitialize(): Promise<void> {
+		this.registerListeners();
+		this.state = await this.loadState();
+		this.lastAutoBackupAt = await this.pruneAutoBackups();
+		await this.resolveSearchTab();
+		const windows = await this.api.windows.getAll({
+			windowTypes: ["normal"],
+		});
+		for (const window of windows) {
+			await this.ensureWindowKey(window);
+			await this.refreshWindow(window.id, {
+				broadcast: false,
+				persist: false,
+			});
+		}
+		const currentWindows = await this.api.windows.getAll({
+			windowTypes: ["normal"],
+		});
+		for (const window of currentWindows) {
+			await this.ensureWindowKey(window);
+		}
+		const liveWindowIds = new Set(
+			currentWindows.map((window) => window.id),
+		);
+		const activeKeys = new Set(this.windowKeys.values());
+		const windowsMap: AppState["windows"] = {};
+		for (const [key, tree] of Object.entries(this.state.windows)) {
+			if (
+				activeKeys.has(key) ||
+				liveWindowIds.has(tree.windowId) ||
+				this.busyWindows.has(tree.windowId) ||
+				this.pendingWindows.has(tree.windowId) ||
+				this.startupWindowIds.has(tree.windowId)
+			) {
+				windowsMap[key] = tree;
+			}
+		}
+		this.state = { ...this.state, windows: windowsMap };
+		await this.persistNow();
+		this.startupWindowIds.clear();
+		this.initialized = true;
+	}
 
-  async refreshWindow(
-    windowId: number,
-    options: { broadcast?: boolean; persist?: boolean } = {},
-  ): Promise<void> {
-    if (this.busyWindows.has(windowId)) {
-      this.pendingWindows.add(windowId);
-      return;
-    }
-    this.busyWindows.add(windowId);
-    try {
-      const window = await this.api.windows.get(windowId);
-      if (window.type !== "normal") return;
-      const windowKey = await this.ensureWindowKey(window);
-      const snapshot = this.withoutQuickSearchTabs(
-        await takeNativeSnapshot(this.api, windowId),
-      );
-      const existing = this.state.windows[windowKey];
-      const result = existing
-        ? reconcileTree(existing, snapshot, this.reconcileOptions())
-        : hydrateTreeFromNative(windowKey, snapshot, window.incognito);
-      let tree = result.tree;
-      if (this.state.windows[windowKey] !== existing) {
-        this.pendingWindows.add(windowId);
-        return;
-      }
-      tree.windowId = windowId;
-      tree.isPrivate = window.incognito;
-      if (result.warnings.length > 0) {
-        console.warn("[AC-GroupTree] reconcile warnings", result.warnings);
-      }
-      this.state = {
-        ...this.state,
-        revision: this.state.revision + 1,
-        windows: { ...this.state.windows, [windowKey]: tree },
-      };
-      if (this.state.settings.behavior.syncNativeGroups) {
-        const synced = await this.projectAndReconcile(tree, windowId);
-        if (this.state.windows[windowKey] !== tree) {
-          this.pendingWindows.add(windowId);
-          return;
-        }
-        tree = synced;
-        this.state.windows[windowKey] = tree;
-      }
-      if (options.persist !== false) this.schedulePersist();
-      if (options.broadcast !== false) {
-        await this.broadcast(await this.buildPublicState(windowKey, windowId));
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (message.includes("not found")) {
-        this.removeWindow(windowId);
-      } else {
-        console.error("[AC-GroupTree] refresh failed", error);
-      }
-    } finally {
-      this.busyWindows.delete(windowId);
-      if (this.pendingWindows.delete(windowId)) {
-        this.scheduleRefresh(windowId, 0);
-      }
-    }
-  }
+	async refreshWindow(
+		windowId: number,
+		options: { broadcast?: boolean; persist?: boolean } = {},
+	): Promise<void> {
+		if (this.busyWindows.has(windowId)) {
+			this.pendingWindows.add(windowId);
+			return;
+		}
+		this.busyWindows.add(windowId);
+		try {
+			const window = await this.api.windows.get(windowId);
+			if (window.type !== "normal") return;
+			const windowKey = await this.ensureWindowKey(window);
+			const snapshot = this.withoutQuickSearchTabs(
+				await attachTabStableIds(
+					this.api,
+					await takeNativeSnapshot(this.api, windowId),
+				),
+			);
+			const activeTab = snapshot.tabs.find((tab) => tab.active);
+			if (activeTab) {
+				this.lastActiveTabByWindow.set(windowId, activeTab.id);
+			}
+			const carried = await this.applyMovedTabNodes(windowKey, snapshot);
+			const existing = this.state.windows[windowKey];
+			const previousTabs = new Map<NodeId, TabNode>();
+			if (existing) {
+				for (const node of Object.values(existing.nodes)) {
+					if (isTab(node)) previousTabs.set(node.id, node);
+				}
+			}
+			const result = existing
+				? reconcileTree(existing, snapshot, this.reconcileOptions())
+				: hydrateTreeFromNative(windowKey, snapshot, window.incognito);
+			const merged = this.mergeCarriedTabNodes(result.tree, carried);
+			const restored = this.applyTombstones(
+				windowKey,
+				merged,
+				previousTabs,
+				result.removedTabIds,
+				result.addedTabIds,
+			);
+			let tree =
+				existing &&
+				!result.changed &&
+				restored === merged &&
+				merged === result.tree
+					? existing
+					: restored;
+			if (this.state.windows[windowKey] !== existing) {
+				this.pendingWindows.add(windowId);
+				return;
+			}
+			tree = this.applyNewTabOpenerHints(tree);
+			tree.windowId = windowId;
+			tree.isPrivate = window.incognito;
+			if (result.warnings.length > 0) {
+				console.warn(
+					"[AC-GroupTree] reconcile warnings",
+					result.warnings,
+				);
+			}
+			this.state = {
+				...this.state,
+				revision: this.state.revision + 1,
+				windows: { ...this.state.windows, [windowKey]: tree },
+			};
+			if (this.state.settings.behavior.syncNativeGroups) {
+				const synced = await this.projectAndReconcile(
+					tree,
+					windowId,
+					true,
+				);
+				if (this.state.windows[windowKey] !== tree) {
+					this.pendingWindows.add(windowId);
+					return;
+				}
+				tree = synced;
+				this.state.windows[windowKey] = tree;
+			}
+			await this.persistTabStableIds(tree, snapshot);
+			if (options.persist !== false) this.schedulePersist();
+			if (options.broadcast !== false) {
+				await this.broadcast(
+					await this.buildPublicState(windowKey, windowId),
+				);
+			}
+		} catch (error) {
+			const message =
+				error instanceof Error ? error.message : String(error);
+			if (message.includes("not found")) {
+				this.removeWindow(windowId);
+			} else {
+				console.error("[AC-GroupTree] refresh failed", error);
+			}
+		} finally {
+			this.busyWindows.delete(windowId);
+			if (this.pendingWindows.delete(windowId)) {
+				this.scheduleRefresh(windowId, 0);
+			}
+		}
+	}
 
-  private async projectAndReconcile(
-    tree: WindowTree,
-    windowId: number,
-  ): Promise<WindowTree> {
-    try {
-      const sync = await syncWindowToNative(
-        this.api,
-        tree,
-        windowId,
-        {
-          syncNativeTitles: this.state.settings.behavior.syncNativeTitles,
-          syncNativeCollapse: this.state.settings.behavior.syncNativeCollapse,
-        },
-      );
-      if (sync.applied.warnings.length > 0) {
-        console.warn("[AC-GroupTree] native sync warnings", sync.applied.warnings);
-      }
-      let next = tree;
-      for (const created of sync.applied.createdGroups) {
-        if (next.nodes[created.treeGroupId]) {
-          next = setNativeGroupId(
-            next,
-            created.treeGroupId,
-            created.nativeGroupId,
-          );
-        }
-      }
-      return reconcileTree(
-        next,
-        this.withoutQuickSearchTabs(sync.snapshot),
-        this.reconcileOptions(),
-      ).tree;
-    } catch (error) {
-      console.error("[AC-GroupTree] native sync failed", error);
-      return tree;
-    }
-  }
+	private async projectAndReconcile(
+		tree: WindowTree,
+		windowId: number,
+		preferNativeOrder: boolean,
+	): Promise<WindowTree> {
+		if (tree.isPrivate) return tree;
+		try {
+			const sync = await syncWindowToNative(this.api, tree, windowId, {
+				syncNativeTitles: this.state.settings.behavior.syncNativeTitles,
+				syncNativeCollapse:
+					this.state.settings.behavior.syncNativeCollapse,
+				preferNativeOrder,
+			});
+			if (sync.applied.warnings.length > 0) {
+				console.warn(
+					"[AC-GroupTree] native sync warnings",
+					sync.applied.warnings,
+				);
+			}
+			let next = tree;
+			for (const created of sync.applied.createdGroups) {
+				if (next.nodes[created.treeGroupId]) {
+					next = setNativeGroupId(
+						next,
+						created.treeGroupId,
+						created.nativeGroupId,
+					);
+				}
+			}
+			const reconciled = reconcileTree(
+				next,
+				this.withoutQuickSearchTabs(
+					await attachTabStableIds(this.api, sync.snapshot),
+				),
+				this.reconcileOptions(),
+			);
+			return reconciled.changed ? reconciled.tree : next;
+		} catch (error) {
+			console.error("[AC-GroupTree] native sync failed", error);
+			return tree;
+		}
+	}
 
-  private withoutQuickSearchTabs(snapshot: NativeSnapshot): NativeSnapshot {
-    const searchUrl = this.api.runtime.getURL("search.html");
-    return {
-      ...snapshot,
-      tabs: snapshot.tabs.filter((tab) => !tab.url.startsWith(searchUrl)),
-    };
-  }
+	private applyNewTabOpenerHints(tree: WindowTree): WindowTree {
+		let next = tree;
+		for (const [newTabId, hint] of this.pendingNewTabOpeners) {
+			const newTab = findTabByTabId(next, newTabId);
+			if (!newTab) continue;
+			if (this.explicitNewTabIds.has(newTabId)) {
+				this.pendingNewTabOpeners.delete(newTabId);
+				continue;
+			}
+			if (newTab.pinned || newTab.parentId !== null) {
+				this.pendingNewTabOpeners.delete(newTabId);
+				continue;
+			}
+			if (hint.requiresBrowserNewTab) {
+				const url = newTab.url.trim();
+				if (url === "" || url === "about:blank") continue;
+				if (!BROWSER_NEW_TAB_URLS.has(url)) {
+					this.pendingNewTabOpeners.delete(newTabId);
+					continue;
+				}
+			}
+			const opener = findTabByTabId(next, hint.openerTabId);
+			if (!opener || opener.pinned || opener.parentId === null) {
+				this.pendingNewTabOpeners.delete(newTabId);
+				continue;
+			}
+			const group = next.nodes[opener.parentId];
+			if (!group || !isGroup(group)) {
+				this.pendingNewTabOpeners.delete(newTabId);
+				continue;
+			}
+			this.pendingNewTabOpeners.delete(newTabId);
+			if (next === tree) next = cloneWindowTree(tree);
+			moveNodeToParent(
+				next,
+				newTab.id,
+				group.id,
+				indexOfNode(next, opener.id) + 1,
+			);
+		}
+		for (const tabId of this.explicitNewTabIds) {
+			if (findTabByTabId(next, tabId))
+				this.explicitNewTabIds.delete(tabId);
+		}
+		return next;
+	}
 
-  async handleCommand(message: unknown): Promise<CommandResponse> {
-    await this.initialize();
-    if (!isCommandMessage(message)) {
-      return { ok: false, error: "Invalid AC-GroupTree command" };
-    }
-    const args = asArgs(message);
-    try {
-      switch (message.command) {
-        case "state:get":
-          return {
-            ok: true,
-            publicState: await this.resolvePublicState(
-              optionalNumber(args, "windowId"),
-            ),
-          };
-        case "group:create":
-          return await this.commandCreateGroup(args);
-        case "group:rename":
-          return await this.commandRenameGroup(args);
-        case "group:color":
-          return await this.commandSetGroupColor(args);
-        case "group:collapse":
-          return await this.commandSetGroupCollapsed(args);
-        case "group:delete":
-          return await this.commandDeleteGroup(args);
-        case "group:setDetached":
-          return await this.commandSetGroupDetached(args);
-        case "node:move":
-          return await this.commandMoveNode(args);
-        case "node:moveToParent":
-          return await this.commandMoveNodeToParent(args);
-        case "tab:activate":
-          return await this.commandActivateTab(args);
-        case "tab:close":
-          return await this.commandCloseTab(args);
-        case "tab:create":
-          return await this.commandCreateTab(args);
-        case "tab:setPinned":
-          return await this.commandSetTabPinned(args);
-        case "tab:setMuted":
-          return await this.commandSetTabMuted(args);
-        case "tag:add":
-          return await this.commandAddTag(args);
-        case "tag:remove":
-          return await this.commandRemoveTag(args);
-        case "tag:rename":
-          return await this.commandRenameTag(args);
-        case "tag:delete":
-          return await this.commandDeleteTag(args);
-        case "settings:update":
-          return await this.commandUpdateSettings(args);
-        case "search":
-          return await this.commandSearch(args);
-        case "search:open":
-          await this.openSearch();
-          return { ok: true };
-        case "search:close": {
-          const tabId = this.searchTabId;
-          this.searchTabId = null;
-          if (tabId !== null) {
-            try {
-              await this.api.tabs.remove(tabId);
-            } catch {
-              // The user may have already closed the search tab.
-            }
-          }
-          return { ok: true };
-        }
-        case "options:open":
-          await this.api.runtime.openOptionsPage?.();
-          return { ok: true };
-        default:
-          return {
-            ok: false,
-            error: `Unknown command ${String(message.command)}`,
-          };
-      }
-    } catch (error) {
-      return {
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-        code: error instanceof CommandError ? error.code : undefined,
-      };
-    }
-  }
+	private withoutQuickSearchTabs(snapshot: NativeSnapshot): NativeSnapshot {
+		const searchUrl = this.api.runtime.getURL("search.html");
+		return {
+			...snapshot,
+			tabs: snapshot.tabs.filter((tab) => !tab.url.startsWith(searchUrl)),
+		};
+	}
 
-  getState(): AppState {
-    return cloneState(this.state);
-  }
+	async handleCommand(message: unknown): Promise<CommandResponse> {
+		await this.initialize();
+		if (!isCommandMessage(message)) {
+			return { ok: false, error: "Invalid AC-GroupTree command" };
+		}
+		const args = asArgs(message);
+		const execute = async (): Promise<CommandResponse> => {
+			try {
+				switch (message.command) {
+					case "state:get":
+						return {
+							ok: true,
+							publicState: await this.resolvePublicState(
+								optionalNumber(args, "windowId"),
+							),
+						};
+					case "group:create":
+						return await this.commandCreateGroup(args);
+					case "group:rename":
+						return await this.commandRenameGroup(args);
+					case "group:color":
+						return await this.commandSetGroupColor(args);
+					case "group:collapse":
+						return await this.commandSetGroupCollapsed(args);
+					case "group:delete":
+						return await this.commandDeleteGroup(args);
+					case "group:setDetached":
+						return await this.commandSetGroupDetached(args);
+					case "node:move":
+						return await this.commandMoveNode(args);
+					case "node:moveToParent":
+						return await this.commandMoveNodeToParent(args);
+					case "tab:activate":
+						return await this.commandActivateTab(args);
+					case "tab:close":
+						return await this.commandCloseTab(args);
+					case "tab:create":
+						return await this.commandCreateTab(args);
+					case "tab:setPinned":
+						return await this.commandSetTabPinned(args);
+					case "tab:setMuted":
+						return await this.commandSetTabMuted(args);
+					case "tag:add":
+						return await this.commandAddTag(args);
+					case "tag:remove":
+						return await this.commandRemoveTag(args);
+					case "tag:rename":
+						return await this.commandRenameTag(args);
+					case "tag:delete":
+						return await this.commandDeleteTag(args);
+					case "settings:update":
+						return await this.commandUpdateSettings(args);
+					case "search":
+						return await this.commandSearch(args);
+					case "search:open":
+						await this.openSearch();
+						return { ok: true };
+					case "search:close": {
+						const remembered = await this.resolveSearchTab();
+						await this.clearSearchTab();
+						if (remembered) {
+							try {
+								const current =
+									await this.api.windows.getLastFocused({
+										windowTypes: ["normal"],
+									});
+								if (current.id === remembered.windowId) {
+									await this.api.tabs.remove(
+										remembered.tabId,
+									);
+								}
+							} catch {
+								// The user may have already closed the search tab.
+							}
+						}
+						return { ok: true };
+					}
+					case "options:open":
+						await this.api.runtime.openOptionsPage?.();
+						return { ok: true };
+					default:
+						return {
+							ok: false,
+							error: `Unknown command ${String(message.command)}`,
+						};
+				}
+			} catch (error) {
+				return {
+					ok: false,
+					error:
+						error instanceof Error ? error.message : String(error),
+					code:
+						error instanceof CommandError ? error.code : undefined,
+				};
+			}
+		};
+		const windowKey = optionalString(args, "windowKey");
+		if (windowKey && WINDOW_MUTATION_COMMANDS.has(message.command)) {
+			return this.withWindowMutation(windowKey, execute);
+		}
+		return execute();
+	}
 
-  async flush(): Promise<void> {
-    await this.persistNow();
-  }
+	private async withWindowMutation<T>(
+		windowKey: WindowKey,
+		run: () => Promise<T>,
+	): Promise<T> {
+		const previous =
+			this.windowMutationQueues.get(windowKey) ?? Promise.resolve();
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const tail = previous.then(
+			() => gate,
+			() => gate,
+		);
+		this.windowMutationQueues.set(windowKey, tail);
+		await previous.catch(() => undefined);
+		try {
+			return await run();
+		} finally {
+			release();
+			if (this.windowMutationQueues.get(windowKey) === tail) {
+				this.windowMutationQueues.delete(windowKey);
+			}
+		}
+	}
 
-  async shutdown(): Promise<void> {
-    this.unregisterListeners();
-    for (const timer of this.refreshTimers.values()) clearTimeout(timer);
-    this.refreshTimers.clear();
-    if (this.persistTimer) clearTimeout(this.persistTimer);
-    this.persistTimer = null;
-    await this.persistNow();
-  }
+	getState(): AppState {
+		return cloneState(this.state);
+	}
 
-  private async commandCreateGroup(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const windowKey = requireString(args, "windowKey");
-    const tree = this.requireTree(windowKey);
-    const parentId = optionalString(args, "parentId") ?? null;
-    const title = optionalString(args, "title");
-    const colorValue = args.color;
-    const color = isGroupColorValue(colorValue) ? colorValue : undefined;
-    const tabIds = optionalStringArray(args, "tabIds") ?? [];
-    let next: WindowTree;
-    let groupId: NodeId;
-    if (tabIds.length > 0) {
-      const result = groupTabs(cloneWindowTree(tree), tabIds, {
-        title,
-        parentId,
-      });
-      next = result.tree;
-      groupId = result.group.id;
-      if (color) next = setGroupColor(next, groupId, color);
-    } else {
-      const result = createGroup(cloneWindowTree(tree), {
-        title,
-        color,
-        parentId,
-      });
-      next = result.tree;
-      groupId = result.group.id;
-    }
-    return this.finishMutation(windowKey, next, { groupId });
-  }
+	async flush(): Promise<void> {
+		await this.persistNow();
+	}
 
-  private async commandRenameGroup(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const windowKey = requireString(args, "windowKey");
-    const groupId = requireString(args, "groupId");
-    const title = requireString(args, "title");
-    const tree = renameGroup(this.requireTree(windowKey), groupId, title);
-    return this.finishMutation(windowKey, tree, { groupId });
-  }
+	async shutdown(): Promise<void> {
+		this.unregisterListeners();
+		for (const timer of this.refreshTimers.values()) clearTimeout(timer);
+		this.refreshTimers.clear();
+		if (this.persistTimer) clearTimeout(this.persistTimer);
+		this.persistTimer = null;
+		await this.persistNow();
+	}
 
-  private async commandSetGroupColor(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const windowKey = requireString(args, "windowKey");
-    const groupId = requireString(args, "groupId");
-    const color = args.color;
-    if (!isGroupColorValue(color)) {
-      throw new CommandError("Invalid group color");
-    }
-    const tree = setGroupColor(this.requireTree(windowKey), groupId, color);
-    return this.finishMutation(windowKey, tree, { groupId, color });
-  }
+	private async commandCreateGroup(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const windowKey = requireString(args, "windowKey");
+		const tree = this.requireTree(windowKey);
+		const parentId = optionalString(args, "parentId") ?? null;
+		const title = optionalString(args, "title");
+		const colorValue = args.color;
+		const color = isGroupColorValue(colorValue) ? colorValue : undefined;
+		const tabIds = optionalStringArray(args, "tabIds") ?? [];
+		const maxGroupDepth = this.state.settings.behavior.maxGroupDepth;
+		let next: WindowTree;
+		let groupId: NodeId;
+		if (tabIds.length > 0) {
+			const result = groupTabs(
+				cloneWindowTree(tree),
+				tabIds,
+				{
+					title,
+					parentId,
+				},
+				maxGroupDepth,
+			);
+			next = result.tree;
+			groupId = result.group.id;
+			if (color) next = setGroupColor(next, groupId, color);
+		} else {
+			const result = createGroup(
+				cloneWindowTree(tree),
+				{
+					title,
+					color,
+					parentId,
+				},
+				maxGroupDepth,
+			);
+			next = result.tree;
+			groupId = result.group.id;
+		}
+		return this.finishMutation(windowKey, next, { groupId });
+	}
 
-  private async commandSetGroupCollapsed(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const windowKey = requireString(args, "windowKey");
-    const groupId = requireString(args, "groupId");
-    const collapsed = args.collapsed;
-    if (typeof collapsed !== "boolean") {
-      throw new CommandError("Missing boolean argument \"collapsed\"");
-    }
-    const rawScope = args.scope;
-    if (
-      rawScope !== undefined &&
-      rawScope !== "group" &&
-      rawScope !== "descendants" &&
-      rawScope !== "all"
-    ) {
-      throw new CommandError("Invalid collapse scope");
-    }
-    const scope = rawScope ?? "group";
-    let tree = this.requireTree(windowKey);
-    const group = tree.nodes[groupId];
-    if (!group || !isGroup(group)) {
-      throw new CommandError(`Group ${groupId} not found`);
-    }
-    const targetIds =
-      scope === "all"
-        ? Object.values(tree.nodes)
-            .filter(isGroup)
-            .map((candidate) => candidate.id)
-        : scope === "descendants"
-          ? getDescendantGroups(tree, groupId).map((candidate) => candidate.id)
-          : [groupId];
-    for (const targetId of targetIds) {
-      const target = tree.nodes[targetId];
-      if (isGroup(target) && target.collapsed !== collapsed) {
-        tree = setGroupCollapsed(tree, targetId, collapsed);
-      }
-    }
-    return this.finishMutation(windowKey, tree, {
-      groupId,
-      collapsed,
-      scope,
-      groupIds: targetIds,
-    });
-  }
+	private async commandRenameGroup(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const windowKey = requireString(args, "windowKey");
+		const groupId = requireString(args, "groupId");
+		const title = requireString(args, "title");
+		const tree = renameGroup(this.requireTree(windowKey), groupId, title);
+		return this.finishMutation(windowKey, tree, { groupId });
+	}
 
-  private async commandDeleteGroup(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const windowKey = requireString(args, "windowKey");
-    const groupId = requireString(args, "groupId");
-    const mode = args.mode === "delete" ? "delete" : "reparent";
-    const closeTabs = args.closeTabs === true;
-    let tree = this.requireTree(windowKey);
-    const group = tree.nodes[groupId];
-    if (!group || !isGroup(group)) {
-      throw new CommandError(`Group ${groupId} not found`);
-    }
-    const tabIds = getDescendantTabs(tree, groupId).map((tab) => tab.tabId);
-    if (closeTabs && tabIds.length > 0) {
-      await this.api.tabs.remove(tabIds);
-    }
-    tree = deleteNode(
-      cloneWindowTree(tree),
-      groupId,
-      mode === "delete" ? "delete" : "reparent",
-    );
-    return this.finishMutation(windowKey, tree, { closedTabIds: tabIds });
-  }
+	private async commandSetGroupColor(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const windowKey = requireString(args, "windowKey");
+		const groupId = requireString(args, "groupId");
+		const color = args.color;
+		if (!isGroupColorValue(color)) {
+			throw new CommandError("Invalid group color");
+		}
+		const tree = setGroupColor(this.requireTree(windowKey), groupId, color);
+		return this.finishMutation(windowKey, tree, { groupId, color });
+	}
 
-  private async commandSetGroupDetached(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const windowKey = requireString(args, "windowKey");
-    const groupId = requireString(args, "groupId");
-    const detached = args.detached === true;
-    let tree = this.requireTree(windowKey);
-    const group = tree.nodes[groupId];
-    if (!group || !isGroup(group)) {
-      throw new CommandError(`Group ${groupId} not found`);
-    }
-    if (detached) {
-      tree = setNativeGroupId(tree, groupId, null);
-    }
-    tree = cloneWindowTree(tree);
-    touchNode(tree, groupId, (current) => {
-      if (!isGroup(current)) throw new CommandError("Node is not a group");
-      return { ...current, detached };
-    });
-    return this.finishMutation(windowKey, tree, { groupId, detached });
-  }
+	private async commandSetGroupCollapsed(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const windowKey = requireString(args, "windowKey");
+		const groupId = requireString(args, "groupId");
+		const collapsed = args.collapsed;
+		if (typeof collapsed !== "boolean") {
+			throw new CommandError('Missing boolean argument "collapsed"');
+		}
+		const rawScope = args.scope;
+		if (
+			rawScope !== undefined &&
+			rawScope !== "group" &&
+			rawScope !== "descendants" &&
+			rawScope !== "all"
+		) {
+			throw new CommandError("Invalid collapse scope");
+		}
+		const scope = rawScope ?? "group";
+		let tree = this.requireTree(windowKey);
+		const group = tree.nodes[groupId];
+		if (!group || !isGroup(group)) {
+			throw new CommandError(`Group ${groupId} not found`);
+		}
+		const targetIds =
+			scope === "all"
+				? Object.values(tree.nodes)
+						.filter(isGroup)
+						.map((candidate) => candidate.id)
+				: scope === "descendants"
+					? getDescendantGroups(tree, groupId).map(
+							(candidate) => candidate.id,
+						)
+					: [groupId];
+		for (const targetId of targetIds) {
+			const target = tree.nodes[targetId];
+			if (isGroup(target) && target.collapsed !== collapsed) {
+				tree = setGroupCollapsed(tree, targetId, collapsed);
+			}
+		}
+		return this.finishMutation(windowKey, tree, {
+			groupId,
+			collapsed,
+			scope,
+			groupIds: targetIds,
+		});
+	}
 
-  private async commandMoveNode(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const windowKey = requireString(args, "windowKey");
-    const nodeId = requireString(args, "nodeId");
-    const targetId = requireString(args, "targetId");
-    const position = args.position;
-    if (
-      position !== "before" &&
-      position !== "after" &&
-      position !== "into"
-    ) {
-      throw new CommandError("Invalid drop position");
-    }
-    const tree = moveNode(cloneWindowTree(this.requireTree(windowKey)), {
-      nodeId,
-      targetId,
-      position,
-    });
-    return this.finishMutation(windowKey, tree, { nodeId, targetId, position });
-  }
+	private async commandDeleteGroup(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const windowKey = requireString(args, "windowKey");
+		const groupId = requireString(args, "groupId");
+		const mode = args.mode === "delete" ? "delete" : "reparent";
+		const closeTabs = args.closeTabs === true;
+		let tree = this.requireTree(windowKey);
+		const group = tree.nodes[groupId];
+		if (!group || !isGroup(group)) {
+			throw new CommandError(`Group ${groupId} not found`);
+		}
+		const tabIds = getDescendantTabs(tree, groupId).map((tab) => tab.tabId);
+		if (closeTabs && tabIds.length > 0) {
+			await this.api.tabs.remove(tabIds);
+		}
+		tree = deleteNode(
+			cloneWindowTree(tree),
+			groupId,
+			mode === "delete" ? "delete" : "reparent",
+		);
+		return this.finishMutation(windowKey, tree, { closedTabIds: tabIds });
+	}
 
-  private async commandMoveNodeToParent(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const windowKey = requireString(args, "windowKey");
-    const nodeId = requireString(args, "nodeId");
-    const parentId = optionalString(args, "parentId") ?? null;
-    const tree = this.requireTree(windowKey);
-    const index =
-      optionalNumber(args, "index") ??
-      (parentId === null
-        ? tree.root.length
-        : (tree.nodes[parentId] && isGroup(tree.nodes[parentId])
-            ? tree.nodes[parentId].children.length
-            : 0));
-    const next = moveNodeToParent(
-      cloneWindowTree(tree),
-      nodeId,
-      parentId,
-      index,
-    );
-    return this.finishMutation(windowKey, next, { nodeId, parentId });
-  }
+	private async commandSetGroupDetached(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const windowKey = requireString(args, "windowKey");
+		const groupId = requireString(args, "groupId");
+		const detached = args.detached === true;
+		let tree = this.requireTree(windowKey);
+		const group = tree.nodes[groupId];
+		if (!group || !isGroup(group)) {
+			throw new CommandError(`Group ${groupId} not found`);
+		}
+		if (detached) {
+			tree = setNativeGroupId(tree, groupId, null);
+		}
+		tree = cloneWindowTree(tree);
+		touchNode(tree, groupId, (current) => {
+			if (!isGroup(current))
+				throw new CommandError("Node is not a group");
+			return { ...current, detached };
+		});
+		return this.finishMutation(windowKey, tree, { groupId, detached });
+	}
 
-  private async commandActivateTab(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const tabId = requireNumber(args, "tabId");
-    const tab = await this.api.tabs.get(tabId);
-    await this.api.windows.update(tab.windowId, { focused: true });
-    await this.api.tabs.update(tabId, { active: true });
-    return {
-      ok: true,
-      publicState: await this.resolvePublicState(tab.windowId),
-    };
-  }
+	private async commandMoveNode(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const windowKey = requireString(args, "windowKey");
+		const nodeId = requireString(args, "nodeId");
+		const targetId = requireString(args, "targetId");
+		const position = args.position;
+		if (
+			position !== "before" &&
+			position !== "after" &&
+			position !== "into"
+		) {
+			throw new CommandError("Invalid drop position");
+		}
+		const tree = moveNode(
+			cloneWindowTree(this.requireTree(windowKey)),
+			{
+				nodeId,
+				targetId,
+				position,
+			},
+			this.state.settings.behavior.maxGroupDepth,
+		);
+		return this.finishMutation(windowKey, tree, {
+			nodeId,
+			targetId,
+			position,
+		});
+	}
 
-  private async commandCloseTab(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const windowKey = requireString(args, "windowKey");
-    const nodeId = requireString(args, "nodeId");
-    const tree = this.requireTree(windowKey);
-    const node = tree.nodes[nodeId];
-    if (!node || !isTab(node)) {
-      throw new CommandError(`Tab ${nodeId} not found`);
-    }
-    await this.api.tabs.remove(node.tabId);
-    const next = deleteNode(cloneWindowTree(tree), nodeId, "delete");
-    return this.finishMutation(windowKey, next, { tabId: node.tabId });
-  }
+	private async commandMoveNodeToParent(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const windowKey = requireString(args, "windowKey");
+		const nodeId = requireString(args, "nodeId");
+		const parentId = optionalString(args, "parentId") ?? null;
+		const tree = this.requireTree(windowKey);
+		const index =
+			optionalNumber(args, "index") ??
+			(parentId === null
+				? tree.root.length
+				: tree.nodes[parentId] && isGroup(tree.nodes[parentId])
+					? tree.nodes[parentId].children.length
+					: 0);
+		const next = moveNodeToParent(
+			cloneWindowTree(tree),
+			nodeId,
+			parentId,
+			index,
+			this.state.settings.behavior.maxGroupDepth,
+		);
+		return this.finishMutation(windowKey, next, { nodeId, parentId });
+	}
 
-  private async commandSetTabPinned(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const tabId = requireNumber(args, "tabId");
-    const pinned = args.pinned;
-    if (typeof pinned !== "boolean") {
-      throw new CommandError("Missing boolean argument \"pinned\"");
-    }
-    const tab = await this.api.tabs.get(tabId);
-    await this.api.tabs.update(tabId, { pinned });
-    await this.refreshWindow(tab.windowId, { broadcast: false });
-    return {
-      ok: true,
-      publicState: await this.resolvePublicState(tab.windowId),
-    };
-  }
+	private async commandActivateTab(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const tabId = requireNumber(args, "tabId");
+		const tab = await this.api.tabs.get(tabId);
+		await this.api.windows.update(tab.windowId, { focused: true });
+		await this.api.tabs.update(tabId, { active: true });
+		return {
+			ok: true,
+			publicState: await this.resolvePublicState(tab.windowId),
+		};
+	}
 
-  private async commandSetTabMuted(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const tabId = requireNumber(args, "tabId");
-    const muted = args.muted;
-    if (typeof muted !== "boolean") {
-      throw new CommandError("Missing boolean argument \"muted\"");
-    }
-    const tab = await this.api.tabs.get(tabId);
-    await this.api.tabs.update(tabId, { muted });
-    await this.refreshWindow(tab.windowId, { broadcast: false });
-    return {
-      ok: true,
-      publicState: await this.resolvePublicState(tab.windowId),
-    };
-  }
+	private async commandCloseTab(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const windowKey = requireString(args, "windowKey");
+		const nodeId = requireString(args, "nodeId");
+		const tree = this.requireTree(windowKey);
+		const node = tree.nodes[nodeId];
+		if (!node || !isTab(node)) {
+			throw new CommandError(`Tab ${nodeId} not found`);
+		}
+		await this.api.tabs.remove(node.tabId);
+		this.recordTombstone(node);
+		const next = deleteNode(cloneWindowTree(tree), nodeId, "delete");
+		return this.finishMutation(windowKey, next, { tabId: node.tabId });
+	}
 
-  private async commandCreateTab(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const windowKey = requireString(args, "windowKey");
-    const tree = this.requireTree(windowKey);
-    const parentId = optionalString(args, "parentId") ?? null;
-    const url = optionalString(args, "url");
-    const created = await this.api.tabs.create({
-      windowId: tree.windowId,
-      ...(url ? { url } : {}),
-      active: args.active !== false,
-    });
-    const result = createTab(cloneWindowTree(tree), {
-      tabId: created.id,
-      title: created.title,
-      url: created.url,
-      favIconUrl: created.favIconUrl,
-      parentId,
-      pinned: created.pinned,
-      splitViewId: created.splitViewId ?? null,
-      cookieStoreId: created.cookieStoreId,
-      discarded: created.discarded,
-      audible: created.audible,
-      muted: isTabMuted(created),
-    });
-    return this.finishMutation(windowKey, result.tree, {
-      tabId: created.id,
-      nodeId: result.tab.id,
-    });
-  }
+	private applyTombstones(
+		windowKey: WindowKey,
+		tree: WindowTree,
+		previousTabs: Map<NodeId, TabNode>,
+		removedTabIds: NodeId[],
+		addedTabIds: NodeId[],
+	): WindowTree {
+		for (const nodeId of removedTabIds) {
+			const node = previousTabs.get(nodeId);
+			if (
+				node &&
+				!this.movedTabNodes.has(node.id) &&
+				!this.findTabNodeInOtherWindows(windowKey, node.id)
+			) {
+				this.recordTombstone(node);
+			}
+		}
 
-  private async commandAddTag(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const windowKey = requireString(args, "windowKey");
-    const nodeId = requireString(args, "nodeId");
-    const tag = requireString(args, "tag");
-    const scope =
-      asTagScope(args.scope) ?? this.state.settings.tags.defaultTabTagScope;
-    this.state = addTagToNode(this.state, windowKey, nodeId, tag, scope);
-    return this.finishStateMutation(windowKey);
-  }
+		let next = tree;
+		for (const nodeId of addedTabIds) {
+			const added = next.nodes[nodeId];
+			if (!isTab(added)) continue;
+			const node = added;
+			const tombstone = this.state.tombstones[node.id];
+			if (!tombstone) continue;
+			const group = tombstone.groupId
+				? next.nodes[tombstone.groupId]
+				: undefined;
+			if (group && isGroup(group)) {
+				next = cloneWindowTree(next);
+				moveNodeToParent(
+					next,
+					node.id,
+					group.id,
+					group.children.length,
+				);
+			}
+			const tombstones = { ...this.state.tombstones };
+			delete tombstones[node.id];
+			this.state = { ...this.state, tombstones };
+		}
+		return next;
+	}
 
-  private async commandRemoveTag(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const windowKey = requireString(args, "windowKey");
-    const nodeId = requireString(args, "nodeId");
-    const tag = requireString(args, "tag");
-    const scope =
-      asTagScope(args.scope) ?? this.state.settings.tags.defaultTabTagScope;
-    this.state = removeTagFromNode(this.state, windowKey, nodeId, tag, scope);
-    return this.finishStateMutation(windowKey);
-  }
+	private recordTombstone(node: TabNode): void {
+		const tombstones = {
+			...this.state.tombstones,
+			[node.id]: {
+				deletedAt: Date.now(),
+				groupId: this.findAncestorGroupId(node),
+			},
+		};
+		this.state = { ...this.state, tombstones };
+	}
 
-  private async commandRenameTag(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const oldTag = requireString(args, "oldTag");
-    const newTag = requireString(args, "newTag");
-    this.state = renameTag(this.state, oldTag, newTag);
-    return this.finishStateMutation(
-      optionalString(args, "windowKey") ?? (await this.currentWindowKey()),
-    );
-  }
+	private findAncestorGroupId(node: TabNode): NodeId | null {
+		const seen = new Set<NodeId>();
+		let parentId = node.parentId;
+		while (parentId && !seen.has(parentId)) {
+			seen.add(parentId);
+			const parent = this.state.windows[node.windowKey]?.nodes[parentId];
+			if (!parent) return null;
+			if (isGroup(parent)) return parent.id;
+			parentId = parent.parentId;
+		}
+		return null;
+	}
 
-  private async commandDeleteTag(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const tag = requireString(args, "tag");
-    this.state = deleteTag(this.state, tag);
-    return this.finishStateMutation(
-      optionalString(args, "windowKey") ?? (await this.currentWindowKey()),
-    );
-  }
+	private async commandSetTabPinned(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const tabId = requireNumber(args, "tabId");
+		const pinned = args.pinned;
+		if (typeof pinned !== "boolean") {
+			throw new CommandError('Missing boolean argument "pinned"');
+		}
+		const tab = await this.api.tabs.get(tabId);
+		await this.api.tabs.update(tabId, { pinned });
+		await this.refreshWindow(tab.windowId, { broadcast: false });
+		return {
+			ok: true,
+			publicState: await this.resolvePublicState(tab.windowId),
+		};
+	}
 
-  private async commandUpdateSettings(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const settings = normalizeSettings(args.settings);
-    this.state = {
-      ...this.state,
-      revision: this.state.revision + 1,
-      settings,
-    };
-    this.schedulePersist();
-    if (settings.behavior.syncNativeGroups) {
-      for (const windowKey of Object.keys(this.state.windows)) {
-        await this.syncAfterTreeChange(windowKey);
-      }
-    }
-    const windowKey = await this.currentWindowKey();
-    const publicState = await this.buildPublicStateForKey(windowKey);
-    await this.broadcast(publicState);
-    return { ok: true, publicState };
-  }
+	private async commandSetTabMuted(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const tabId = requireNumber(args, "tabId");
+		const muted = args.muted;
+		if (typeof muted !== "boolean") {
+			throw new CommandError('Missing boolean argument "muted"');
+		}
+		const tab = await this.api.tabs.get(tabId);
+		await this.api.tabs.update(tabId, { muted });
+		await this.refreshWindow(tab.windowId, { broadcast: false });
+		return {
+			ok: true,
+			publicState: await this.resolvePublicState(tab.windowId),
+		};
+	}
 
-  private async commandSearch(
-    args: Record<string, unknown>,
-  ): Promise<CommandResponse> {
-    const query = requireString(args, "query");
-    const windowKey =
-      optionalString(args, "windowKey") ?? (await this.currentWindowKey());
-    const publicState = await this.buildPublicStateForKey(windowKey);
-    const scope =
-      args.scope === "all-windows" || args.scope === "window"
-        ? args.scope
-        : this.state.settings.search.scope;
-    const results = searchState(this.state, query, {
-      windowKey,
-      scope,
-      activeTabId: publicState.activeTabId,
-      fuzzy: this.state.settings.search.fuzzy,
-      limit: this.state.settings.search.resultLimit,
-      includeGroupTags: this.state.settings.tags.includeGroupTagsInSearch,
-      includeUrlTags: this.state.settings.tags.includeUrlTagsInSearch,
-    });
-    const data: SearchCommandResult = { results, scope };
-    return { ok: true, data, publicState };
-  }
+	private async commandCreateTab(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const windowKey = requireString(args, "windowKey");
+		const tree = this.requireTree(windowKey);
+		const parentId = optionalString(args, "parentId") ?? null;
+		const url = optionalString(args, "url");
+		const created = await this.api.tabs.create({
+			windowId: tree.windowId,
+			...(url ? { url } : {}),
+			active: args.active !== false,
+		});
+		this.explicitNewTabIds.add(created.id);
+		this.pendingNewTabOpeners.delete(created.id);
+		const result = createTab(cloneWindowTree(tree), {
+			tabId: created.id,
+			title: created.title,
+			url: created.url,
+			favIconUrl: created.favIconUrl,
+			parentId,
+			pinned: created.pinned,
+			splitViewId: created.splitViewId ?? null,
+			cookieStoreId: created.cookieStoreId,
+			discarded: created.discarded,
+			audible: created.audible,
+			muted: isTabMuted(created),
+		});
+		return this.finishMutation(windowKey, result.tree, {
+			tabId: created.id,
+			nodeId: result.tab.id,
+		});
+	}
 
-  private async finishMutation(
-    windowKey: WindowKey,
-    tree: WindowTree,
-    data?: unknown,
-  ): Promise<CommandResponse> {
-    this.state = {
-      ...this.state,
-      revision: this.state.revision + 1,
-      windows: { ...this.state.windows, [windowKey]: tree },
-    };
-    this.schedulePersist();
-    await this.syncAfterTreeChange(windowKey);
-    const publicState = await this.buildPublicStateForKey(windowKey);
-    await this.broadcast(publicState);
-    return { ok: true, data, publicState };
-  }
+	private async commandAddTag(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const windowKey = requireString(args, "windowKey");
+		const nodeId = requireString(args, "nodeId");
+		const tag = requireString(args, "tag");
+		const scope =
+			asTagScope(args.scope) ??
+			this.state.settings.tags.defaultTabTagScope;
+		this.state = addTagToNode(this.state, windowKey, nodeId, tag, scope);
+		return this.finishStateMutation(windowKey);
+	}
 
-  private async finishStateMutation(
-    windowKey: WindowKey,
-  ): Promise<CommandResponse> {
-    this.schedulePersist();
-    const publicState = await this.buildPublicStateForKey(windowKey);
-    await this.broadcast(publicState);
-    return { ok: true, publicState };
-  }
+	private async commandRemoveTag(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const windowKey = requireString(args, "windowKey");
+		const nodeId = requireString(args, "nodeId");
+		const tag = requireString(args, "tag");
+		const scope =
+			asTagScope(args.scope) ??
+			this.state.settings.tags.defaultTabTagScope;
+		this.state = removeTagFromNode(
+			this.state,
+			windowKey,
+			nodeId,
+			tag,
+			scope,
+		);
+		return this.finishStateMutation(windowKey);
+	}
 
-  private async syncAfterTreeChange(windowKey: WindowKey): Promise<void> {
-    const tree = this.state.windows[windowKey];
-    if (!tree || tree.windowId < 0) return;
-    if (!this.state.settings.behavior.syncNativeGroups) return;
-    const next = await this.projectAndReconcile(tree, tree.windowId);
-    if (this.state.windows[windowKey] === tree) {
-      this.state.windows[windowKey] = next;
-    } else {
-      this.scheduleRefresh(tree.windowId, 0);
-    }
-  }
+	private async commandRenameTag(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const oldTag = requireString(args, "oldTag");
+		const newTag = requireString(args, "newTag");
+		this.state = renameTag(this.state, oldTag, newTag);
+		return this.finishStateMutation(
+			optionalString(args, "windowKey") ??
+				(await this.currentWindowKey()),
+		);
+	}
 
-  private requireTree(windowKey: WindowKey): WindowTree {
-    const tree = this.state.windows[windowKey];
-    if (!tree) throw new CommandError(`Window ${windowKey} is not tracked`);
-    return tree;
-  }
+	private async commandDeleteTag(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const tag = requireString(args, "tag");
+		this.state = deleteTag(this.state, tag);
+		return this.finishStateMutation(
+			optionalString(args, "windowKey") ??
+				(await this.currentWindowKey()),
+		);
+	}
 
-  private reconcileOptions(): ReconcileOptions {
-    return {
-      syncNativeTitles: this.state.settings.behavior.syncNativeTitles,
-      syncNativeCollapse: this.state.settings.behavior.syncNativeCollapse,
-      keepVirtualGroups: this.state.settings.behavior.keepVirtualGroups,
-      maxGroupDepth: this.state.settings.behavior.maxGroupDepth,
-    };
-  }
+	private async commandUpdateSettings(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const settings = normalizeSettings(args.settings);
+		this.state = {
+			...this.state,
+			revision: this.state.revision + 1,
+			settings,
+		};
+		this.schedulePersist();
+		if (settings.behavior.syncNativeGroups) {
+			for (const windowKey of Object.keys(this.state.windows)) {
+				await this.syncAfterTreeChange(windowKey);
+			}
+		}
+		const windowKey = await this.currentWindowKey();
+		const publicState = await this.buildPublicStateForKey(windowKey);
+		await this.broadcast(publicState);
+		return { ok: true, publicState };
+	}
 
-  private async loadState(): Promise<AppState> {
-    const stored = await this.api.storage.local.get({
-      [this.storageKey]: null,
-    });
-    const raw = stored[this.storageKey];
-    if (raw === null || raw === undefined) {
-      return createInitialState();
-    }
-    try {
-      return deserializeState(raw);
-    } catch (error) {
-      console.error("[AC-GroupTree] saved state is invalid", error);
-      await this.api.storage.local.set({
-        [`${this.storageKey}.backup.${Date.now()}`]: raw,
-      });
-      return createInitialState();
-    }
-  }
+	private async commandSearch(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const query = requireString(args, "query");
+		const windowKey =
+			optionalString(args, "windowKey") ??
+			(await this.currentWindowKey());
+		const publicState = await this.buildPublicStateForKey(windowKey);
+		const scope =
+			args.scope === "all-windows" || args.scope === "window"
+				? args.scope
+				: this.state.settings.search.scope;
+		const results = searchState(this.state, query, {
+			windowKey,
+			scope,
+			activeTabId: publicState.activeTabId,
+			fuzzy: this.state.settings.search.fuzzy,
+			limit: this.state.settings.search.resultLimit,
+			includeGroupTags: this.state.settings.tags.includeGroupTagsInSearch,
+			includeUrlTags: this.state.settings.tags.includeUrlTagsInSearch,
+		});
+		const data: SearchCommandResult = { results, scope };
+		return { ok: true, data, publicState };
+	}
 
-  private async persistNow(): Promise<void> {
-    if (this.persistTimer) {
-      clearTimeout(this.persistTimer);
-      this.persistTimer = null;
-    }
-    await this.api.storage.local.set({
-      [this.storageKey]: serializeState(this.state),
-    });
-  }
+	private async finishMutation(
+		windowKey: WindowKey,
+		tree: WindowTree,
+		data?: unknown,
+	): Promise<CommandResponse> {
+		this.state = {
+			...this.state,
+			revision: this.state.revision + 1,
+			windows: { ...this.state.windows, [windowKey]: tree },
+		};
+		this.schedulePersist();
+		await this.syncAfterTreeChange(windowKey);
+		const publicState = await this.buildPublicStateForKey(windowKey);
+		await this.broadcast(publicState);
+		return { ok: true, data, publicState };
+	}
 
-  private schedulePersist(): void {
-    if (this.persistTimer) clearTimeout(this.persistTimer);
-    this.persistTimer = setTimeout(() => {
-      this.persistTimer = null;
-      void this.persistNow();
-    }, this.persistDelayMs);
-  }
+	private async finishStateMutation(
+		windowKey: WindowKey,
+	): Promise<CommandResponse> {
+		this.schedulePersist();
+		const publicState = await this.buildPublicStateForKey(windowKey);
+		await this.broadcast(publicState);
+		return { ok: true, publicState };
+	}
 
-  private scheduleRefresh(windowId: number, delay = this.refreshDelayMs): void {
-    if (windowId < 0) return;
-    const existing = this.refreshTimers.get(windowId);
-    if (existing) clearTimeout(existing);
-    this.refreshTimers.set(
-      windowId,
-      setTimeout(() => {
-        this.refreshTimers.delete(windowId);
-        void this.refreshWindow(windowId);
-      }, delay),
-    );
-  }
+	private async syncAfterTreeChange(windowKey: WindowKey): Promise<void> {
+		const tree = this.state.windows[windowKey];
+		if (!tree || tree.windowId < 0) return;
+		if (!this.state.settings.behavior.syncNativeGroups) return;
+		const next = await this.projectAndReconcile(tree, tree.windowId, false);
+		if (this.state.windows[windowKey] === tree) {
+			this.state.windows[windowKey] = next;
+		} else {
+			this.scheduleRefresh(tree.windowId, 0);
+		}
+	}
 
-  private async ensureWindowKey(window: BrowserWindow): Promise<WindowKey> {
-    const cached = this.windowKeys.get(window.id);
-    if (cached) return cached;
-    if (window.incognito) {
-      const key = `private-${window.id}`;
-      this.windowKeys.set(window.id, key);
-      return key;
-    }
-    const stored = await this.api.sessions.getWindowValue(window.id, WINDOW_KEY);
-    if (typeof stored === "string" && stored) {
-      this.windowKeys.set(window.id, stored);
-      return stored;
-    }
-    const key = `w-${crypto.randomUUID()}`;
-    await this.api.sessions.setWindowValue(window.id, WINDOW_KEY, key);
-    this.windowKeys.set(window.id, key);
-    return key;
-  }
+	private requireTree(windowKey: WindowKey): WindowTree {
+		const tree = this.state.windows[windowKey];
+		if (!tree) throw new CommandError(`Window ${windowKey} is not tracked`);
+		return tree;
+	}
 
-  private async currentWindowKey(): Promise<WindowKey> {
-    const window = await this.api.windows.getLastFocused({
-      windowTypes: ["normal"],
-    });
-    const key = await this.ensureWindowKey(window);
-    if (!this.state.windows[key]) await this.refreshWindow(window.id);
-    return key;
-  }
+	private reconcileOptions(): ReconcileOptions {
+		return {
+			syncNativeGroups: this.state.settings.behavior.syncNativeGroups,
+			syncNativeTitles: this.state.settings.behavior.syncNativeTitles,
+			syncNativeCollapse: this.state.settings.behavior.syncNativeCollapse,
+			keepVirtualGroups: this.state.settings.behavior.keepVirtualGroups,
+			maxGroupDepth: this.state.settings.behavior.maxGroupDepth,
+		};
+	}
 
-  private async resolvePublicState(
-    windowId?: number,
-  ): Promise<PublicState> {
-    const window =
-      windowId === undefined
-        ? await this.api.windows.getLastFocused({ windowTypes: ["normal"] })
-        : await this.api.windows.get(windowId);
-    const key = await this.ensureWindowKey(window);
-    if (!this.state.windows[key]) {
-      await this.refreshWindow(window.id);
-    }
-    return this.buildPublicState(key, window.id);
-  }
+	private async loadState(): Promise<AppState> {
+		const stored = await this.api.storage.local.get({
+			[this.storageKey]: null,
+		});
+		const raw = stored[this.storageKey];
+		if (raw === null || raw === undefined) {
+			return createInitialState();
+		}
+		try {
+			let droppedWindows = false;
+			const state = deserializeState(raw, {
+				onWindowDropped: ({ windowKey, violations }) => {
+					droppedWindows = true;
+					console.warn(
+						`[AC-GroupTree] dropped invalid saved window ${windowKey}`,
+						violations,
+					);
+				},
+			});
+			if (droppedWindows) {
+				await this.api.storage.local.set({
+					[`${this.storageKey}.backup.${Date.now()}`]: raw,
+				});
+			}
+			return state;
+		} catch (error) {
+			console.error("[AC-GroupTree] saved state is invalid", error);
+			await this.api.storage.local.set({
+				[`${this.storageKey}.backup.${Date.now()}`]: raw,
+			});
+			return createInitialState();
+		}
+	}
 
-  private async buildPublicState(
-    windowKey: WindowKey,
-    windowId: number,
-  ): Promise<PublicState> {
-    const activeTabs = await this.api.tabs
-      .query({ windowId, active: true })
-      .catch(() => []);
-    const state = cloneState(this.state);
-    if (!state.windows[windowKey]?.isPrivate) {
-      for (const [key, tree] of Object.entries(state.windows)) {
-        if (tree.isPrivate) delete state.windows[key];
-      }
-    } else {
-      for (const [key, tree] of Object.entries(state.windows)) {
-        if (tree.isPrivate && key !== windowKey) delete state.windows[key];
-      }
-    }
-    return {
-      state,
-      windowKey,
-      windowId,
-      activeTabId: activeTabs[0]?.id ?? null,
-    };
-  }
+	private async persistNow(): Promise<void> {
+		if (this.persistTimer) {
+			clearTimeout(this.persistTimer);
+			this.persistTimer = null;
+		}
+		const serialized = serializeState(this.state);
+		await this.api.storage.local.set({
+			[this.storageKey]: serialized,
+		});
+		await this.writeAutoBackup(serialized);
+	}
 
-  private async buildPublicStateForKey(
-    windowKey: WindowKey,
-  ): Promise<PublicState> {
-    const tree = this.state.windows[windowKey];
-    const windowId = tree?.windowId ?? -1;
-    return this.buildPublicState(windowKey, windowId);
-  }
+	private autoBackupKeys(
+		stored: Record<string, unknown>,
+	): Array<{ key: string; timestamp: number }> {
+		const prefix = `${this.storageKey}${AUTO_BACKUP_SUFFIX}`;
+		return Object.keys(stored)
+			.filter((key) => key.startsWith(prefix))
+			.map((key) => ({
+				key,
+				timestamp: Number(key.slice(prefix.length)),
+			}))
+			.filter((entry) => Number.isFinite(entry.timestamp));
+	}
 
-  private async broadcast(publicState: PublicState): Promise<void> {
-    const message: StateUpdateMessage = {
-      type: "acgrouptree:state",
-      publicState,
-    };
-    try {
-      await this.api.runtime.sendMessage(message);
-    } catch (error) {
-      console.warn("[AC-GroupTree] state broadcast failed", error);
-    }
-  }
+	private async pruneAutoBackups(): Promise<number> {
+		try {
+			const stored = await this.api.storage.local.get(null);
+			const backups = this.autoBackupKeys(stored).sort(
+				(left, right) => right.timestamp - left.timestamp,
+			);
+			const stale = backups
+				.slice(AUTO_BACKUP_LIMIT)
+				.map((entry) => entry.key);
+			if (stale.length > 0) {
+				await this.api.storage.local.remove(stale);
+			}
+			return backups[0]?.timestamp ?? 0;
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] automatic backup pruning failed",
+				error,
+			);
+			return 0;
+		}
+	}
 
-  private removeWindow(windowId: number): void {
-    const key = this.windowKeys.get(windowId);
-    if (!key) return;
-    this.windowKeys.delete(windowId);
-    if (this.state.windows[key]) {
-      const windows = { ...this.state.windows };
-      delete windows[key];
-      this.state = { ...this.state, windows };
-      this.schedulePersist();
-    }
-  }
+	private async writeAutoBackup(serialized: string): Promise<void> {
+		if (!this.state.settings.data.autoBackup) return;
+		const now = Date.now();
+		if (now - this.lastAutoBackupAt < AUTO_BACKUP_INTERVAL_MS) return;
+		try {
+			await this.api.storage.local.set({
+				[`${this.storageKey}${AUTO_BACKUP_SUFFIX}${now}`]: serialized,
+			});
+			this.lastAutoBackupAt = now;
+			await this.pruneAutoBackups();
+		} catch (error) {
+			console.warn("[AC-GroupTree] automatic backup failed", error);
+		}
+	}
 
-  private readonly handleWindowCreated = (window: BrowserWindow): void => {
-    if (window.type !== "normal") return;
-    this.scheduleRefresh(window.id);
-  };
+	private schedulePersist(): void {
+		if (this.persistTimer) clearTimeout(this.persistTimer);
+		this.persistTimer = setTimeout(() => {
+			this.persistTimer = null;
+			void this.persistNow();
+		}, this.persistDelayMs);
+	}
 
-  private readonly handleWindowRemoved = (windowId: number): void => {
-    this.removeWindow(windowId);
-  };
+	private scheduleRefresh(
+		windowId: number,
+		delay = this.refreshDelayMs,
+	): void {
+		if (windowId < 0) return;
+		const existing = this.refreshTimers.get(windowId);
+		if (existing) clearTimeout(existing);
+		this.refreshTimers.set(
+			windowId,
+			setTimeout(() => {
+				this.refreshTimers.delete(windowId);
+				void this.refreshWindow(windowId);
+			}, delay),
+		);
+	}
 
-  private readonly handleWindowFocus = (windowId: number): void => {
-    if (windowId >= 0) this.scheduleRefresh(windowId, 0);
-  };
+	private async ensureWindowKey(window: BrowserWindow): Promise<WindowKey> {
+		const cached = this.windowKeys.get(window.id);
+		if (cached) return cached;
+		if (window.incognito) {
+			const key = `private-${window.id}`;
+			this.windowKeys.set(window.id, key);
+			return key;
+		}
+		const stored = await this.api.sessions.getWindowValue(
+			window.id,
+			WINDOW_KEY,
+		);
+		if (typeof stored === "string" && stored) {
+			this.windowKeys.set(window.id, stored);
+			return stored;
+		}
+		const key = `w-${crypto.randomUUID()}`;
+		await this.api.sessions.setWindowValue(window.id, WINDOW_KEY, key);
+		this.windowKeys.set(window.id, key);
+		return key;
+	}
 
-  private readonly handleTabCreated = (tab: { windowId: number }): void => {
-    this.scheduleRefresh(tab.windowId);
-  };
+	private async currentWindowKey(): Promise<WindowKey> {
+		const window = await this.api.windows.getLastFocused({
+			windowTypes: ["normal"],
+		});
+		const key = await this.ensureWindowKey(window);
+		if (!this.state.windows[key]) await this.refreshWindow(window.id);
+		return key;
+	}
 
-  private readonly handleTabUpdated = (
-    _tabId: number,
-    _changeInfo: Record<string, unknown>,
-    tab: { windowId: number },
-  ): void => {
-    this.scheduleRefresh(tab.windowId);
-  };
+	private async resolvePublicState(windowId?: number): Promise<PublicState> {
+		const window =
+			windowId === undefined
+				? await this.api.windows.getLastFocused({
+						windowTypes: ["normal"],
+					})
+				: await this.api.windows.get(windowId);
+		const key = await this.ensureWindowKey(window);
+		if (!this.state.windows[key]) {
+			await this.refreshWindow(window.id);
+		}
+		return this.buildPublicState(key, window.id);
+	}
 
-  private readonly handleTabRemoved = (
-    tabId: number,
-    info: { windowId: number },
-  ): void => {
-    if (this.searchTabId === tabId) this.searchTabId = null;
-    this.scheduleRefresh(info.windowId);
-  };
+	private async buildPublicState(
+		windowKey: WindowKey,
+		windowId: number,
+	): Promise<PublicState> {
+		const activeTabs = await this.api.tabs
+			.query({ windowId, active: true })
+			.catch(() => []);
+		const state = cloneState(this.state);
+		if (!state.windows[windowKey]?.isPrivate) {
+			for (const [key, tree] of Object.entries(state.windows)) {
+				if (tree.isPrivate) delete state.windows[key];
+			}
+		} else {
+			for (const [key, tree] of Object.entries(state.windows)) {
+				if (tree.isPrivate && key !== windowKey)
+					delete state.windows[key];
+			}
+		}
+		return {
+			state,
+			windowKey,
+			windowId,
+			activeTabId: activeTabs[0]?.id ?? null,
+		};
+	}
 
-  private readonly handleTabMoved = (
-    _tabId: number,
-    info: { windowId: number },
-  ): void => {
-    this.scheduleRefresh(info.windowId);
-  };
+	private async buildPublicStateForKey(
+		windowKey: WindowKey,
+	): Promise<PublicState> {
+		const tree = this.state.windows[windowKey];
+		const windowId = tree?.windowId ?? -1;
+		return this.buildPublicState(windowKey, windowId);
+	}
 
-  private readonly handleTabActivated = (info: { windowId: number }): void => {
-    this.scheduleRefresh(info.windowId, 0);
-  };
+	private async broadcast(publicState: PublicState): Promise<void> {
+		const message: StateUpdateMessage = {
+			type: "acgrouptree:state",
+			publicState,
+		};
+		try {
+			await this.api.runtime.sendMessage(message);
+		} catch (error) {
+			console.warn("[AC-GroupTree] state broadcast failed", error);
+		}
+	}
 
-  private readonly handleTabAttached = (
-    _tabId: number,
-    info: { newWindowId: number },
-  ): void => {
-    this.scheduleRefresh(info.newWindowId, 0);
-  };
+	private async applyMovedTabNodes(
+		windowKey: WindowKey,
+		snapshot: NativeSnapshot,
+	): Promise<Map<number, TabNode>> {
+		const carried = new Map<number, TabNode>();
+		this.pruneMovedTabs();
+		for (const nativeTab of snapshot.tabs) {
+			const stableId = nativeTab.stableId;
+			if (!stableId) continue;
+			const current = this.state.windows[windowKey];
+			const existingNode = current?.nodes[stableId];
+			if (existingNode && isTab(existingNode)) continue;
 
-  private readonly handleTabDetached = (
-    _tabId: number,
-    info: { oldWindowId: number },
-  ): void => {
-    this.scheduleRefresh(info.oldWindowId, 0);
-  };
+			let source: TabNode | null = null;
+			const cached = this.movedTabNodes.get(stableId);
+			if (cached) {
+				source = { ...cached.node };
+				this.movedTabNodes.delete(stableId);
+			} else {
+				const found = this.findTabNodeInOtherWindows(
+					windowKey,
+					stableId,
+				);
+				if (found) {
+					if (
+						await this.sourceWindowClaimsIdentity(
+							found.key,
+							stableId,
+						)
+					) {
+						// Another open tab still owns this identity. Give the
+						// duplicate a fresh one instead of stealing the node.
+						delete nativeTab.stableId;
+						continue;
+					}
+					this.removeTabNodeFromTree(found.key, found.node.id);
+					source = { ...found.node };
+				}
+			}
+			if (!source) continue;
 
-  private readonly handleActionClicked = (): void => {
-    const action = this.api.sidebarAction;
-    if (!action) return;
-    const opening = action.toggle ? action.toggle() : action.open();
-    void opening.catch((error) => {
-      console.warn("[AC-GroupTree] could not open sidebar", error);
-    });
-  };
+			if (current) {
+				const target = cloneWindowTree(current);
+				const node: TabNode = {
+					...source,
+					windowKey,
+					tabId: nativeTab.id,
+					parentId: null,
+				};
+				target.nodes[node.id] = node;
+				target.root.push(node.id);
+				target.revision += 1;
+				this.state.windows[windowKey] = target;
+			} else {
+				carried.set(nativeTab.id, source);
+			}
+		}
+		return carried;
+	}
 
-  private readonly handleCommandShortcut = (command: string): void => {
-    if (command !== "search-tabs") return;
-    void this.openSearch().catch((error) => {
-      console.warn("[AC-GroupTree] could not open quick search", error);
-    });
-  };
+	private findTabNodeInOtherWindows(
+		windowKey: WindowKey,
+		stableId: string,
+	): { key: WindowKey; node: TabNode } | null {
+		for (const [key, tree] of Object.entries(this.state.windows)) {
+			if (key === windowKey) continue;
+			const node = tree.nodes[stableId];
+			if (node && isTab(node)) return { key, node };
+		}
+		return null;
+	}
 
-  private async openSearch(): Promise<void> {
-    if (this.searchTabId !== null) {
-      try {
-        const tab = await this.api.tabs.get(this.searchTabId);
-        await this.api.tabs.update(this.searchTabId, { active: true });
-        await this.api.windows.update(tab.windowId, { focused: true });
-        return;
-      } catch {
-        this.searchTabId = null;
-      }
-    }
-    const created = await this.api.tabs.create({
-      url: this.api.runtime.getURL("search.html"),
-      active: true,
-    });
-    this.searchTabId = created.id;
-    await this.api.windows.update(created.windowId, { focused: true });
-  }
+	private async sourceWindowClaimsIdentity(
+		sourceKey: WindowKey,
+		stableId: string,
+	): Promise<boolean> {
+		const sourceTree = this.state.windows[sourceKey];
+		if (!sourceTree) return false;
+		try {
+			const tabs = await this.api.tabs.query({
+				windowId: sourceTree.windowId,
+			});
+			for (const tab of tabs) {
+				if ((await getTabStableId(this.api, tab.id)) === stableId) {
+					return true;
+				}
+			}
+		} catch {
+			return false;
+		}
+		return false;
+	}
 
-  private readonly handleMessage = (
-    message: unknown,
-    _sender: unknown,
-    sendResponse: (response?: unknown) => void,
-  ): boolean => {
-    if (!isCommandMessage(message)) return false;
-    void this.handleCommand(message).then(sendResponse);
-    return true;
-  };
+	private removeTabNodeFromTree(windowKey: WindowKey, nodeId: NodeId): void {
+		const tree = this.state.windows[windowKey];
+		if (!tree) return;
+		const remaining = deleteNode(cloneWindowTree(tree), nodeId, "delete");
+		this.state = {
+			...this.state,
+			windows: { ...this.state.windows, [windowKey]: remaining },
+		};
+		this.schedulePersist();
+	}
 
-  private registerListeners(): void {
-    if (this.listenersRegistered) return;
-    this.listenersRegistered = true;
-    this.api.windows.onCreated.addListener(this.handleWindowCreated);
-    this.api.windows.onRemoved.addListener(this.handleWindowRemoved);
-    this.api.windows.onFocusChanged.addListener(this.handleWindowFocus);
-    this.api.tabs.onCreated.addListener(this.handleTabCreated);
-    this.api.tabs.onUpdated.addListener(this.handleTabUpdated);
-    this.api.tabs.onRemoved.addListener(this.handleTabRemoved);
-    this.api.tabs.onMoved.addListener(this.handleTabMoved);
-    this.api.tabs.onActivated.addListener(this.handleTabActivated);
-    this.api.tabs.onAttached.addListener(this.handleTabAttached);
-    this.api.tabs.onDetached.addListener(this.handleTabDetached);
-    this.api.action?.onClicked.addListener(this.handleActionClicked);
-    this.api.commands.onCommand.addListener(this.handleCommandShortcut);
-    this.api.runtime.onMessage.addListener(this.handleMessage);
-  }
+	private mergeCarriedTabNodes(
+		tree: WindowTree,
+		carried: Map<number, TabNode>,
+	): WindowTree {
+		if (carried.size === 0) return tree;
+		const next = cloneWindowTree(tree);
+		for (const [nativeId, source] of carried) {
+			const node = Object.values(next.nodes).find(
+				(candidate) => isTab(candidate) && candidate.tabId === nativeId,
+			);
+			if (!node || !isTab(node)) continue;
+			next.nodes[node.id] = {
+				...node,
+				tags: [...source.tags],
+				tagScope: source.tagScope,
+				createdAt: Math.min(node.createdAt, source.createdAt),
+				updatedAt: Date.now(),
+			};
+		}
+		return next;
+	}
 
-  private unregisterListeners(): void {
-    if (!this.listenersRegistered) return;
-    this.listenersRegistered = false;
-    this.api.windows.onCreated.removeListener(this.handleWindowCreated);
-    this.api.windows.onRemoved.removeListener(this.handleWindowRemoved);
-    this.api.windows.onFocusChanged.removeListener(this.handleWindowFocus);
-    this.api.tabs.onCreated.removeListener(this.handleTabCreated);
-    this.api.tabs.onUpdated.removeListener(this.handleTabUpdated);
-    this.api.tabs.onRemoved.removeListener(this.handleTabRemoved);
-    this.api.tabs.onMoved.removeListener(this.handleTabMoved);
-    this.api.tabs.onActivated.removeListener(this.handleTabActivated);
-    this.api.tabs.onAttached.removeListener(this.handleTabAttached);
-    this.api.tabs.onDetached.removeListener(this.handleTabDetached);
-    this.api.action?.onClicked.removeListener(this.handleActionClicked);
-    this.api.commands.onCommand.removeListener(this.handleCommandShortcut);
-    this.api.runtime.onMessage.removeListener(this.handleMessage);
-  }
+	private async persistTabStableIds(
+		tree: WindowTree,
+		snapshot: NativeSnapshot,
+	): Promise<void> {
+		await Promise.all(
+			snapshot.tabs.map(async (nativeTab) => {
+				const node = Object.values(tree.nodes).find(
+					(candidate) =>
+						isTab(candidate) && candidate.tabId === nativeTab.id,
+				);
+				if (!node) return;
+				if (nativeTab.stableId === node.id) return;
+				try {
+					await this.api.sessions.setTabValue(
+						nativeTab.id,
+						TAB_IDENTITY_KEY,
+						tabIdentityValue(node.id),
+					);
+				} catch (error) {
+					console.warn(
+						"[AC-GroupTree] could not store tab identity",
+						error,
+					);
+				}
+			}),
+		);
+	}
+
+	private cacheMovedTab(node: TabNode): void {
+		this.pruneMovedTabs();
+		if (this.movedTabNodes.size >= MOVED_TAB_LIMIT) {
+			let oldestId: string | null = null;
+			let oldestAt = Number.POSITIVE_INFINITY;
+			for (const [id, entry] of this.movedTabNodes) {
+				if (entry.at < oldestAt) {
+					oldestAt = entry.at;
+					oldestId = id;
+				}
+			}
+			if (oldestId !== null) this.movedTabNodes.delete(oldestId);
+		}
+		this.movedTabNodes.set(node.id, {
+			node: { ...node },
+			at: Date.now(),
+		});
+	}
+
+	private pruneMovedTabs(): void {
+		const cutoff = Date.now() - MOVED_TAB_TTL_MS;
+		for (const [id, entry] of this.movedTabNodes) {
+			if (entry.at < cutoff) this.movedTabNodes.delete(id);
+		}
+	}
+
+	private removeWindow(windowId: number): void {
+		const key = this.windowKeys.get(windowId);
+		const windows = { ...this.state.windows };
+		let changed = false;
+		if (key) {
+			this.windowKeys.delete(windowId);
+			if (windows[key]) {
+				delete windows[key];
+				changed = true;
+			}
+		}
+		for (const [candidateKey, tree] of Object.entries(windows)) {
+			if (tree.windowId === windowId) {
+				delete windows[candidateKey];
+				changed = true;
+			}
+		}
+		if (changed) {
+			this.state = { ...this.state, windows };
+			this.schedulePersist();
+		}
+	}
+
+	private readonly handleWindowCreated = (window: BrowserWindow): void => {
+		if (window.type !== "normal") return;
+		if (!this.initialized) this.startupWindowIds.add(window.id);
+		this.scheduleRefresh(window.id);
+	};
+
+	private readonly handleWindowRemoved = (windowId: number): void => {
+		this.startupWindowIds.delete(windowId);
+		this.removeWindow(windowId);
+	};
+
+	private readonly handleWindowFocus = (windowId: number): void => {
+		if (windowId >= 0) this.scheduleRefresh(windowId, 0);
+	};
+
+	private readonly handleTabCreated = (tab: BrowserTab): void => {
+		if (this.explicitNewTabIds.has(tab.id)) {
+			this.scheduleRefresh(tab.windowId);
+			return;
+		}
+		if (!this.isSearchTab(tab)) {
+			// Ctrl+T has no openerTabId, so use the tab that was active
+			// before the new tab took over. External links also have no
+			// opener, but only browser new-tab pages may inherit a group.
+			const fallback = this.lastActiveTabByWindow.get(tab.windowId);
+			let opener: PendingNewTabOpener | undefined;
+			if (tab.openerTabId !== undefined) {
+				opener = {
+					openerTabId: tab.openerTabId,
+					requiresBrowserNewTab: false,
+				};
+			} else if (tab.active && fallback !== undefined) {
+				opener = {
+					openerTabId: fallback,
+					requiresBrowserNewTab: true,
+				};
+			}
+			if (opener && opener.openerTabId !== tab.id) {
+				this.pendingNewTabOpeners.set(tab.id, opener);
+			}
+		}
+		this.scheduleRefresh(tab.windowId);
+	};
+
+	private readonly handleTabUpdated = (
+		_tabId: number,
+		_changeInfo: Record<string, unknown>,
+		tab: { windowId: number },
+	): void => {
+		this.scheduleRefresh(tab.windowId);
+	};
+
+	private readonly handleTabRemoved = (
+		tabId: number,
+		info: { windowId: number },
+	): void => {
+		this.pendingNewTabOpeners.delete(tabId);
+		this.explicitNewTabIds.delete(tabId);
+		if (this.searchTabId === tabId) {
+			this.searchTabId = null;
+			this.searchTabWindowId = null;
+			void this.clearSearchTab();
+		}
+		this.scheduleRefresh(info.windowId);
+	};
+
+	private readonly handleTabMoved = (
+		_tabId: number,
+		info: { windowId: number },
+	): void => {
+		this.scheduleRefresh(info.windowId);
+	};
+
+	private readonly handleTabActivated = (info: {
+		windowId: number;
+		tabId: number;
+	}): void => {
+		this.lastActiveTabByWindow.set(info.windowId, info.tabId);
+		this.scheduleRefresh(info.windowId, 0);
+	};
+
+	private readonly handleTabAttached = (
+		_tabId: number,
+		info: { newWindowId: number },
+	): void => {
+		this.scheduleRefresh(info.newWindowId, 0);
+	};
+
+	private readonly handleTabDetached = (
+		tabId: number,
+		info: { oldWindowId: number },
+	): void => {
+		const key = this.windowKeys.get(info.oldWindowId);
+		const tree = key ? this.state.windows[key] : undefined;
+		if (tree) {
+			const node = Object.values(tree.nodes).find(
+				(candidate) => isTab(candidate) && candidate.tabId === tabId,
+			);
+			if (node && isTab(node)) this.cacheMovedTab(node);
+		}
+		this.scheduleRefresh(info.oldWindowId, 0);
+	};
+
+	private readonly handleTabGroupChanged = (group: {
+		windowId: number;
+	}): void => {
+		this.scheduleRefresh(group.windowId);
+	};
+
+	private readonly handleRuntimeSuspend = (): void => {
+		void this.flush().catch((error) => {
+			console.warn("[AC-GroupTree] suspend flush failed", error);
+		});
+	};
+
+	private readonly handleActionClicked = (): void => {
+		const action = this.api.sidebarAction;
+		if (!action) return;
+		const opening = action.toggle ? action.toggle() : action.open();
+		void opening.catch((error) => {
+			console.warn("[AC-GroupTree] could not open sidebar", error);
+		});
+	};
+
+	private readonly handleCommandShortcut = (command: string): void => {
+		if (command !== "search-tabs") return;
+		void this.openSearch().catch((error) => {
+			console.warn("[AC-GroupTree] could not open quick search", error);
+		});
+	};
+
+	private async openSearch(): Promise<void> {
+		if (this.searchOpenPromise) return this.searchOpenPromise;
+		this.searchOpenPromise = this.doOpenSearch().finally(() => {
+			this.searchOpenPromise = null;
+		});
+		return this.searchOpenPromise;
+	}
+
+	private isSearchTab(tab: { url: string }): boolean {
+		return tab.url.startsWith(this.api.runtime.getURL("search.html"));
+	}
+
+	private async readSearchTab(): Promise<{
+		tabId: number;
+		windowId: number;
+	} | null> {
+		let stored: Record<string, unknown>;
+		try {
+			stored = await this.api.storage.local.get({
+				[SEARCH_TAB_KEY]: null,
+			});
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] could not read the search tab id",
+				error,
+			);
+			return null;
+		}
+		const raw = stored[SEARCH_TAB_KEY];
+		if (!raw || typeof raw !== "object") return null;
+		const record = raw as { tabId?: unknown; windowId?: unknown };
+		if (
+			!Number.isInteger(record.tabId) ||
+			!Number.isInteger(record.windowId)
+		) {
+			await this.clearSearchTab();
+			return null;
+		}
+		return {
+			tabId: record.tabId as number,
+			windowId: record.windowId as number,
+		};
+	}
+
+	private async saveSearchTab(
+		tabId: number,
+		windowId: number,
+	): Promise<void> {
+		this.searchTabId = tabId;
+		this.searchTabWindowId = windowId;
+		try {
+			await this.api.storage.local.set({
+				[SEARCH_TAB_KEY]: { tabId, windowId },
+			});
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] could not persist the search tab id",
+				error,
+			);
+		}
+	}
+
+	private async clearSearchTab(): Promise<void> {
+		this.searchTabId = null;
+		this.searchTabWindowId = null;
+		try {
+			await this.api.storage.local.remove(SEARCH_TAB_KEY);
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] could not clear the search tab id",
+				error,
+			);
+		}
+	}
+
+	private async resolveSearchTab(): Promise<{
+		tabId: number;
+		windowId: number;
+	} | null> {
+		const candidate =
+			this.searchTabId !== null
+				? {
+						tabId: this.searchTabId,
+						windowId: this.searchTabWindowId,
+					}
+				: await this.readSearchTab();
+		if (!candidate) return null;
+		try {
+			const tab = await this.api.tabs.get(candidate.tabId);
+			if (!this.isSearchTab(tab)) {
+				await this.clearSearchTab();
+				return null;
+			}
+			this.searchTabId = tab.id;
+			this.searchTabWindowId = tab.windowId;
+			return { tabId: tab.id, windowId: tab.windowId };
+		} catch {
+			await this.clearSearchTab();
+			return null;
+		}
+	}
+
+	private async doOpenSearch(): Promise<void> {
+		const currentWindow = await this.api.windows.getLastFocused({
+			windowTypes: ["normal"],
+		});
+		const remembered = await this.resolveSearchTab();
+		if (remembered) {
+			if (remembered.windowId === currentWindow.id) {
+				try {
+					await this.api.tabs.update(remembered.tabId, {
+						active: true,
+					});
+					await this.api.windows.update(remembered.windowId, {
+						focused: true,
+					});
+					return;
+				} catch {
+					await this.clearSearchTab();
+				}
+			} else {
+				// Never reuse or close a search tab that belongs to another
+				// window; open a fresh one in the current window instead.
+				await this.clearSearchTab();
+			}
+		}
+		const created = await this.api.tabs.create({
+			windowId: currentWindow.id,
+			url: this.api.runtime.getURL("search.html"),
+			active: true,
+		});
+		await this.saveSearchTab(created.id, created.windowId);
+		await this.api.windows.update(created.windowId, { focused: true });
+	}
+
+	private readonly handleMessage = (
+		message: unknown,
+		_sender: unknown,
+		sendResponse: (response?: unknown) => void,
+	): boolean => {
+		if (!isCommandMessage(message)) return false;
+		void this.handleCommand(message)
+			.then(sendResponse)
+			.catch((error) => {
+				sendResponse({
+					ok: false,
+					error:
+						error instanceof Error ? error.message : String(error),
+				});
+			});
+		return true;
+	};
+
+	private registerListeners(): void {
+		if (this.listenersRegistered) return;
+		this.listenersRegistered = true;
+		this.api.windows.onCreated.addListener(this.handleWindowCreated);
+		this.api.windows.onRemoved.addListener(this.handleWindowRemoved);
+		this.api.windows.onFocusChanged.addListener(this.handleWindowFocus);
+		this.api.tabs.onCreated.addListener(this.handleTabCreated);
+		this.api.tabs.onUpdated.addListener(this.handleTabUpdated);
+		this.api.tabs.onRemoved.addListener(this.handleTabRemoved);
+		this.api.tabs.onMoved.addListener(this.handleTabMoved);
+		this.api.tabs.onActivated.addListener(this.handleTabActivated);
+		this.api.tabs.onAttached.addListener(this.handleTabAttached);
+		this.api.tabs.onDetached.addListener(this.handleTabDetached);
+		this.api.tabGroups.onCreated.addListener(this.handleTabGroupChanged);
+		this.api.tabGroups.onUpdated.addListener(this.handleTabGroupChanged);
+		this.api.tabGroups.onRemoved.addListener(this.handleTabGroupChanged);
+		this.api.tabGroups.onMoved.addListener(this.handleTabGroupChanged);
+		this.api.runtime.onSuspend.addListener(this.handleRuntimeSuspend);
+		this.api.action?.onClicked.addListener(this.handleActionClicked);
+		this.api.commands.onCommand.addListener(this.handleCommandShortcut);
+		this.api.runtime.onMessage.addListener(this.handleMessage);
+	}
+
+	private unregisterListeners(): void {
+		if (!this.listenersRegistered) return;
+		this.listenersRegistered = false;
+		this.api.windows.onCreated.removeListener(this.handleWindowCreated);
+		this.api.windows.onRemoved.removeListener(this.handleWindowRemoved);
+		this.api.windows.onFocusChanged.removeListener(this.handleWindowFocus);
+		this.api.tabs.onCreated.removeListener(this.handleTabCreated);
+		this.api.tabs.onUpdated.removeListener(this.handleTabUpdated);
+		this.api.tabs.onRemoved.removeListener(this.handleTabRemoved);
+		this.api.tabs.onMoved.removeListener(this.handleTabMoved);
+		this.api.tabs.onActivated.removeListener(this.handleTabActivated);
+		this.api.tabs.onAttached.removeListener(this.handleTabAttached);
+		this.api.tabs.onDetached.removeListener(this.handleTabDetached);
+		this.api.tabGroups.onCreated.removeListener(this.handleTabGroupChanged);
+		this.api.tabGroups.onUpdated.removeListener(this.handleTabGroupChanged);
+		this.api.tabGroups.onRemoved.removeListener(this.handleTabGroupChanged);
+		this.api.tabGroups.onMoved.removeListener(this.handleTabGroupChanged);
+		this.api.runtime.onSuspend.removeListener(this.handleRuntimeSuspend);
+		this.api.action?.onClicked.removeListener(this.handleActionClicked);
+		this.api.commands.onCommand.removeListener(this.handleCommandShortcut);
+		this.api.runtime.onMessage.removeListener(this.handleMessage);
+	}
 }

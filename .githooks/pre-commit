@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+prettier="$root/node_modules/.bin/prettier"
+if [ ! -x "$prettier" ]; then
+	echo "Prettier is not installed. Run npm install before committing." >&2
+	exit 1
+fi
+
+staged="$(mktemp)"
+trap 'rm -f "$staged"' EXIT
+git diff --cached --name-only -z --diff-filter=ACMR > "$staged"
+
+if [ ! -s "$staged" ]; then
+	exit 0
+fi
+
+xargs -0 "$prettier" --write --ignore-unknown -- < "$staged"
+xargs -0 git add -- < "$staged"

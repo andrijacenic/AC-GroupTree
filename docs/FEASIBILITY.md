@@ -2,13 +2,13 @@
 
 **Supporting research for the AC-GroupTree specification**
 
-| Field | Value |
-| --- | --- |
-| Date | 2026-12-05 |
-| Browser inspected | Mozilla Firefox 161.0 |
-| OS | Linux x86_64 |
-| Method | MDN documentation review, Firefox `omni.ja` schema inspection, Firefox CSS/token inspection |
-| Status | Desktop research complete. Live-browser assumptions still need the M0 spike. |
+| Field             | Value                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------- |
+| Date              | 2026-12-05                                                                                  |
+| Browser inspected | Mozilla Firefox 161.0                                                                       |
+| OS                | Linux x86_64                                                                                |
+| Method            | MDN documentation review, Firefox `omni.ja` schema inspection, Firefox CSS/token inspection |
+| Status            | Desktop research complete. Live-browser assumptions still need the M0 spike.                |
 
 This document records what Firefox can and cannot do, with API names and evidence. It is the technical basis for [SPEC.md](../SPEC.md).
 
@@ -59,15 +59,15 @@ From `tabGroups.json` in Firefox 161:
 
 ```json
 {
-  "id": "TabGroup",
-  "type": "object",
-  "properties": {
-    "collapsed": { "type": "boolean" },
-    "color": { "$ref": "Color" },
-    "id": { "type": "integer" },
-    "title": { "type": "string", "optional": true },
-    "windowId": { "type": "integer" }
-  }
+	"id": "TabGroup",
+	"type": "object",
+	"properties": {
+		"collapsed": { "type": "boolean" },
+		"color": { "$ref": "Color" },
+		"id": { "type": "integer" },
+		"title": { "type": "string", "optional": true },
+		"windowId": { "type": "integer" }
+	}
 }
 ```
 
@@ -79,23 +79,23 @@ This is the single most important constraint in the project. Native groups canno
 
 Firefox 161 provides these `tabGroups` functions:
 
-| Function | Purpose |
-| --- | --- |
-| `get(groupId)` | Read one group. |
-| `query(queryInfo)` | Query groups by window, title, colour, or collapsed state. |
-| `update(groupId, props)` | Change title, colour, or collapsed state. |
-| `move(groupId, { index, windowId })` | Move a group within or between windows. |
+| Function                             | Purpose                                                    |
+| ------------------------------------ | ---------------------------------------------------------- |
+| `get(groupId)`                       | Read one group.                                            |
+| `query(queryInfo)`                   | Query groups by window, title, colour, or collapsed state. |
+| `update(groupId, props)`             | Change title, colour, or collapsed state.                  |
+| `move(groupId, { index, windowId })` | Move a group within or between windows.                    |
 
 There is no `create` and no `remove`. Groups are created by `tabs.group` and removed when their last tab leaves.
 
 Events:
 
-| Event | Fires when |
-| --- | --- |
-| `onCreated` | A group is created indirectly by grouping tabs. |
-| `onMoved` | A group is moved within or between windows. |
+| Event       | Fires when                                                       |
+| ----------- | ---------------------------------------------------------------- |
+| `onCreated` | A group is created indirectly by grouping tabs.                  |
+| `onMoved`   | A group is moved within or between windows.                      |
 | `onRemoved` | A group is removed because it became empty or its window closed. |
-| `onUpdated` | Title, colour, or collapsed state changes. |
+| `onUpdated` | Title, colour, or collapsed state changes.                       |
 
 ### 2.3 Group creation and membership
 
@@ -132,12 +132,12 @@ splitViewId?: number; // -1 when not in a split view
 
 ```json
 {
-  "groupId": {
-    "type": "integer",
-    "optional": true,
-    "minimum": -1,
-    "description": "The tab's new group ID..."
-  }
+	"groupId": {
+		"type": "integer",
+		"optional": true,
+		"minimum": -1,
+		"description": "The tab's new group ID..."
+	}
 }
 ```
 
@@ -166,10 +166,10 @@ AC-GroupTree's sidebar opens a normal Firefox menu with `menus.overrideContext` 
 
 ```json
 {
-  "default_title": "AC-GroupTree",
-  "default_panel": "sidebar.html",
-  "default_icon": "icons/sidebar.svg",
-  "open_at_install": true
+	"default_title": "AC-GroupTree",
+	"default_panel": "sidebar.html",
+	"default_icon": "icons/sidebar.svg",
+	"open_at_install": true
 }
 ```
 
@@ -237,13 +237,13 @@ For the product, the extension does not need to know the orientation. It only ne
 
 Not through a supported API. Options considered:
 
-| Option | Verdict |
-| --- | --- |
-| Read `sidebar.verticalTabs` pref | Not available to WebExtensions. |
-| Inspect native tab strip geometry | No access to browser chrome. |
-| Use `sidebarAction.isOpen()` | Tells whether AC-GroupTree is open, not whether vertical tabs are on. |
-| Ask the user in onboarding | Works but adds friction. |
-| Infer from sidebar width or window layout | Fragile, not recommended. |
+| Option                                    | Verdict                                                               |
+| ----------------------------------------- | --------------------------------------------------------------------- |
+| Read `sidebar.verticalTabs` pref          | Not available to WebExtensions.                                       |
+| Inspect native tab strip geometry         | No access to browser chrome.                                          |
+| Use `sidebarAction.isOpen()`              | Tells whether AC-GroupTree is open, not whether vertical tabs are on. |
+| Ask the user in onboarding                | Works but adds friction.                                              |
+| Infer from sidebar width or window layout | Fragile, not recommended.                                             |
 
 Recommendation: do not try to detect it. Design the sidebar to work in both cases. Use the sidebar port to know whether AC-GroupTree is currently visible.
 
@@ -290,8 +290,8 @@ The same pattern applies to windows:
 
 ```ts
 await browser.sessions.setWindowValue(windowId, "acgrouptree.window", {
-  v: 1,
-  windowKey,
+	v: 1,
+	windowKey,
 });
 ```
 
@@ -338,12 +338,12 @@ For each window after startup:
 
 ### 5.2 Confidence levels
 
-| Confidence | Criteria | Action |
-| --- | --- | --- |
-| High | Tab UUID overlap above 0.8 or exact native ID still valid | Attach silently. |
-| Medium | Overlap 0.4 to 0.8 plus matching title or colour | Attach and log a diagnostic. |
-| Low | Only title, colour, or position match | Attach but show a subtle repair notice. |
-| None | No credible match | Adopt as new group, keep old as virtual. |
+| Confidence | Criteria                                                  | Action                                   |
+| ---------- | --------------------------------------------------------- | ---------------------------------------- |
+| High       | Tab UUID overlap above 0.8 or exact native ID still valid | Attach silently.                         |
+| Medium     | Overlap 0.4 to 0.8 plus matching title or colour          | Attach and log a diagnostic.             |
+| Low        | Only title, colour, or position match                     | Attach but show a subtle repair notice.  |
+| None       | No credible match                                         | Adopt as new group, keep old as virtual. |
 
 Do not silently merge two groups with low confidence. Data loss is worse than an extra group.
 
@@ -357,25 +357,25 @@ From `tabs.css`:
 
 ```css
 :root {
-  --tab-min-height: 32px;
-  --tab-group-label-size: var(--tab-min-height);
-  --tab-group-label-padding: 8px;
-  --tab-group-line-thickness: 2px;
-  --tab-group-line-toolbar-border-distance: 1px;
+	--tab-min-height: 32px;
+	--tab-group-label-size: var(--tab-min-height);
+	--tab-group-label-padding: 8px;
+	--tab-group-line-thickness: 2px;
+	--tab-group-line-toolbar-border-distance: 1px;
 }
 
 :root[uidensity="compact"] {
-  --tab-min-height: 28px;
+	--tab-min-height: 28px;
 }
 
 :root[uidensity="touch"] {
-  --tab-min-height: 41px;
+	--tab-min-height: 41px;
 }
 
 :root[orient="vertical"] {
-  --tab-min-height: max(32px, calc(var(--tab-label-line-height) * 1em));
-  --tab-margin-block: 2px;
-  --tab-padding-inline: var(--space-medium);
+	--tab-min-height: max(32px, calc(var(--tab-label-line-height) * 1em));
+	--tab-margin-block: 2px;
+	--tab-padding-inline: var(--space-medium);
 }
 ```
 
@@ -399,11 +399,11 @@ From `tabs.css`, the Nova group label is a full pill:
 
 ```css
 .tab-group-label {
-  border-radius: calc(var(--tab-group-label-size) / 2);
-  border-end-start-radius: calc(var(--tab-group-label-size) / 8);
-  font-weight: var(--font-weight-semibold);
-  color: var(--tab-group-text-color);
-  background-color: var(--tab-group-background-color);
+	border-radius: calc(var(--tab-group-label-size) / 2);
+	border-end-start-radius: calc(var(--tab-group-label-size) / 8);
+	font-weight: var(--font-weight-semibold);
+	color: var(--tab-group-text-color);
+	background-color: var(--tab-group-background-color);
 }
 ```
 
@@ -426,17 +426,17 @@ This is sufficient for a close visual match. It is not pixel-identical to the na
 
 Firefox design tokens define these Nova palette values, among others:
 
-| Token | Light | Dark |
-| --- | --- | --- |
-| `color-blue-50` / `color-blue-30` | `#455fe7` | `#7bb2ff` |
-| `color-cyan-50` / `color-cyan-30` | `#0a809f` | `#4cc4e1` |
-| `color-green-50` / `color-green-30` | `#008865` | `#4acca6` |
+| Token                                 | Light     | Dark      |
+| ------------------------------------- | --------- | --------- |
+| `color-blue-50` / `color-blue-30`     | `#455fe7` | `#7bb2ff` |
+| `color-cyan-50` / `color-cyan-30`     | `#0a809f` | `#4cc4e1` |
+| `color-green-50` / `color-green-30`   | `#008865` | `#4acca6` |
 | `color-orange-50` / `color-orange-30` | `#cd4208` | `#ff9565` |
-| `color-pink-50` / `color-pink-30` | pink 50 | pink 30 |
+| `color-pink-50` / `color-pink-30`     | pink 50   | pink 30   |
 | `color-purple-50` / `color-purple-30` | purple 50 | purple 30 |
-| `color-red-50` / `color-red-30` | red 50 | red 30 |
+| `color-red-50` / `color-red-30`       | red 50    | red 30    |
 | `color-yellow-50` / `color-yellow-30` | yellow 50 | yellow 30 |
-| `color-gray-55` / `color-gray-40` | `#515054` | `#949297` |
+| `color-gray-55` / `color-gray-40`     | `#515054` | `#949297` |
 
 The implementation should pull exact values from the Firefox 161 tokens at build time or copy them into a checked-in palette file with a comment pointing to the source. Do not depend on internal CSS variables at runtime.
 
@@ -448,13 +448,13 @@ The implementation should pull exact values from the Firefox 161 tokens at build
 
 Options:
 
-| Method | Works with unsigned builds | Notes |
-| --- | --- | --- |
-| `web-ext run --source-dir dist` | Yes, temporary add-on | Best for development and manual testing. |
-| Selenium `driver.install_addon(path, temporary=True)` | Yes on Firefox 161 release | Verified live. Uses Marionette. |
-| Persistent unsigned install on release Firefox | No | Firefox rejects the unsigned XPI even with `xpinstall.signatures.required=false`. |
-| Persistent unsigned install on Developer Edition or Nightly | Yes | Install through `AddonManager.getInstallForFile` in chrome context. Verified live. |
-| `about:debugging` manual load | Yes, temporary | Not automatable without UI scripting. |
+| Method                                                      | Works with unsigned builds | Notes                                                                              |
+| ----------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------- |
+| `web-ext run --source-dir dist`                             | Yes, temporary add-on      | Best for development and manual testing.                                           |
+| Selenium `driver.install_addon(path, temporary=True)`       | Yes on Firefox 161 release | Verified live. Uses Marionette.                                                    |
+| Persistent unsigned install on release Firefox              | No                         | Firefox rejects the unsigned XPI even with `xpinstall.signatures.required=false`.  |
+| Persistent unsigned install on Developer Edition or Nightly | Yes                        | Install through `AddonManager.getInstallForFile` in chrome context. Verified live. |
+| `about:debugging` manual load                               | Yes, temporary             | Not automatable without UI scripting.                                              |
 
 Recommendation:
 
@@ -562,22 +562,22 @@ The spike is intentionally small. It should take two to three days and answer th
 
 ### 8.2 Assumptions to verify
 
-| ID | Assumption | Test | Fallback if false |
-| --- | --- | --- | --- |
-| A1 | `sessions.setTabValue` survives full browser restart with session restore | Set value, restart, read value | Fingerprint matching by URL, title, position |
-| A2 | `tabs.onUpdated` fires with `changeInfo.groupId` on native group changes | Group and ungroup through native UI, observe events | Poll or use `tabGroups` events plus snapshot diff |
-| A3 | `tabGroups` events fire in a usable order | Log event sequence for create, move, rename, remove | Debounced full reconciliation |
-| A4 | Native vertical tabs and the AC-GroupTree sidebar can be visible together | Set `sidebar.verticalTabs=true`, open AC-GroupTree, inspect sidebar | Use a toolbar popup or floating window instead |
-| A5 | Native group IDs change or stay stable across restart | Create groups, restart, compare IDs | Always use fingerprint matching |
-| A6 | Selenium can install the extension temporarily | `install_addon(..., temporary=True)` | Use `web-ext run` plus manual verification, or Developer Edition |
-| A7 | Selenium chrome context can create native groups | Call `gBrowser.addTabGroup` | Use a second test extension as a driver |
-| A8 | Native tab order can be repaired after nested group edits | Create nested groups, verify native order | Reduce native projection to a read-only mirror |
-| A9 | Pinned tabs are unpinned by `tabs.group` | Try grouping a pinned tab | Block pinned grouping entirely |
-| A10 | Split-view pair moves atomically | Create split view, group one tab, observe | Treat split view as unsupported in v1 |
-| A11 | `tabGroups.onCreated` fires reliably and promptly | Create groups from the extension, from chrome context, and from the UI | Use full snapshot reconciliation after a debounce |
-| A12 | Persistent unsigned install works for restart tests | Install through AddonManager on Developer Edition, restart | Use a signed build or run restart tests manually |
-| A13 | The extension sidebar command ID can be derived for tests | Inspect `SidebarController.sidebars` keys | Open the sidebar through `sidebarAction.open()` from the extension |
-| A14 | `tabs.onUpdated` covers every tab that enters a group | Group tabs from the extension and from chrome context, inspect events | Full snapshot diff after every group event |
+| ID  | Assumption                                                                | Test                                                                   | Fallback if false                                                  |
+| --- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| A1  | `sessions.setTabValue` survives full browser restart with session restore | Set value, restart, read value                                         | Fingerprint matching by URL, title, position                       |
+| A2  | `tabs.onUpdated` fires with `changeInfo.groupId` on native group changes  | Group and ungroup through native UI, observe events                    | Poll or use `tabGroups` events plus snapshot diff                  |
+| A3  | `tabGroups` events fire in a usable order                                 | Log event sequence for create, move, rename, remove                    | Debounced full reconciliation                                      |
+| A4  | Native vertical tabs and the AC-GroupTree sidebar can be visible together | Set `sidebar.verticalTabs=true`, open AC-GroupTree, inspect sidebar    | Use a toolbar popup or floating window instead                     |
+| A5  | Native group IDs change or stay stable across restart                     | Create groups, restart, compare IDs                                    | Always use fingerprint matching                                    |
+| A6  | Selenium can install the extension temporarily                            | `install_addon(..., temporary=True)`                                   | Use `web-ext run` plus manual verification, or Developer Edition   |
+| A7  | Selenium chrome context can create native groups                          | Call `gBrowser.addTabGroup`                                            | Use a second test extension as a driver                            |
+| A8  | Native tab order can be repaired after nested group edits                 | Create nested groups, verify native order                              | Reduce native projection to a read-only mirror                     |
+| A9  | Pinned tabs are unpinned by `tabs.group`                                  | Try grouping a pinned tab                                              | Block pinned grouping entirely                                     |
+| A10 | Split-view pair moves atomically                                          | Create split view, group one tab, observe                              | Treat split view as unsupported in v1                              |
+| A11 | `tabGroups.onCreated` fires reliably and promptly                         | Create groups from the extension, from chrome context, and from the UI | Use full snapshot reconciliation after a debounce                  |
+| A12 | Persistent unsigned install works for restart tests                       | Install through AddonManager on Developer Edition, restart             | Use a signed build or run restart tests manually                   |
+| A13 | The extension sidebar command ID can be derived for tests                 | Inspect `SidebarController.sidebars` keys                              | Open the sidebar through `sidebarAction.open()` from the extension |
+| A14 | `tabs.onUpdated` covers every tab that enters a group                     | Group tabs from the extension and from chrome context, inspect events  | Full snapshot diff after every group event                         |
 
 ### 8.3 Live spike results
 
@@ -591,22 +591,22 @@ The M0 spike was run on 2026-12-05 with:
 
 Results:
 
-| Assumption | Result | Notes |
-| --- | --- | --- |
-| A1 | Pass | Tab values, group values, and extension storage survived a full restart with session restore. The tab UUIDs matched by title. |
-| A2 | Pass with caveat | `tabs.onUpdated` delivered `changeInfo.groupId` for grouped and ungrouped tabs. In one extension-created group, only one of two tabs emitted the event. A full snapshot diff is still required. |
-| A3 | Pass | `tabGroups.onUpdated`, `onRemoved`, and `onMoved` fired with usable payloads. `onCreated` was sometimes delayed or missing for extension-created groups. |
-| A4 | Pass | Native vertical tabs and the AC-GroupTree sidebar were visible side by side. Opening Bookmarks replaced the AC-GroupTree tool panel but kept the native vertical strip. |
-| A5 | Inconclusive | Native group IDs stayed the same across one restart. The API documentation still says they may change, so fingerprint matching stays in the design. |
-| A6 | Pass | Selenium temporary installation worked on Firefox 161 release. |
-| A7 | Pass | Chrome context created groups with `gBrowser.addTabGroup`. |
-| A8 | Not fully tested | Requires the real projection engine. |
-| A9 | Pass | Grouping a pinned tab silently unpinned it and moved it into the group. The guard is required. |
-| A10 | Not tested | Split view requires more setup. The design keeps the atomic-pair rule. |
-| A11 | Pass with caveat | `tabGroups.onCreated` fired for native-created groups. It was delayed or absent for extension-created groups in one early run, so do not rely on it alone. |
-| A12 | Pass on Developer Edition | Persistent unsigned install through `AddonManager.getInstallForFile` worked on Developer Edition and survived a restart. Release Firefox rejected persistent unsigned install. |
-| A13 | Pass | The command ID `tabnest-spike_local-sidebar-action` opened the extension sidebar from chrome context. |
-| A14 | Pass with caveat | Both tabs emitted `groupId` events in one grouping run, but not in another. Use a debounced full snapshot. |
+| Assumption | Result                    | Notes                                                                                                                                                                                           |
+| ---------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1         | Pass                      | Tab values, group values, and extension storage survived a full restart with session restore. The tab UUIDs matched by title.                                                                   |
+| A2         | Pass with caveat          | `tabs.onUpdated` delivered `changeInfo.groupId` for grouped and ungrouped tabs. In one extension-created group, only one of two tabs emitted the event. A full snapshot diff is still required. |
+| A3         | Pass                      | `tabGroups.onUpdated`, `onRemoved`, and `onMoved` fired with usable payloads. `onCreated` was sometimes delayed or missing for extension-created groups.                                        |
+| A4         | Pass                      | Native vertical tabs and the AC-GroupTree sidebar were visible side by side. Opening Bookmarks replaced the AC-GroupTree tool panel but kept the native vertical strip.                         |
+| A5         | Inconclusive              | Native group IDs stayed the same across one restart. The API documentation still says they may change, so fingerprint matching stays in the design.                                             |
+| A6         | Pass                      | Selenium temporary installation worked on Firefox 161 release.                                                                                                                                  |
+| A7         | Pass                      | Chrome context created groups with `gBrowser.addTabGroup`.                                                                                                                                      |
+| A8         | Not fully tested          | Requires the real projection engine.                                                                                                                                                            |
+| A9         | Pass                      | Grouping a pinned tab silently unpinned it and moved it into the group. The guard is required.                                                                                                  |
+| A10        | Not tested                | Split view requires more setup. The design keeps the atomic-pair rule.                                                                                                                          |
+| A11        | Pass with caveat          | `tabGroups.onCreated` fired for native-created groups. It was delayed or absent for extension-created groups in one early run, so do not rely on it alone.                                      |
+| A12        | Pass on Developer Edition | Persistent unsigned install through `AddonManager.getInstallForFile` worked on Developer Edition and survived a restart. Release Firefox rejected persistent unsigned install.                  |
+| A13        | Pass                      | The command ID `tabnest-spike_local-sidebar-action` opened the extension sidebar from chrome context.                                                                                           |
+| A14        | Pass with caveat          | Both tabs emitted `groupId` events in one grouping run, but not in another. Use a debounced full snapshot.                                                                                      |
 
 Additional observations:
 
