@@ -10,11 +10,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const version = JSON.parse(
 	fs.readFileSync(path.join(ROOT, "package.json"), "utf8"),
 ).version;
-const target = path.join(
-	ROOT,
-	"artifacts",
-	`ac-grouptree-${version}-source.zip`,
-);
+const target = process.argv[2]
+	? path.resolve(process.argv[2])
+	: path.join(ROOT, "artifacts", `ac-grouptree-${version}-source.zip`);
 
 fs.mkdirSync(path.dirname(target), { recursive: true });
 fs.rmSync(target, { force: true });
