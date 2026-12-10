@@ -245,15 +245,69 @@ export function createSidebarStore(api: SidebarApi) {
 		const currentRows = rows();
 		if (currentRows.length === 0) return;
 		const current = selectedId();
-		const index = current
+		const visibleIndex = current
 			? currentRows.findIndex((row) => row.node.id === current)
 			: -1;
-		const fallback = delta > 0 ? 0 : currentRows.length - 1;
-		const nextIndex =
-			index === -1
-				? fallback
-				: Math.max(0, Math.min(currentRows.length - 1, index + delta));
-		const row = currentRows[nextIndex];
+		if (current && visibleIndex !== -1) {
+			const nextIndex = Math.max(
+				0,
+				Math.min(currentRows.length - 1, visibleIndex + delta),
+			);
+			const row = currentRows[nextIndex];
+			if (row) {
+				setSelectedId(row.node.id);
+				setScrollTarget({ nodeId: row.node.id, focus: true });
+			}
+			return;
+		}
+		if (!current) {
+			const row =
+				delta > 0
+					? currentRows[0]
+					: currentRows[currentRows.length - 1];
+			if (row) {
+				setSelectedId(row.node.id);
+				setScrollTarget({ nodeId: row.node.id, focus: true });
+			}
+			return;
+		}
+
+		const currentTree = tree();
+		const fullRows = currentTree
+			? flattenVisibleTree(currentTree, { isExpanded: () => true })
+			: [];
+		const fullIndex = fullRows.findIndex((row) => row.node.id === current);
+		const visibleIds = new Set(currentRows.map((row) => row.node.id));
+		const direction = delta > 0 ? 1 : -1;
+		let row: TreeRow | undefined;
+		for (
+			let index = fullIndex + direction;
+			fullIndex !== -1 && index >= 0 && index < fullRows.length;
+			index += direction
+		) {
+			if (visibleIds.has(fullRows[index].node.id)) {
+				row = fullRows[index];
+				break;
+			}
+		}
+		if (!row && fullIndex !== -1) {
+			for (
+				let index = fullIndex - direction;
+				index >= 0 && index < fullRows.length;
+				index -= direction
+			) {
+				if (visibleIds.has(fullRows[index].node.id)) {
+					row = fullRows[index];
+					break;
+				}
+			}
+		}
+		if (!row) {
+			row =
+				delta > 0
+					? currentRows[0]
+					: currentRows[currentRows.length - 1];
+		}
 		if (row) {
 			setSelectedId(row.node.id);
 			setScrollTarget({ nodeId: row.node.id, focus: true });

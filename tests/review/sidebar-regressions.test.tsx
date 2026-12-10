@@ -142,6 +142,82 @@ function visibleThenCollapsedFixture(): {
 	};
 }
 
+function collapsedNavigationFixture(): PublicState {
+	let tree = withTab(emptyTree("w1", 1), {
+		id: "t0",
+		tabId: 1,
+		title: "Outside",
+	}).tree;
+	tree = withGroup(tree, {
+		id: "g1",
+		title: "Group",
+		collapsed: true,
+	}).tree;
+	tree = withTab(tree, {
+		id: "t1",
+		tabId: 2,
+		title: "First inside",
+		parentId: "g1",
+	}).tree;
+	tree = withTab(tree, {
+		id: "t2",
+		tabId: 3,
+		title: "Last inside",
+		parentId: "g1",
+	}).tree;
+	tree = withTab(tree, {
+		id: "t3",
+		tabId: 4,
+		title: "After",
+	}).tree;
+	const state = createInitialState();
+	state.windows.w1 = tree;
+	return {
+		state,
+		windowKey: "w1",
+		windowId: 1,
+		activeTabId: 1,
+	};
+}
+
+function nestedCollapsedNavigationFixture(): PublicState {
+	let tree = withTab(emptyTree("w1", 1), {
+		id: "t0",
+		tabId: 1,
+		title: "Outside",
+	}).tree;
+	tree = withGroup(tree, {
+		id: "g1",
+		title: "Outer",
+		collapsed: true,
+	}).tree;
+	tree = withGroup(tree, {
+		id: "g2",
+		title: "Inner",
+		collapsed: true,
+		parentId: "g1",
+	}).tree;
+	tree = withTab(tree, {
+		id: "t1",
+		tabId: 2,
+		title: "Deep",
+		parentId: "g2",
+	}).tree;
+	tree = withTab(tree, {
+		id: "t2",
+		tabId: 3,
+		title: "After",
+	}).tree;
+	const state = createInitialState();
+	state.windows.w1 = tree;
+	return {
+		state,
+		windowKey: "w1",
+		windowId: 1,
+		activeTabId: 1,
+	};
+}
+
 function twoTabFixture(activeTabId = 1): PublicState {
 	let tree = withTab(emptyTree("w1", 1), {
 		id: "t0",
@@ -1149,6 +1225,103 @@ describe("issue #6 sidebar regressions", () => {
 				store.selectRelative(1);
 
 				expect(store.selectedId()).toBe("g1");
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-5: ArrowUp from a hidden selection stays near its group",
+		async () => {
+			const { expanded, collapsed } = visibleThenCollapsedFixture();
+			const { store, emitState, cleanup } = createTestStore(expanded);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.select("t1");
+				emitState(collapsed);
+
+				store.selectRelative(-1);
+				expect(store.selectedId()).toBe("g1");
+				store.selectRelative(-1);
+				expect(store.selectedId()).toBe("t0");
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-5: nested collapsed ancestors anchor to the nearest visible group",
+		async () => {
+			const initial = nestedCollapsedNavigationFixture();
+			const { store, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.select("t1");
+				store.selectRelative(-1);
+				expect(store.selectedId()).toBe("g1");
+
+				store.select("t1");
+				store.selectRelative(1);
+				expect(store.selectedId()).toBe("t2");
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-5: hidden first and last child boundaries stay near the group",
+		async () => {
+			const initial = collapsedNavigationFixture();
+			const { store, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+
+				store.select("t1");
+				store.selectRelative(-1);
+				expect(store.selectedId()).toBe("g1");
+
+				store.select("t1");
+				store.selectRelative(1);
+				expect(store.selectedId()).toBe("t3");
+
+				store.select("t2");
+				store.selectRelative(1);
+				expect(store.selectedId()).toBe("t3");
+
+				store.select("t2");
+				store.selectRelative(-1);
+				expect(store.selectedId()).toBe("g1");
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-5: visible selections keep the existing relative behavior",
+		async () => {
+			const { expanded } = visibleThenCollapsedFixture();
+			const { store, cleanup } = createTestStore(expanded);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.select("g1");
+				store.selectRelative(1);
+				expect(store.selectedId()).toBe("t1");
+				store.selectRelative(-1);
+				expect(store.selectedId()).toBe("g1");
+				store.selectRelative(-1);
+				expect(store.selectedId()).toBe("t0");
+				store.selectRelative(-1);
+				expect(store.selectedId()).toBe("t0");
+
+				store.select("t1");
+				store.selectEdge("first");
+				expect(store.selectedId()).toBe("t0");
+				store.selectEdge("last");
+				expect(store.selectedId()).toBe("t1");
 			} finally {
 				cleanup();
 			}
