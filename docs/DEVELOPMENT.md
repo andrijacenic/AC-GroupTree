@@ -32,25 +32,26 @@ and custom Firefox binary support, use `npm run start:tabstrip` instead.
 
 ## Commands
 
-| Command                      | Purpose                                                       |
-| ---------------------------- | ------------------------------------------------------------- |
-| `npm run dev`                | Rebuild the extension on changes with Vite watch mode         |
-| `npm run build`              | Typecheck and build the production extension into `dist/`     |
-| `npm run build:demo`         | Build the demo seed used by the tab-strip launcher            |
-| `npm run package`            | Build and create a zip package under `artifacts/`             |
-| `npm run package:source`     | Create the source review archive under `artifacts/`           |
-| `npm run release:metadata`   | Write release checksums and notes after packaging             |
-| `npm run lint`               | Run `web-ext lint` against the built extension                |
-| `npm start`                  | Launch a temporary extension session with `web-ext`           |
-| `npm run start:tabstrip`     | Launch the demo profile with userChrome and vertical tabs     |
-| `npm run install:userchrome` | Install or update the userChrome block                        |
-| `npm run typecheck`          | Run TypeScript without emitting files                         |
-| `npm test`                   | Run the Vitest suite once                                     |
-| `npm run test:watch`         | Run Vitest in watch mode                                      |
-| `npm run test:coverage`      | Run Vitest with V8 coverage                                   |
-| `npm run test:e2e`           | Run the Selenium suite in real Firefox                        |
-| `npm run test:e2e:restart`   | Reload the extension and restart Firefox with session restore |
-| `npm run verify`             | Typecheck, format check, tests, build, and `web-ext lint`     |
+| Command                       | Purpose                                                       |
+| ----------------------------- | ------------------------------------------------------------- |
+| `npm run dev`                 | Rebuild the extension on changes with Vite watch mode         |
+| `npm run build`               | Typecheck and build the production extension into `dist/`     |
+| `npm run build:demo`          | Build the demo seed used by the tab-strip launcher            |
+| `npm run package`             | Build and create a zip package under `artifacts/`             |
+| `npm run package:repro-check` | Build and package twice and compare archive hashes            |
+| `npm run package:source`      | Create the source review archive under `artifacts/`           |
+| `npm run release:metadata`    | Write release checksums and notes after packaging             |
+| `npm run lint`                | Run `web-ext lint` against the built extension                |
+| `npm start`                   | Launch a temporary extension session with `web-ext`           |
+| `npm run start:tabstrip`      | Launch the demo profile with userChrome and vertical tabs     |
+| `npm run install:userchrome`  | Install or update the userChrome block                        |
+| `npm run typecheck`           | Run TypeScript without emitting files                         |
+| `npm test`                    | Run the Vitest suite once                                     |
+| `npm run test:watch`          | Run Vitest in watch mode                                      |
+| `npm run test:coverage`       | Run Vitest with V8 coverage                                   |
+| `npm run test:e2e`            | Run the Selenium suite in real Firefox                        |
+| `npm run test:e2e:restart`    | Reload the extension and restart Firefox with session restore |
+| `npm run verify`              | Typecheck, format check, tests, build, lint, repro check      |
 
 `start:tabstrip` environment options are documented in [INSTALL.md](INSTALL.md).
 
@@ -143,10 +144,13 @@ it.
 npm run package
 ```
 
-The package script builds the production bundle and runs `web-ext build`. It
-writes `artifacts/ac-grouptree-<version>.zip`, using the manifest version from
-`public/manifest.json`. The E2E runner copies that zip to an `.xpi` for Selenium;
-copy it yourself when using the AddonManager install flow.
+The package script builds the production bundle and runs
+`scripts/package-extension.mjs`. That script writes a byte-reproducible zip with
+sorted entries, fixed timestamps and permissions, and a fixed compression
+level. It writes `artifacts/ac-grouptree-<version>.zip`, using the version from
+`package.json`. The E2E runner copies that zip to an `.xpi` for Selenium; copy
+it yourself when using the AddonManager install flow. Run
+`npm run package:repro-check` to build and package twice and compare hashes.
 
 After creating both archives, `npm run release:metadata` validates the version
 fields, writes `SHA256SUMS.txt`, and generates the release notes used by the
