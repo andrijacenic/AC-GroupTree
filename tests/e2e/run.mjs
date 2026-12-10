@@ -369,7 +369,8 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 			"quick-search-filter",
 			result.checks.quickSearchFilter,
 		);
-		await quickSearchInput.sendKeys(Key.chord(Key.CONTROL, "a"), "Beta");
+		await quickSearchInput.clear();
+		await quickSearchInput.sendKeys("Beta");
 		result.checks.quickSearchBeta = await waitForQuickSearch(
 			driver,
 			"Beta",
