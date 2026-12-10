@@ -64,6 +64,20 @@ async function openExtensionPage(driver, url) {
 	);
 }
 
+async function waitForPageTeardown(driver, handle, timeoutMs = 15000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		try {
+			await driver.switchTo().window(handle);
+			await driver.executeScript(`return document.readyState;`);
+		} catch {
+			return true;
+		}
+		await driver.sleep(200);
+	}
+	return false;
+}
+
 let driver;
 try {
 	packageExtension();
@@ -88,6 +102,7 @@ try {
 	await driver.setContext("content");
 	await driver.switchTo().newWindow("tab");
 	await openExtensionPage(driver, `${result.baseURL}sidebar.html`);
+	const extensionPageHandle = await driver.getWindowHandle();
 	result.checks.created = await driver.executeScript(`
     return (async () => {
       ${stateHelperScript()}
@@ -140,42 +155,31 @@ try {
 	// Let the controller's debounced persist timer flush before the reload.
 	await driver.sleep(1500);
 
-	await driver.setContext("chrome");
-	let reloadStrategy = "extension.reload";
-	try {
-		reloadStrategy = await driver.executeScript(`
-      return (async () => {
-        const policy = WebExtensionPolicy.getByID(${JSON.stringify(EXT_ID)});
-        if (policy?.extension?.reload) {
-          try {
-            await policy.extension.reload();
-            return "extension.reload";
-          } catch (error) {
-            return "extension.reload-error:" + String(error);
-          }
-        }
-        return "none";
-      })();
-    `);
-	} catch (error) {
-		reloadStrategy = `extension.reload-script-error:${
-			error instanceof Error ? error.message : String(error)
-		}`;
-	}
-
-	if (reloadStrategy === "none") {
-		await driver.setContext("content");
-		try {
-			await driver.executeScript(`browser.runtime.reload();`);
-			reloadStrategy = "browser.runtime.reload";
-		} catch (error) {
-			reloadStrategy = `browser.runtime.reload-error:${
-				error instanceof Error ? error.message : String(error)
-			}`;
-		}
-	}
+	await driver.setContext("content");
+	const reloadStrategy = await driver.executeScript(`
+    setTimeout(() => browser.runtime.reload(), 0);
+    return "browser.runtime.reload";
+  `);
+	assert(
+		reloadStrategy === "browser.runtime.reload",
+		`Could not schedule extension reload: ${JSON.stringify(reloadStrategy)}`,
+	);
 	result.reloadStrategy = reloadStrategy;
-	checkpoint(result, "extension-reload", reloadStrategy);
+	checkpoint(result, "extension-reload", result.reloadStrategy);
+
+	result.checks.extensionPageClosed = await waitForPageTeardown(
+		driver,
+		extensionPageHandle,
+	);
+	assert(
+		result.checks.extensionPageClosed,
+		"The extension page stayed alive after runtime.reload, so the reload did not happen",
+	);
+	checkpoint(
+		result,
+		"extension-page-closed",
+		result.checks.extensionPageClosed,
+	);
 
 	await driver.switchTo().window(browserHandle);
 	await driver.setContext("chrome");
@@ -189,11 +193,13 @@ try {
 	await driver.setContext("content");
 	await driver.switchTo().newWindow("tab");
 	await openExtensionPage(driver, `${result.baseURL}sidebar.html`);
-	result.checks.restored = await driver.executeScript(`
+	result.checks.restored = await waitFor(
+		driver,
+		`
     return (async () => {
       ${stateHelperScript()}
       const loaded = await readState();
-      if (!loaded.ok) return loaded;
+      if (!loaded.ok) return false;
       const state = loaded.publicState;
       const tree = state.state.windows[state.windowKey];
       const groups = Object.values(tree.nodes).filter(
@@ -215,7 +221,8 @@ try {
         nodeCount: Object.keys(tree.nodes).length,
       };
     })();
-  `);
+  `,
+	);
 	const restored = result.checks.restored;
 	const created = result.checks.created;
 	assert(
