@@ -54,6 +54,35 @@ function currentBlockCount(css: string): number {
 	);
 }
 
+function sourceArchiveEntries(): string[] {
+	const version = JSON.parse(
+		fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"),
+	).version as string;
+	const archive = path.join(
+		process.cwd(),
+		"artifacts",
+		`ac-grouptree-${version}-source.zip`,
+	);
+	generatedArchives.push(archive);
+
+	const packaged = spawnSync(
+		process.execPath,
+		["scripts/package-source.mjs"],
+		{ cwd: process.cwd(), encoding: "utf8" },
+	);
+	expect(packaged.status).toBe(0);
+
+	const listed = spawnSync("7z", ["l", "-ba", archive], {
+		cwd: process.cwd(),
+		encoding: "utf8",
+	});
+	expect(listed.status).toBe(0);
+	return listed.stdout.split(/\r?\n/).flatMap((line) => {
+		const match = /^\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+(.+)$/.exec(line);
+		return match ? [match[1]] : [];
+	});
+}
+
 afterEach(() => {
 	for (const dir of tempDirs.splice(0)) {
 		fs.rmSync(dir, { recursive: true, force: true });
@@ -310,33 +339,69 @@ describe("issue #6 harness and release regressions", () => {
 	});
 
 	knownBug("ME-18: the source archive contains the root build inputs", () => {
-		const version = JSON.parse(
-			fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"),
-		).version as string;
-		const archive = path.join(
-			process.cwd(),
-			"artifacts",
-			`ac-grouptree-${version}-source.zip`,
-		);
-		generatedArchives.push(archive);
+		const entries = sourceArchiveEntries();
 
-		const packaged = spawnSync(
-			process.execPath,
-			["scripts/package-source.mjs"],
-			{ cwd: process.cwd(), encoding: "utf8" },
-		);
-		expect(packaged.status).toBe(0);
-
-		const listed = spawnSync("7z", ["l", "-ba", archive], {
-			cwd: process.cwd(),
-			encoding: "utf8",
-		});
-		expect(listed.status).toBe(0);
-		const listing = listed.stdout;
-
-		expect(listing).toContain("sidebar.html");
-		expect(listing).toContain("search.html");
-		expect(listing).toContain("options.html");
-		expect(listing).toContain("vitest.config.ts");
+		for (const required of [
+			"sidebar.html",
+			"search.html",
+			"options.html",
+			"vitest.config.ts",
+		]) {
+			expect(entries).toContain(required);
+		}
 	});
+
+	knownBug(
+		"ME-18: the source archive includes every root build and test config",
+		() => {
+			const entries = sourceArchiveEntries();
+
+			for (const required of [
+				"package.json",
+				"package-lock.json",
+				"tsconfig.json",
+				"vite.config.ts",
+				"vitest.config.ts",
+				"sidebar.html",
+				"search.html",
+				"options.html",
+				".env.demo",
+			]) {
+				expect(entries).toContain(required);
+			}
+		},
+	);
+
+	knownBug(
+		"ME-18: the source archive keeps sources, tests, docs, and manifests",
+		() => {
+			const entries = sourceArchiveEntries();
+
+			for (const required of [
+				"src/background/index.ts",
+				"tests/setup.ts",
+				"docs/DEVELOPMENT.md",
+				"public/manifest.json",
+				"public/background.html",
+				"scripts/package-source.mjs",
+				".github/workflows/release.yml",
+				"userChrome/ac-grouptree.css",
+				"README.md",
+				"LICENSE",
+				"SPEC.md",
+			]) {
+				expect(entries).toContain(required);
+			}
+
+			const forbidden = entries.filter(
+				(entry) =>
+					/(^|\/)(node_modules|dist|artifacts|coverage|\.git)(\/|$)/.test(
+						entry,
+					) ||
+					entry === ".env" ||
+					(entry.startsWith(".env.") && entry !== ".env.demo"),
+			);
+			expect(forbidden).toEqual([]);
+		},
+	);
 });
