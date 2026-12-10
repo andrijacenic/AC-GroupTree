@@ -37,7 +37,6 @@ and custom Firefox binary support, use `npm run start:tabstrip` instead.
 | `npm run dev`                | Rebuild the extension on changes with Vite watch mode     |
 | `npm run build`              | Typecheck and build the production extension into `dist/` |
 | `npm run build:demo`         | Build the demo seed used by the tab-strip launcher        |
-| `npm run build:test`         | Build the test bundle                                     |
 | `npm run package`            | Build and create a zip package under `artifacts/`         |
 | `npm run package:source`     | Create the source review archive under `artifacts/`       |
 | `npm run release:metadata`   | Write release checksums and notes after packaging         |

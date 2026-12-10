@@ -68,22 +68,9 @@ npm run test:watch       # Vitest watch mode
 npm run test:coverage    # Vitest with coverage
 npm run test:e2e         # Selenium end-to-end suite
 npm run build            # production build
-npm run build:test       # test build with harness
 npm run package          # web-ext build
 npm run verify           # typecheck + lint + test + build + web-ext lint
 ```
-
-### 3.3 Test build versus production build
-
-The production build contains no test hooks and no host permissions.
-
-The test build adds:
-
-- A test-only content script on `http://localhost:<port>/*`.
-- A background message handler for test commands, guarded by a random token.
-- A manifest overlay that adds the content script and host permission.
-
-The test harness is never shipped to the user.
 
 ---
 
