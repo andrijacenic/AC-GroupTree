@@ -12,7 +12,9 @@ import {
 } from "@/core/native";
 import {
 	createInitialState,
+	deserializePrivateTrees,
 	deserializeState,
+	serializePrivateTrees,
 	serializeState,
 	cloneState,
 } from "@/core/persistence";
@@ -82,6 +84,7 @@ export interface ControllerOptions {
 const WINDOW_KEY = "acgrouptree.windowKey";
 const SEARCH_TAB_KEY = "acgrouptree.searchTab.v1";
 const SESSION_ID_KEY = "acgrouptree.sessionId.v1";
+const PRIVATE_STATE_KEY = "acgrouptree.privateState.v1";
 const MOVED_TAB_TTL_MS = 2 * 60 * 1000;
 const MOVED_TAB_LIMIT = 100;
 const AUTO_BACKUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -268,6 +271,13 @@ export class ACGroupTreeController {
 		this.registerListeners();
 		this.state = await this.loadState();
 		this.sessionId = await this.loadSessionId();
+		const privateTrees = await this.loadPrivateTrees();
+		if (Object.keys(privateTrees).length > 0) {
+			this.state = {
+				...this.state,
+				windows: { ...this.state.windows, ...privateTrees },
+			};
+		}
 		this.lastAutoBackupAt = await this.pruneAutoBackups();
 		await this.pruneRecoveryBackups();
 		await this.resolveSearchTab();
@@ -1348,6 +1358,52 @@ export class ACGroupTreeController {
 		}
 		if (this.stateDirty) this.schedulePersist();
 		await this.writeAutoBackup(serialized);
+		await this.writePrivateTrees();
+	}
+
+	private async loadPrivateTrees(): Promise<AppState["windows"]> {
+		try {
+			const stored = await this.api.storage.session.get({
+				[PRIVATE_STATE_KEY]: null,
+			});
+			const raw = stored[PRIVATE_STATE_KEY];
+			if (raw === null || raw === undefined) return {};
+			return deserializePrivateTrees(raw, {
+				onWindowDropped: ({ windowKey, violations }) => {
+					console.warn(
+						`[AC-GroupTree] dropped invalid saved private window ${windowKey}`,
+						violations,
+					);
+				},
+			});
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] failed to restore private windows",
+				error,
+			);
+			return {};
+		}
+	}
+
+	private async writePrivateTrees(): Promise<void> {
+		const privateTrees: AppState["windows"] = {};
+		for (const [windowKey, tree] of Object.entries(this.state.windows)) {
+			if (tree.isPrivate) privateTrees[windowKey] = tree;
+		}
+		try {
+			if (Object.keys(privateTrees).length === 0) {
+				await this.api.storage.session.remove(PRIVATE_STATE_KEY);
+				return;
+			}
+			await this.api.storage.session.set({
+				[PRIVATE_STATE_KEY]: serializePrivateTrees(privateTrees),
+			});
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] failed to persist private windows",
+				error,
+			);
+		}
 	}
 
 	private handlePersistFailure(error: unknown): void {

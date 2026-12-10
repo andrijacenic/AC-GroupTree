@@ -32,6 +32,10 @@ export interface DeserializeOptions {
 	onWindowDropped?: (report: DroppedWindowReport) => void;
 }
 
+export interface DeserializePrivateOptions {
+	onWindowDropped?: (report: DroppedWindowReport) => void;
+}
+
 function isRecord(value: unknown): value is UnknownRecord {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -156,14 +160,23 @@ function normalizeNode(
 	);
 }
 
-function normalizeTree(windowKey: WindowKey, raw: unknown): WindowTree {
+function normalizeTree(
+	windowKey: WindowKey,
+	raw: unknown,
+	allowPrivate = false,
+): WindowTree {
 	if (!isRecord(raw)) {
 		throw new PersistenceError(`Window ${windowKey} is not an object`);
 	}
-	if (raw.isPrivate === true) {
+	const isPrivate = allowPrivate && raw.isPrivate === true;
+	if (raw.isPrivate === true && !allowPrivate) {
 		throw new PersistenceError("Private windows must not be persisted");
 	}
-	const tree = createWindowTree(windowKey, asNumber(raw.windowId, -1), false);
+	const tree = createWindowTree(
+		windowKey,
+		asNumber(raw.windowId, -1),
+		isPrivate,
+	);
 	if (typeof raw.sessionId === "string" && raw.sessionId) {
 		tree.sessionId = raw.sessionId;
 	}
@@ -187,6 +200,9 @@ function normalizeTree(windowKey: WindowKey, raw: unknown): WindowTree {
 			}
 			tree.nativeGroupMap[numeric] = treeGroupId;
 		}
+	}
+	if (isPrivate && isRecord(raw.privateUrlTags)) {
+		tree.privateUrlTags = normalizeUrlTags(raw.privateUrlTags);
 	}
 	return tree;
 }
@@ -373,6 +389,57 @@ export function serializeState(state: AppState): string {
 		),
 	};
 	return JSON.stringify(payload);
+}
+
+export function serializePrivateTrees(
+	windows: Record<WindowKey, WindowTree>,
+): string {
+	const privateWindows: Record<WindowKey, WindowTree> = {};
+	for (const [windowKey, tree] of Object.entries(windows)) {
+		if (tree.isPrivate) privateWindows[windowKey] = tree;
+	}
+	return JSON.stringify(privateWindows);
+}
+
+export function deserializePrivateTrees(
+	raw: unknown,
+	options: DeserializePrivateOptions = {},
+): Record<WindowKey, WindowTree> {
+	let input: unknown = raw;
+	if (typeof raw === "string") {
+		try {
+			input = JSON.parse(raw);
+		} catch {
+			return {};
+		}
+	}
+	if (!isRecord(input)) return {};
+	const windows: Record<WindowKey, WindowTree> = {};
+	for (const [windowKey, rawTree] of Object.entries(input)) {
+		if (!isRecord(rawTree) || rawTree.isPrivate !== true) continue;
+		try {
+			const tree = normalizeTree(windowKey, rawTree, true);
+			const violations = validateTree(tree);
+			if (violations.length > 0) {
+				options.onWindowDropped?.({
+					windowKey,
+					violations: violations.map(
+						(violation) => `Window ${windowKey}: ${violation}`,
+					),
+				});
+				continue;
+			}
+			windows[windowKey] = tree;
+		} catch (error) {
+			options.onWindowDropped?.({
+				windowKey,
+				violations: [
+					error instanceof Error ? error.message : String(error),
+				],
+			});
+		}
+	}
+	return windows;
 }
 
 export function cloneState(state: AppState): AppState {
