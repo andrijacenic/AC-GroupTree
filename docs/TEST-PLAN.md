@@ -37,7 +37,7 @@ builds use `acgrouptree@andrijacenic.github.io`.
 | Level       | Scope                                    | Speed                    | Runs on                     |
 | ----------- | ---------------------------------------- | ------------------------ | --------------------------- |
 | Unit        | Pure functions in `src/core`             | Milliseconds             | Every save and CI           |
-| Property    | Random trees and operations              | Seconds                  | CI and nightly              |
+| Property    | Random trees and operations              | Seconds                  | CI                          |
 | Component   | SolidJS components with fake state       | Hundreds of milliseconds | Every save and CI           |
 | Integration | Real Firefox, real extension             | Tens of seconds          | CI and release              |
 | Manual      | Visual, theme, screen reader, edge cases | Minutes                  | Release and Firefox changes |
@@ -288,7 +288,7 @@ untouched, and a controller restart does not restore the closed window.
 
 ## 5. Property-based tests
 
-Use fast-check with a fixed seed in CI for reproducibility. Run at least 100 cases per property locally and 500 in nightly CI.
+Use fast-check with a fixed seed in CI for reproducibility. Run at least 100 cases per property locally.
 
 ### 5.1 Tree invariants
 
@@ -1170,53 +1170,48 @@ The builder is used by unit, component, and property tests to keep setup short a
 
 ## 13. CI pipeline
 
-### 13.1 Pull request job
+### 13.1 Verify job (pull request and `main`)
 
 ```text
 1. Checkout
 2. Setup Node 22
 3. npm ci
-4. npm run typecheck
-5. npm run lint
-6. npm test -- --coverage
-7. npm run build
-8. npx web-ext lint --source-dir dist
-9. Upload coverage and lint reports
+4. npm run verify (typecheck, format check, tests, build, web-ext lint)
 ```
 
 Target duration: under 5 minutes.
 
-### 13.2 Nightly job
+### 13.2 End-to-end job (pull request and `main`)
 
 ```text
-1. Pull request job
-2. npm run test:e2e
-3. Property tests with 1,000 runs per property
-4. Performance benchmarks
-5. Firefox Nightly smoke test (non-blocking)
+1. Checkout
+2. Setup Node 22
+3. npm ci
+4. Install Firefox runtime dependencies
+5. Install Firefox and geckodriver
+6. npm run test:e2e (headless, FIREFOX_BIN from the installed Firefox)
+7. Upload artifacts/e2e-result.json
 ```
 
-Target duration: under 20 minutes.
+The end-to-end job runs only after the verify job succeeds. There is no nightly
+workflow.
 
-### 13.3 Release job
+### 13.3 Release workflow (manual)
 
 ```text
-1. Full test suite
-2. End-to-end suite on Firefox stable
-3. Manual QA sign-off
-4. npm run package
+1. npm run verify
+2. npm run lint
+3. npm run package
+4. npm run package:source
 5. Generate SHA-256 checksum
-6. Attach XPI and source archive
+6. Create tag and draft GitHub release with the XPI and source archive
 ```
 
 ### 13.4 Artifacts
 
-- Coverage report.
-- End-to-end screenshots and logs on failure.
-- Benchmark JSON.
-- Built `.xpi`.
-- Source archive.
-- `web-ext lint` report.
+- End-to-end result JSON on success or failure.
+- Built `.xpi` and source archive from the release workflow.
+- `SHA256SUMS.txt` from the release workflow.
 
 ---
 
@@ -1225,11 +1220,14 @@ Target duration: under 20 minutes.
 ### 14.1 Merge gate
 
 - Typecheck passes.
-- Lint passes.
+- Format check passes.
+- `web-ext lint` passes with no errors.
 - Unit, property, and component tests pass.
-- Coverage does not decrease by more than 1%.
-- No new `web-ext lint` errors.
+- The production build passes.
 - No new critical or serious accessibility violations.
+
+These checks are enforced by `npm run verify` in CI. Coverage is not gated in
+CI; run `npm run test:coverage` locally when changing tested code.
 
 ### 14.2 Release gate
 
@@ -1243,14 +1241,13 @@ Target duration: under 20 minutes.
 
 ### 14.3 Coverage thresholds
 
-| Area             | Lines | Branches |
-| ---------------- | ----- | -------- |
-| `src/core`       | 90%   | 90%      |
-| `src/background` | 85%   | 85%      |
-| `src/sidebar`    | 75%   | 75%      |
-| Overall          | 80%   | 80%      |
+| Scope              | Lines | Statements | Functions | Branches |
+| ------------------ | ----- | ---------- | --------- | -------- |
+| All included files | 70%   | 70%        | 70%       | 65%      |
 
-Coverage is a floor, not a goal. A critical path with 100% coverage but no assertions is not acceptable.
+These floors are configured in `vitest.config.ts` and checked by
+`npm run test:coverage`. Coverage is a floor, not a goal. A critical path with
+100% coverage but no assertions is not acceptable.
 
 ---
 
