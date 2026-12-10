@@ -123,7 +123,7 @@ and keyboard shortcut.
 
 ## Project status
 
-AC-GroupTree 1.0.2 is released on GitHub. The public addons.mozilla.org listing
+AC-GroupTree 1.0.3 is released on GitHub. The public addons.mozilla.org listing
 is pending review. It targets Firefox 161+ and is built with SolidJS,
 TypeScript 7, and Vite.
 `npm run verify` covers typechecking, the full unit and integration suite, and

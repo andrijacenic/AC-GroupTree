@@ -223,7 +223,7 @@ For Developer Edition or Nightly:
    path through the AddonManager:
 
     ```js
-    const xpiPath = "/absolute/path/to/artifacts/ac-grouptree-1.0.2.xpi";
+    const xpiPath = "/absolute/path/to/artifacts/ac-grouptree-1.0.3.xpi";
     const { AddonManager } = ChromeUtils.importESModule(
         "resource://gre/modules/AddonManager.sys.mjs",
     );
