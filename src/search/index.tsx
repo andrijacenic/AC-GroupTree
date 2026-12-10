@@ -14,6 +14,7 @@ import { CloseIcon, PageIcon, SearchIcon } from "@/sidebar/components/Icons";
 import { applyDocumentTheme, clearDocumentTheme } from "@/sidebar/theme";
 import type { PublicState, SearchCommandResult } from "@/shared/messages";
 import {
+	clearSearchHistory,
 	loadSearchHistory,
 	recordSearchHistory,
 	saveSearchHistory,
@@ -145,9 +146,13 @@ function QuickSearch() {
 
 	function applySettings(publicState: PublicState | undefined): void {
 		if (!publicState) return;
-		setShowSearchHistory(
-			publicState.state.settings.search.showSearchHistory,
-		);
+		const nextShowSearchHistory =
+			publicState.state.settings.search.showSearchHistory;
+		if (showSearchHistory() && !nextShowSearchHistory) {
+			clearSearchHistory();
+			setHistory([]);
+		}
+		setShowSearchHistory(nextShowSearchHistory);
 		setShowFavicons(publicState.state.settings.appearance.showFavicons);
 	}
 

@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import { getBrowserApi, type BrowserCommand } from "@/browser/api";
 import { normalizeSettings } from "@/core/settings";
 import { DEFAULT_SETTINGS, type Settings } from "@/core/types";
+import { clearSearchHistory } from "@/search/history";
 import type { CommandResponse } from "@/shared/messages";
 import { WarningIcon } from "@/sidebar/components/Icons";
 import hideNativeTabsCss from "../../userChrome/ac-grouptree.css?raw";
@@ -114,6 +115,10 @@ function OptionsApp() {
 			if (!response.ok) {
 				setStatus(response.error);
 				return;
+			}
+			const saved = response.publicState?.state.settings ?? current;
+			if (!saved.search.showSearchHistory) {
+				clearSearchHistory();
 			}
 			if (response.publicState) {
 				setSettings(response.publicState.state.settings);
