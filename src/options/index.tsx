@@ -142,6 +142,7 @@ function OptionsApp() {
 	}
 
 	function reset(): void {
+		if (loadState() !== "ready") return;
 		setSettings(normalizeSettings(cloneDefaults()));
 		setLoadError("");
 		setLoadState("ready");
@@ -346,13 +347,18 @@ function OptionsApp() {
 					>
 						Open tab strip
 					</button>
-					<button type="button" class="secondary" onClick={reset}>
+					<button
+						type="button"
+						class="secondary"
+						onClick={reset}
+						disabled={loadState() !== "ready"}
+					>
 						Reset defaults
 					</button>
 					<button
 						type="button"
 						onClick={() => void save()}
-						disabled={saving()}
+						disabled={loadState() !== "ready" || saving()}
 					>
 						{saving() ? "Saving..." : "Save"}
 					</button>
