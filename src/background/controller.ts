@@ -19,7 +19,12 @@ import {
 	serializeState,
 	cloneState,
 } from "@/core/persistence";
-import { searchState } from "@/core/search";
+import {
+	createSearchIndex,
+	searchIndex,
+	type SearchIndexHandle,
+	type SearchOptions,
+} from "@/core/search";
 import { normalizeSettings } from "@/core/settings";
 import {
 	addTagToNode,
@@ -240,6 +245,8 @@ export class ACGroupTreeController {
 	private stateDirty = false;
 	private persistFailureCount = 0;
 	private persistWarning: string | null = null;
+	private searchIndexRevision = -1;
+	private readonly searchIndexCache = new Map<string, SearchIndexHandle>();
 	private initialized = false;
 	private initPromise: Promise<void> | null = null;
 	private listenersRegistered = false;
@@ -1201,7 +1208,7 @@ export class ACGroupTreeController {
 			args.scope === "all-windows" || args.scope === "window"
 				? args.scope
 				: this.state.settings.search.scope;
-		const results = searchState(this.state, query, {
+		const options: SearchOptions = {
 			windowKey,
 			scope,
 			activeTabId: publicState.activeTabId,
@@ -1209,9 +1216,36 @@ export class ACGroupTreeController {
 			limit: this.state.settings.search.resultLimit,
 			includeGroupTags: this.state.settings.tags.includeGroupTagsInSearch,
 			includeUrlTags: this.state.settings.tags.includeUrlTagsInSearch,
-		});
+		};
+		const results = searchIndex(
+			this.searchIndexFor(options),
+			query,
+			options,
+		);
 		const data: SearchCommandResult = { results, scope };
 		return { ok: true, data, publicState };
+	}
+
+	private searchIndexFor(options: SearchOptions): SearchIndexHandle {
+		if (this.searchIndexRevision !== this.state.revision) {
+			this.searchIndexCache.clear();
+			this.searchIndexRevision = this.state.revision;
+		}
+		const key = [
+			options.windowKey ?? "",
+			options.scope ?? "window",
+			options.activeTabId ?? "",
+			options.fuzzy === false ? "0" : "1",
+			options.includeGroupTags === false ? "0" : "1",
+			options.includeUrlTags === false ? "0" : "1",
+			options.includePrivate === true ? "1" : "0",
+		].join("|");
+		let handle = this.searchIndexCache.get(key);
+		if (!handle) {
+			handle = createSearchIndex(this.state, options);
+			this.searchIndexCache.set(key, handle);
+		}
+		return handle;
 	}
 
 	private async finishMutation(
