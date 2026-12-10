@@ -477,6 +477,8 @@ describe("issue #6 harness and release regressions", () => {
 				"tsconfig.json",
 				"vite.config.ts",
 				"vitest.config.ts",
+				".prettierrc.json",
+				".prettierignore",
 				"sidebar.html",
 				"search.html",
 				"options.html",

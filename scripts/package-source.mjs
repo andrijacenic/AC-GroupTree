@@ -35,6 +35,8 @@ const entries = [
 	"tsconfig.json",
 	"vite.config.ts",
 	"vitest.config.ts",
+	".prettierrc.json",
+	".prettierignore",
 	".env.demo",
 	"README.md",
 	"LICENSE",
