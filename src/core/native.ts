@@ -33,6 +33,13 @@ export interface ReconcileOptions {
 	syncNativeCollapse: boolean;
 	keepVirtualGroups: boolean;
 	maxGroupDepth: number;
+	/**
+	 * Identity of the browser session currently running. When set, the numeric
+	 * tabId fallback only applies to trees stamped with the same identity, so
+	 * a tree restored from a previous session cannot claim an unrelated tab
+	 * that Firefox happened to give the same numeric id.
+	 */
+	sessionId?: string;
 }
 
 export const DEFAULT_RECONCILE_OPTIONS: ReconcileOptions = {
@@ -302,10 +309,15 @@ function bindNativeGroup(
 	groupId: NodeId,
 	nativeGroupId: number | null,
 	detached: boolean,
+	detachedBy?: GroupNode["detachedBy"],
 ): boolean {
 	const group = tree.nodes[groupId];
 	if (!isGroup(group)) return false;
-	if (group.nativeGroupId === nativeGroupId && group.detached === detached) {
+	if (
+		group.nativeGroupId === nativeGroupId &&
+		group.detached === detached &&
+		group.detachedBy === (detached ? detachedBy : undefined)
+	) {
 		return false;
 	}
 	if (group.nativeGroupId !== null) {
@@ -315,6 +327,7 @@ function bindNativeGroup(
 		...group,
 		nativeGroupId,
 		detached,
+		detachedBy: detached ? detachedBy : undefined,
 		updatedAt: Date.now(),
 		revision: group.revision + 1,
 	};
@@ -409,6 +422,7 @@ function findMatchingGroup(
 	nativeTabIds: Set<number>,
 	detached: boolean,
 	allowDetached?: ReadonlySet<NodeId>,
+	skipAutoDetached = false,
 ): GroupNode | null {
 	const nativeTitleLower = nativeTitle(nativeGroup).toLocaleLowerCase();
 	let best: GroupNode | null = null;
@@ -425,6 +439,7 @@ function findMatchingGroup(
 			continue;
 		}
 		if (group.nativeGroupId !== null) continue;
+		if (skipAutoDetached && group.detachedBy === "native-missing") continue;
 		const tabIds = new Set(
 			getDescendantTabs(tree, group.id).map((tab) => tab.tabId),
 		);
@@ -464,7 +479,14 @@ function findDetachedGroup(
 	nativeGroup: NativeGroup,
 	nativeTabIds: Set<number>,
 ): GroupNode | null {
-	return findMatchingGroup(tree, nativeGroup, nativeTabIds, true);
+	return findMatchingGroup(
+		tree,
+		nativeGroup,
+		nativeTabIds,
+		true,
+		undefined,
+		true,
+	);
 }
 
 function findNestedOwnerGroup(
@@ -542,6 +564,7 @@ function fingerprintScore(node: TabNode, native: NativeTab): number {
 function matchTabsToNodes(
 	tree: WindowTree,
 	sortedTabs: NativeTab[],
+	allowNumericTabIds: boolean,
 ): {
 	nodeIdByNativeId: Map<number, NodeId>;
 	matchedNodeIds: Set<NodeId>;
@@ -567,11 +590,13 @@ function matchTabsToNodes(
 	for (const node of tabNodes) {
 		if (!nodeByTabId.has(node.tabId)) nodeByTabId.set(node.tabId, node);
 	}
-	for (const nativeTab of sortedTabs) {
-		if (nodeIdByNativeId.has(nativeTab.id)) continue;
-		const node = nodeByTabId.get(nativeTab.id);
-		if (node && !matchedNodeIds.has(node.id)) {
-			match(nativeTab.id, node);
+	if (allowNumericTabIds) {
+		for (const nativeTab of sortedTabs) {
+			if (nodeIdByNativeId.has(nativeTab.id)) continue;
+			const node = nodeByTabId.get(nativeTab.id);
+			if (node && !matchedNodeIds.has(node.id)) {
+				match(nativeTab.id, node);
+			}
 		}
 	}
 
@@ -612,8 +637,13 @@ export function reconcileTree(
 	const nativeGroupById = new Map(
 		snapshot.groups.map((group) => [group.id, group]),
 	);
+	const allowNumericTabIds =
+		options.sessionId === undefined || tree.sessionId === options.sessionId;
 	const { nodeIdByNativeId: tabNodeIdByNativeId, matchedNodeIds } =
-		matchTabsToNodes(next, sortedTabs);
+		matchTabsToNodes(next, sortedTabs, allowNumericTabIds);
+	if (options.sessionId !== undefined) {
+		next.sessionId = options.sessionId;
+	}
 
 	for (const node of Object.values(next.nodes)) {
 		if (!isTab(node)) continue;
@@ -649,6 +679,9 @@ export function reconcileTree(
 		if (node.audible !== nativeTab.audible)
 			patch.audible = nativeTab.audible;
 		if (node.muted !== nativeTab.muted) patch.muted = nativeTab.muted;
+		if (node.virtualPlacement && nativeTab.groupId !== -1) {
+			patch.virtualPlacement = false;
+		}
 		if (Object.keys(patch).length > 0) {
 			touchNode(
 				next,
@@ -674,6 +707,11 @@ export function reconcileTree(
 	const ignoredNativeGroupTreeIds = new Map<number, NodeId>();
 	const autoDetachedGroupIds = new Set<NodeId>();
 	for (const node of Object.values(next.nodes)) {
+		if (isGroup(node) && node.detachedBy === "native-missing") {
+			autoDetachedGroupIds.add(node.id);
+		}
+	}
+	for (const node of Object.values(next.nodes)) {
 		if (!isGroup(node) || node.nativeGroupId === null) continue;
 		if (node.parentId !== null) {
 			ignoredNativeGroupTreeIds.set(node.nativeGroupId, node.id);
@@ -686,9 +724,16 @@ export function reconcileTree(
 		if (!nativeGroupById.has(node.nativeGroupId)) {
 			const nativeId = node.nativeGroupId;
 			if (!node.detached) autoDetachedGroupIds.add(node.id);
-			if (bindNativeGroup(next, node.id, null, true)) changed = true;
+			if (bindNativeGroup(next, node.id, null, true, "native-missing")) {
+				changed = true;
+			}
 			if (!options.keepVirtualGroups) {
-				next = deleteNode(next, node.id, "reparent");
+				next = deleteNode(
+					next,
+					node.id,
+					"reparent",
+					options.maxGroupDepth,
+				);
 				warnings.push(
 					`Native group ${nativeId} disappeared; removed its AC-GroupTree group`,
 				);
@@ -816,7 +861,12 @@ export function reconcileTree(
 			}
 		} else {
 			const top = topLevelGroupForNode(next, node.id);
-			if (top && top.nativeGroupId !== null && !top.detached) {
+			if (
+				!node.virtualPlacement &&
+				top &&
+				top.nativeGroupId !== null &&
+				!top.detached
+			) {
 				desiredParent = null;
 			}
 		}
@@ -826,7 +876,13 @@ export function reconcileTree(
 				desiredParent === null
 					? next.root.length
 					: getChildren(next, desiredParent).length;
-			moveNodeToParent(next, node.id, desiredParent, index);
+			moveNodeToParent(
+				next,
+				node.id,
+				desiredParent,
+				index,
+				options.maxGroupDepth,
+			);
 			changed = true;
 		}
 	}
@@ -848,7 +904,13 @@ export function reconcileTree(
 		if (node.parentId === neighbor.tab.parentId) continue;
 		const index =
 			indexOfNode(next, neighbor.tab.id) + (neighbor.before ? 0 : 1);
-		moveNodeToParent(next, node.id, neighbor.tab.parentId, index);
+		moveNodeToParent(
+			next,
+			node.id,
+			neighbor.tab.parentId,
+			index,
+			options.maxGroupDepth,
+		);
 		changed = true;
 	}
 

@@ -33,6 +33,10 @@ export type CommandName =
 	| "search"
 	| "search:open"
 	| "search:close"
+	| "data:export"
+	| "data:import"
+	| "data:clear"
+	| "data:listBackups"
 	| "options:open";
 
 export interface CommandMessage {
@@ -46,6 +50,7 @@ export interface PublicState {
 	windowKey: WindowKey;
 	windowId: number;
 	activeTabId: number | null;
+	persistenceWarning?: string | null;
 }
 
 export type CommandResponse =
@@ -161,10 +166,12 @@ export interface TagNodeArgs {
 export interface RenameTagArgs {
 	oldTag: string;
 	newTag: string;
+	windowKey?: WindowKey;
 }
 
 export interface DeleteTagArgs {
 	tag: string;
+	windowKey?: WindowKey;
 }
 
 export interface UpdateSettingsArgs {
@@ -175,9 +182,37 @@ export interface SearchArgs {
 	query: string;
 	scope?: "window" | "all-windows";
 	windowKey?: WindowKey;
+	windowId?: number;
 }
 
 export interface SearchCommandResult {
 	results: SearchResult[];
 	scope: "window" | "all-windows";
+}
+
+export type DataImportMode = "merge" | "replace";
+
+export interface DataExportResult {
+	format: "acgrouptree-export";
+	version: number;
+	exportedAt: string;
+	filename: string;
+	warning: string;
+	json: string;
+}
+
+export interface DataBackupInfo {
+	key: string;
+	kind: "automatic" | "recovery";
+	timestamp: number;
+	sizeBytes: number;
+}
+
+export interface DataBackupsResult {
+	backups: DataBackupInfo[];
+}
+
+export interface DataImportResult {
+	mode: DataImportMode;
+	windows: number;
 }

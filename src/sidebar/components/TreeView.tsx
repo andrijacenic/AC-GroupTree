@@ -5,9 +5,11 @@ import {
 	createSignal,
 	onCleanup,
 	onMount,
+	untrack,
 } from "solid-js";
 import type { GroupColor, GroupNode, TabNode, TreeNode } from "@/core/types";
 import { getHostname, tagColor } from "@/core/tags";
+import { t } from "@/shared/i18n";
 import type { SidebarStore } from "../store";
 import {
 	ChevronIcon,
@@ -70,21 +72,41 @@ export default function TreeView(props: TreeViewProps) {
 		focusedRowId = row.id.slice("tn-node-".length);
 	}
 
+	function handleFocusOut(event: FocusEvent): void {
+		const related = event.relatedTarget;
+		const tree = event.currentTarget;
+		if (related instanceof Node && tree instanceof Node) {
+			if (tree.contains(related)) return;
+		}
+		const target = event.target;
+		// Keep the id when the focused element is being removed so the
+		// recovery effect can move focus to a neighbouring row.
+		if (target instanceof Node && !target.isConnected) return;
+		focusedRowId = null;
+	}
+
 	createEffect(() => {
 		const ids = store.rows().map((row) => row.node.id);
 		const previousIds = renderedRowIds;
 		const previousFocus = focusedRowId;
+		const selectionBefore = untrack(() => store.selectedId());
 		queueMicrotask(() => {
-			if (!previousFocus) return;
+			if (!previousFocus || ids.includes(previousFocus)) return;
 			const active = document.activeElement;
 			if (active && active !== document.body) return;
+			const selectionAfter = untrack(() => store.selectedId());
+			if (selectionAfter !== null && selectionAfter !== previousFocus) {
+				return;
+			}
 			const previousIndex = previousIds.indexOf(previousFocus);
 			const index = previousIndex === -1 ? 0 : previousIndex;
 			const targetId = ids[Math.min(index, ids.length - 1)];
 			if (!targetId) return;
 			document.getElementById(`tn-node-${targetId}`)?.focus();
 			focusedRowId = targetId;
-			store.select(targetId);
+			if (selectionBefore === previousFocus) {
+				store.select(targetId);
+			}
 		});
 		renderedRowIds = ids;
 	});
@@ -363,8 +385,8 @@ export default function TreeView(props: TreeViewProps) {
 					class="tn-chevron"
 					aria-label={
 						props.group.collapsed
-							? `Expand ${props.group.title}`
-							: `Collapse ${props.group.title}`
+							? t("sidebarExpandGroup", [props.group.title])
+							: t("sidebarCollapseGroup", [props.group.title])
 					}
 					aria-expanded={!props.group.collapsed}
 					onClick={(event) => {
@@ -386,7 +408,12 @@ export default function TreeView(props: TreeViewProps) {
 						</span>
 					</Show>
 					<span class="tn-group-title">{props.group.title}</span>
-					<span class="tn-count" aria-label={`${count()} tabs`}>
+					<span
+						class="tn-count"
+						aria-label={t("sidebarGroupTabCount", [
+							String(count()),
+						])}
+					>
 						{count()}
 					</span>
 				</span>
@@ -475,6 +502,7 @@ export default function TreeView(props: TreeViewProps) {
 							src={props.tab.favIconUrl}
 							alt=""
 							loading="lazy"
+							referrerpolicy="no-referrer"
 							onError={(event) => {
 								event.currentTarget.style.visibility = "hidden";
 							}}
@@ -483,7 +511,7 @@ export default function TreeView(props: TreeViewProps) {
 				</Show>
 				<span class="tn-title-wrap">
 					<span class="tn-row-title">
-						{props.tab.title || host() || "Untitled"}
+						{props.tab.title || host() || t("sidebarUntitled")}
 					</span>
 					<Show
 						when={
@@ -499,8 +527,8 @@ export default function TreeView(props: TreeViewProps) {
 					<Show when={props.tab.pinned}>
 						<span
 							class="tn-badge"
-							title="Pinned"
-							aria-label="Pinned"
+							title={t("sidebarPinned")}
+							aria-label={t("sidebarPinned")}
 						>
 							<PinIcon size={12} />
 						</span>
@@ -508,22 +536,26 @@ export default function TreeView(props: TreeViewProps) {
 					<Show when={props.tab.discarded}>
 						<span
 							class="tn-badge"
-							title="Unloaded"
-							aria-label="Unloaded"
+							title={t("sidebarUnloaded")}
+							aria-label={t("sidebarUnloaded")}
 						>
 							<UnloadedIcon size={12} />
 						</span>
 					</Show>
 					<Show when={props.tab.muted}>
-						<span class="tn-badge" title="Muted" aria-label="Muted">
+						<span
+							class="tn-badge"
+							title={t("sidebarMuted")}
+							aria-label={t("sidebarMuted")}
+						>
 							<MutedIcon size={12} />
 						</span>
 					</Show>
 					<Show when={props.tab.audible && !props.tab.muted}>
 						<span
 							class="tn-badge"
-							title="Playing audio"
-							aria-label="Playing audio"
+							title={t("sidebarPlayingAudio")}
+							aria-label={t("sidebarPlayingAudio")}
 						>
 							<SpeakerIcon size={12} />
 						</span>
@@ -532,8 +564,10 @@ export default function TreeView(props: TreeViewProps) {
 						<button
 							type="button"
 							class="tn-close-tab"
-							aria-label={`Close ${props.tab.title || "tab"}`}
-							title="Close tab"
+							aria-label={t("sidebarCloseTabNamed", [
+								props.tab.title || t("sidebarTabFallback"),
+							])}
+							title={t("inspectorCloseTab")}
 							onClick={(event) => {
 								event.stopPropagation();
 								store.closeTab(props.tab);
@@ -552,9 +586,10 @@ export default function TreeView(props: TreeViewProps) {
 			class="tn-tree"
 			classList={{ "tn-drop-root": rootDrop() }}
 			role="tree"
-			aria-label="Tab tree"
+			aria-label={t("sidebarTabTree")}
 			tabIndex={0}
 			onFocusIn={handleFocusIn}
+			onFocusOut={handleFocusOut}
 			onDragOver={handleTreeDragOver}
 			onDragLeave={handleTreeDragLeave}
 			onDrop={handleTreeDrop}
@@ -563,25 +598,23 @@ export default function TreeView(props: TreeViewProps) {
 				when={store.rows().length > 0}
 				fallback={
 					<div class="tn-empty">
-						<h2>No tabs in this window</h2>
-						<p>
-							Open a tab, or create a group to start organizing.
-							Drag tabs onto a group to nest them.
-						</p>
+						<h2>{t("sidebarNoTabsTitle")}</h2>
+						<p>{t("sidebarNoTabsBody")}</p>
 						<div class="tn-empty-actions">
 							<button
 								type="button"
 								class="tn-button tn-button-primary"
 								onClick={() => void store.createTab()}
 							>
-								<NewTabIcon size={12} /> New tab
+								<NewTabIcon size={12} />{" "}
+								{t("sidebarNewTabButton")}
 							</button>
 							<button
 								type="button"
 								class="tn-button"
 								onClick={() => void store.createGroup()}
 							>
-								New group
+								{t("sidebarNewGroupButton")}
 							</button>
 						</div>
 					</div>
@@ -611,11 +644,7 @@ export default function TreeView(props: TreeViewProps) {
 				<Show
 					when={store.stats().groups === 0 && store.stats().tabs > 0}
 				>
-					<p class="tn-tree-hint">
-						Create a group to start organizing. Drag a tab onto a
-						group to nest it, or drop above or below a row to
-						reorder.
-					</p>
+					<p class="tn-tree-hint">{t("sidebarOrganizeHint")}</p>
 				</Show>
 			</Show>
 			<Show when={store.groupPickerTab()}>

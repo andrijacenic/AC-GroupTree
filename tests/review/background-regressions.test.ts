@@ -1666,6 +1666,63 @@ describe("issue #6 background regressions", () => {
 		expect(matches).toContain(node.id);
 	});
 
+	it("H-2: search prefers the caller window over the last focused window", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		const normalTab = api.addTab({
+			windowId: 1,
+			title: "Normal",
+			url: "https://normal.example/",
+		});
+		api.addWindow({ id: 2, incognito: true });
+		const privateTab = api.addTab({
+			windowId: 2,
+			title: "Private",
+			url: "https://private.example/secret",
+		});
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+
+		await publicState(controller, 1);
+		await publicState(controller, 2);
+		const titles = (response: Awaited<ReturnType<typeof command>>) => {
+			if (!response.ok) throw new Error(response.error);
+			const data = response.data as SearchCommandResult;
+			return data.results.map((result) => result.doc.title);
+		};
+
+		const lastFocused = await command(controller, "search", {
+			query: "is:tab",
+			scope: "window",
+		});
+		expect(titles(lastFocused)).toContain(normalTab.title);
+		expect(titles(lastFocused)).not.toContain(privateTab.title);
+
+		const explicit = await command(controller, "search", {
+			query: "is:tab",
+			scope: "window",
+			windowId: 2,
+		});
+		if (!explicit.ok) throw new Error(explicit.error);
+		expect(explicit.publicState?.windowId).toBe(2);
+		expect(titles(explicit)).toContain(privateTab.title);
+		expect(titles(explicit)).not.toContain(normalTab.title);
+
+		const fromSender = await controller.handleCommand(
+			{
+				type: "acgrouptree:command",
+				command: "search",
+				args: { query: "is:tab", scope: "window" },
+			},
+			{ tab: { windowId: 2 } },
+		);
+		if (!fromSender.ok) throw new Error(fromSender.error);
+		expect(fromSender.publicState?.windowId).toBe(2);
+		expect(titles(fromSender)).toContain(privateTab.title);
+		expect(titles(fromSender)).not.toContain(normalTab.title);
+	});
+
 	it("ME-15: native drag order inside a mixed nested group is preserved", async () => {
 		const api = new FakeBrowser();
 		api.addWindow({ id: 1 });
@@ -1775,5 +1832,98 @@ describe("issue #6 background regressions", () => {
 			first.id,
 			second.id,
 		]);
+	});
+});
+
+describe("review H-1 native projection serialization", () => {
+	it("does not duplicate a group when refresh is parked in tabs.group", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		const first = api.addTab({
+			windowId: 1,
+			title: "One",
+			url: "https://example.com/one",
+		});
+		const second = api.addTab({
+			windowId: 1,
+			title: "Two",
+			url: "https://example.com/two",
+		});
+		const third = api.addTab({
+			windowId: 1,
+			title: "Three",
+			url: "https://example.com/three",
+		});
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const before = await publicState(controller);
+		const windowKey = before.windowKey;
+		const tree = before.state.windows[windowKey];
+		const firstNode = findTabByTabId(tree, first.id);
+		const secondNode = findTabByTabId(tree, second.id);
+		const thirdNode = findTabByTabId(tree, third.id);
+		if (!firstNode || !secondNode || !thirdNode) {
+			throw new Error("missing tab nodes");
+		}
+
+		const originalGroup = api.tabs.group.bind(api.tabs);
+		let failNext = true;
+		api.tabs.group = async (options) => {
+			if (failNext) {
+				failNext = false;
+				throw new Error("native group refused");
+			}
+			return originalGroup(options);
+		};
+		const createdA = await command(controller, "group:create", {
+			windowKey,
+			tabIds: [firstNode.id, secondNode.id],
+			title: "Group A",
+		});
+		expect(createdA.ok).toBe(true);
+
+		const gate = makeGate();
+		let armed = true;
+		api.tabs.group = async (options) => {
+			if (armed) {
+				armed = false;
+				gate.signal();
+				await gate.promise;
+			}
+			return originalGroup(options);
+		};
+		const refresh = controller.refreshWindow(1);
+		await gate.started;
+
+		const createdBPromise = command(controller, "group:create", {
+			windowKey,
+			tabIds: [thirdNode.id],
+			title: "Group B",
+		});
+		// Commands must queue behind the in-flight refresh instead of mutating
+		// the same window's native groups concurrently.
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		gate.release();
+		const createdB = await createdBPromise;
+		expect(createdB.ok).toBe(true);
+		await refresh;
+		await controller.refreshWindow(1);
+		await controller.refreshWindow(1);
+		await controller.flush();
+
+		const nativeGroups = await api.tabGroups.query({ windowId: 1 });
+		const titles = nativeGroups.map((group) => group.title);
+		expect(titles.filter((title) => title === "Group A")).toHaveLength(1);
+		expect(titles.filter((title) => title === "Group B")).toHaveLength(1);
+
+		const after = await publicState(controller);
+		const afterTree = after.state.windows[after.windowKey];
+		const nativeIds = Object.values(afterTree.nodes)
+			.filter(isGroup)
+			.map((group) => group.nativeGroupId)
+			.filter((id): id is number => id !== null);
+		expect(new Set(nativeIds).size).toBe(nativeIds.length);
 	});
 });

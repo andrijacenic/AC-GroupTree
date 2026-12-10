@@ -27,6 +27,7 @@ describe("parseQuery", () => {
 			'"read later" @work tag:urgent group:"Research" site:example.com is:pinned',
 		);
 		expect(parsed.text).toEqual(["read later"]);
+		expect(parsed.phrases).toEqual(["read later"]);
 		expect(parsed.tags).toEqual(["work", "urgent"]);
 		expect(parsed.groups).toEqual(["research"]);
 		expect(parsed.sites).toEqual(["example.com"]);

@@ -2,8 +2,9 @@ export const SEARCH_HISTORY_STORAGE_KEY = "acgrouptree:search-history:v1";
 export const MAX_SEARCH_HISTORY = 8;
 
 type HistoryStorage = Pick<Storage, "getItem" | "setItem">;
+type RemovableStorage = Pick<Storage, "removeItem">;
 
-function resolveStorage(): HistoryStorage | null {
+function resolveStorage(): Storage | null {
 	try {
 		if (typeof globalThis.localStorage !== "undefined") {
 			return globalThis.localStorage;
@@ -63,6 +64,18 @@ export function saveSearchHistory(
 			SEARCH_HISTORY_STORAGE_KEY,
 			JSON.stringify(normalizeEntries(entries)),
 		);
+	} catch {
+		// History is best-effort; a full or blocked storage must not break search.
+	}
+}
+
+/** Erase recent queries. Storage failures are ignored on purpose. */
+export function clearSearchHistory(
+	storage: RemovableStorage | null = resolveStorage(),
+): void {
+	if (!storage) return;
+	try {
+		storage.removeItem(SEARCH_HISTORY_STORAGE_KEY);
 	} catch {
 		// History is best-effort; a full or blocked storage must not break search.
 	}

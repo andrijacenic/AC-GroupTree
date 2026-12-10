@@ -159,6 +159,29 @@ describe("tree deletion", () => {
 		expect(tree.root).toEqual([]);
 		expect(findTabByTabId(tree, 42)).toBeUndefined();
 	});
+
+	it("reparents inside a legacy deep tree under a lowered limit", () => {
+		let tree = emptyTree();
+		for (let i = 0; i < 10; i += 1) {
+			tree = createGroup(
+				tree,
+				{
+					id: `g${i}`,
+					title: `G${i}`,
+					parentId: i === 0 ? null : `g${i - 1}`,
+				},
+				20,
+			).tree;
+		}
+		expect(getDepth(tree, "g9")).toBe(9);
+
+		const result = deleteNode(tree, "g8", "reparent", 2);
+
+		expect(result.nodes.g8).toBeUndefined();
+		expect((result.nodes.g9 as { parentId: string }).parentId).toBe("g7");
+		expect(getDepth(result, "g9")).toBe(8);
+		expect(validateTree(result)).toEqual([]);
+	});
 });
 
 describe("pinned tabs", () => {
@@ -293,5 +316,27 @@ describe("maximum group depth", () => {
 		);
 		expect(cd.tree).toEqual(before);
 		expect(validateTree(cd.tree)).toEqual([]);
+	});
+
+	it("allows a same-depth sibling reorder under a lowered limit", () => {
+		const p = withGroup(emptyTree(), { id: "p", title: "P" });
+		const a = withGroup(p.tree, { id: "a", title: "A", parentId: "p" });
+		const b = withGroup(a.tree, { id: "b", title: "B", parentId: "p" });
+		const a1 = withGroup(b.tree, { id: "a1", title: "A1", parentId: "a" });
+		const tree = withGroup(a1.tree, {
+			id: "b1",
+			title: "B1",
+			parentId: "b",
+		}).tree;
+		expect(getDepth(tree, "a1")).toBe(2);
+
+		const moved = moveNodeToParent(tree, "b", "p", 0, 2);
+
+		expect((moved.nodes.p as { children: string[] }).children).toEqual([
+			"b",
+			"a",
+		]);
+		expect(getAncestorIds(moved, "b")).toEqual(["p"]);
+		expect(validateTree(moved)).toEqual([]);
 	});
 });

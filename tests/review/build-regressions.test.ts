@@ -1,12 +1,13 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FakeBrowser } from "@/browser/fake/FakeBrowser";
 import { knownBug } from "./known-bug";
 
 const tempDirs: string[] = [];
-const generatedArchives: string[] = [];
+const HAS_7Z = spawnSync("7z", ["i"], { stdio: "ignore" }).status === 0;
 const LEGACY_BLOCK =
 	"/* TabNest vertical tab strip */\n#tabbrowser-tabs { display: none; }\n";
 
@@ -58,16 +59,15 @@ function sourceArchiveEntries(): string[] {
 	const version = JSON.parse(
 		fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"),
 	).version as string;
-	const archive = path.join(
-		process.cwd(),
-		"artifacts",
-		`ac-grouptree-${version}-source.zip`,
+	const outputDir = fs.mkdtempSync(
+		path.join(os.tmpdir(), "acgrouptree-source-"),
 	);
-	generatedArchives.push(archive);
+	tempDirs.push(outputDir);
+	const archive = path.join(outputDir, `ac-grouptree-${version}-source.zip`);
 
 	const packaged = spawnSync(
 		process.execPath,
-		["scripts/package-source.mjs"],
+		["scripts/package-source.mjs", archive],
 		{ cwd: process.cwd(), encoding: "utf8" },
 	);
 	expect(packaged.status).toBe(0);
@@ -86,9 +86,6 @@ function sourceArchiveEntries(): string[] {
 afterEach(() => {
 	for (const dir of tempDirs.splice(0)) {
 		fs.rmSync(dir, { recursive: true, force: true });
-	}
-	for (const archive of generatedArchives.splice(0)) {
-		fs.rmSync(archive, { force: true });
 	}
 });
 
@@ -453,20 +450,25 @@ describe("issue #6 harness and release regressions", () => {
 		expect(currentBlockCount(installed)).toBe(1);
 	});
 
-	knownBug("ME-18: the source archive contains the root build inputs", () => {
-		const entries = sourceArchiveEntries();
+	knownBug.skipIf(
+		!HAS_7Z,
+		"ME-18: the source archive contains the root build inputs",
+		() => {
+			const entries = sourceArchiveEntries();
 
-		for (const required of [
-			"sidebar.html",
-			"search.html",
-			"options.html",
-			"vitest.config.ts",
-		]) {
-			expect(entries).toContain(required);
-		}
-	});
+			for (const required of [
+				"sidebar.html",
+				"search.html",
+				"options.html",
+				"vitest.config.ts",
+			]) {
+				expect(entries).toContain(required);
+			}
+		},
+	);
 
-	knownBug(
+	knownBug.skipIf(
+		!HAS_7Z,
 		"ME-18: the source archive includes every root build and test config",
 		() => {
 			const entries = sourceArchiveEntries();
@@ -477,6 +479,8 @@ describe("issue #6 harness and release regressions", () => {
 				"tsconfig.json",
 				"vite.config.ts",
 				"vitest.config.ts",
+				".prettierrc.json",
+				".prettierignore",
 				"sidebar.html",
 				"search.html",
 				"options.html",
@@ -487,7 +491,8 @@ describe("issue #6 harness and release regressions", () => {
 		},
 	);
 
-	knownBug(
+	knownBug.skipIf(
+		!HAS_7Z,
 		"ME-18: the source archive keeps sources, tests, docs, and manifests",
 		() => {
 			const entries = sourceArchiveEntries();

@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createInitialState } from "@/core/persistence";
+import { mountOptions } from "@/options";
 import type { PublicState } from "@/shared/messages";
 
 interface BrowserOptions {
@@ -50,11 +51,19 @@ function installBrowser(options: BrowserOptions = {}): void {
 	});
 }
 
+let disposeOptions: (() => void) | undefined;
+
+afterEach(() => {
+	disposeOptions?.();
+	disposeOptions = undefined;
+});
+
 async function loadOptions(options: BrowserOptions = {}): Promise<void> {
-	vi.resetModules();
 	installBrowser(options);
 	document.body.innerHTML = '<div id="root"></div>';
-	await import("@/options");
+	const root = document.getElementById("root");
+	if (!root) throw new Error("missing options root");
+	disposeOptions = mountOptions(root);
 }
 
 function buttonNamed(name: string): HTMLButtonElement | undefined {
@@ -161,5 +170,42 @@ describe("issue #6 options regressions", () => {
 		expect(alertText()).toBe("");
 		expect(document.body.textContent).toContain("Native tab groups");
 		expect(document.body.textContent).toContain("Not set");
+	});
+
+	it("P-13: keeps Reset defaults and Save disabled after a load failure", async () => {
+		await loadOptions({
+			sendMessage: async () => ({
+				ok: false,
+				error: "settings are unavailable",
+			}),
+		});
+
+		await vi.waitFor(() =>
+			expect(alertText()).toContain("settings are unavailable"),
+		);
+		const reset = buttonNamed("Reset defaults");
+		const save = buttonNamed("Save");
+		if (!reset || !save) throw new Error("missing header buttons");
+		expect(reset.disabled).toBe(true);
+		expect(save.disabled).toBe(true);
+
+		reset.click();
+
+		expect(save.disabled).toBe(true);
+		expect(document.body.textContent).not.toContain("Defaults restored");
+		expect(alertText()).toContain("settings are unavailable");
+	});
+
+	it("P-13: enables Reset defaults and Save after settings load", async () => {
+		await loadOptions();
+
+		await vi.waitFor(() =>
+			expect(document.getElementById("setup")).not.toBeNull(),
+		);
+		const reset = buttonNamed("Reset defaults");
+		const save = buttonNamed("Save");
+		if (!reset || !save) throw new Error("missing header buttons");
+		expect(reset.disabled).toBe(false);
+		expect(save.disabled).toBe(false);
 	});
 });

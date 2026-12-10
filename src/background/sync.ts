@@ -345,9 +345,15 @@ export async function applySyncPlan(
 			color?: BrowserGroupColor;
 			collapsed?: boolean;
 		} = {};
-		if (options.syncNativeTitles) props.title = update.title;
-		props.color = toBrowserGroupColor(update.color);
-		if (options.syncNativeCollapse) props.collapsed = update.collapsed;
+		if (options.syncNativeTitles && update.title !== undefined) {
+			props.title = update.title;
+		}
+		if (update.color !== undefined) {
+			props.color = toBrowserGroupColor(update.color);
+		}
+		if (options.syncNativeCollapse && update.collapsed !== undefined) {
+			props.collapsed = update.collapsed;
+		}
 		if (Object.keys(props).length === 0) continue;
 		try {
 			await api.tabGroups.update(update.nativeGroupId, props);
@@ -405,6 +411,8 @@ export async function syncWindowToNative(
 	const snapshot = await takeNativeSnapshot(api, windowId);
 	const plan = diffProjection(tree, snapshot, {
 		preferNativeOrder: options.preferNativeOrder,
+		syncNativeTitles: options.syncNativeTitles,
+		syncNativeCollapse: options.syncNativeCollapse,
 	});
 	const applied = await applySyncPlan(api, plan, snapshot, options);
 	const finalSnapshot = await takeNativeSnapshot(api, windowId);

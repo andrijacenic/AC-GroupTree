@@ -1,0 +1,14 @@
+{
+	"manifest_version": 2,
+	"name": "AC-GroupTree E2E Custom New Tab",
+	"version": "1.0.0",
+	"description": "Test fixture that overrides the Firefox new-tab page.",
+	"browser_specific_settings": {
+		"gecko": {
+			"id": "acgrouptree-newtab-e2e@example.com"
+		}
+	},
+	"chrome_url_overrides": {
+		"newtab": "newtab.html"
+	}
+}

@@ -31,6 +31,7 @@ export interface GroupNode {
 	tags: string[];
 	nativeGroupId: number | null;
 	detached: boolean;
+	detachedBy?: "user" | "native-missing";
 	createdAt: number;
 	updatedAt: number;
 	revision: number;
@@ -51,6 +52,7 @@ export interface TabNode {
 	discarded: boolean;
 	audible: boolean;
 	muted: boolean;
+	virtualPlacement?: boolean;
 	tags: string[];
 	tagScope: TagScope;
 	createdAt: number;
@@ -64,6 +66,7 @@ export interface WindowTree {
 	windowKey: WindowKey;
 	windowId: number;
 	isPrivate: boolean;
+	sessionId?: string;
 	root: NodeId[];
 	nodes: Record<NodeId, TreeNode>;
 	nativeGroupMap: Record<number, NodeId>;
@@ -191,9 +194,9 @@ export interface SyncPlan {
 	createGroups: ProjectedGroup[];
 	updateGroups: Array<{
 		nativeGroupId: number;
-		title: string;
-		color: GroupColor;
-		collapsed: boolean;
+		title?: string;
+		color?: GroupColor;
+		collapsed?: boolean;
 	}>;
 	addTabsToGroup: Array<{
 		treeGroupId: NodeId;
@@ -231,6 +234,7 @@ export interface SearchDoc {
 	unloaded: boolean;
 	tabId: number | null;
 	favIconUrl: string;
+	descendantCount?: number;
 	updatedAt: number;
 }
 

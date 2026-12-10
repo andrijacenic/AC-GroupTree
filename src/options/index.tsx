@@ -3,28 +3,25 @@ import { render } from "solid-js/web";
 import { getBrowserApi, type BrowserCommand } from "@/browser/api";
 import { normalizeSettings } from "@/core/settings";
 import { DEFAULT_SETTINGS, type Settings } from "@/core/types";
-import type { CommandResponse } from "@/shared/messages";
+import { clearSearchHistory } from "@/search/history";
+import type {
+	CommandResponse,
+	DataBackupInfo,
+	DataBackupsResult,
+	DataExportResult,
+	DataImportMode,
+	DataImportResult,
+} from "@/shared/messages";
 import { WarningIcon } from "@/sidebar/components/Icons";
+import { t } from "@/shared/i18n";
 import hideNativeTabsCss from "../../userChrome/ac-grouptree.css?raw";
 import showNativeTabsCss from "../../userChrome/ac-grouptree-show-native-tabs.css?raw";
 import "./styles.css";
 
-const api = getBrowserApi();
 const SETUP_GUIDE_URL =
 	"https://github.com/andrijacenic/AC-GroupTree/blob/main/docs/INSTALL.md#set-up-the-full-tab-strip";
 const USER_CHROME_PREF =
 	'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);';
-
-async function sendCommand(
-	command: string,
-	args: Record<string, unknown> = {},
-): Promise<CommandResponse> {
-	return (await api.runtime.sendMessage({
-		type: "acgrouptree:command",
-		command,
-		args,
-	})) as CommandResponse;
-}
 
 function cloneDefaults(): Settings {
 	return JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as Settings;
@@ -33,6 +30,17 @@ function cloneDefaults(): Settings {
 type LoadState = "loading" | "ready" | "error";
 
 function OptionsApp() {
+	const api = getBrowserApi();
+	async function sendCommand(
+		command: string,
+		args: Record<string, unknown> = {},
+	): Promise<CommandResponse> {
+		return (await api.runtime.sendMessage({
+			type: "acgrouptree:command",
+			command,
+			args,
+		})) as CommandResponse;
+	}
 	const [settings, setSettings] = createSignal<Settings | null>(null);
 	const [loadState, setLoadState] = createSignal<LoadState>("loading");
 	const [loadError, setLoadError] = createSignal("");
@@ -40,6 +48,9 @@ function OptionsApp() {
 	const [saving, setSaving] = createSignal(false);
 	const [chromeCssStatus, setChromeCssStatus] = createSignal("");
 	const [shortcuts, setShortcuts] = createSignal<BrowserCommand[]>([]);
+	const [importMode, setImportMode] = createSignal<DataImportMode>("merge");
+	const [backups, setBackups] = createSignal<DataBackupInfo[] | null>(null);
+	let importFileInput: HTMLInputElement | undefined;
 
 	async function loadSettings(): Promise<void> {
 		setLoadState("loading");
@@ -56,11 +67,7 @@ function OptionsApp() {
 				setLoadState("ready");
 				return;
 			}
-			setLoadError(
-				response.ok
-					? "AC-GroupTree did not return settings."
-					: response.error,
-			);
+			setLoadError(response.ok ? t("optionsNoSettings") : response.error);
 			setLoadState("error");
 		} catch (error) {
 			setLoadError(
@@ -84,7 +91,7 @@ function OptionsApp() {
 	function shortcutFor(name: string): string {
 		return (
 			shortcuts().find((command) => command.name === name)?.shortcut ??
-			"Not set"
+			t("optionsNotSet")
 		);
 	}
 
@@ -115,10 +122,14 @@ function OptionsApp() {
 				setStatus(response.error);
 				return;
 			}
+			const saved = response.publicState?.state.settings ?? current;
+			if (!saved.search.showSearchHistory) {
+				clearSearchHistory();
+			}
 			if (response.publicState) {
 				setSettings(response.publicState.state.settings);
 			}
-			setStatus("Saved");
+			setStatus(t("optionsSaved"));
 		} catch (error) {
 			setStatus(error instanceof Error ? error.message : String(error));
 		} finally {
@@ -127,10 +138,11 @@ function OptionsApp() {
 	}
 
 	function reset(): void {
+		if (loadState() !== "ready") return;
 		setSettings(normalizeSettings(cloneDefaults()));
 		setLoadError("");
 		setLoadState("ready");
-		setStatus("Defaults restored. Press Save to apply.");
+		setStatus(t("optionsDefaultsRestored"));
 	}
 
 	function selectedChromeCss(current: Settings): string {
@@ -177,11 +189,9 @@ function OptionsApp() {
 		const current = settings();
 		if (!current) return;
 		if (await copyText(selectedChromeCss(current))) {
-			setChromeCssStatus(
-				"Copied. Replace the AC-GroupTree block in chrome/userChrome.css, then restart Firefox.",
-			);
+			setChromeCssStatus(t("optionsChromeCopied"));
 		} else {
-			setChromeCssStatus("Could not copy. Use Download instead.");
+			setChromeCssStatus(t("optionsCopyFailed"));
 		}
 	}
 
@@ -193,18 +203,14 @@ function OptionsApp() {
 			selectedChromeCss(current),
 			"text/css",
 		);
-		setChromeCssStatus(
-			"Downloaded. Replace the AC-GroupTree block in chrome/userChrome.css, then restart Firefox.",
-		);
+		setChromeCssStatus(t("optionsChromeDownloaded"));
 	}
 
 	async function copyPreference(): Promise<void> {
 		if (await copyText(USER_CHROME_PREF)) {
-			setChromeCssStatus(
-				"Copied the preference. Add it to user.js or enable it in about:config, then restart Firefox.",
-			);
+			setChromeCssStatus(t("optionsPrefCopied"));
 		} else {
-			setChromeCssStatus("Could not copy. Use Download instead.");
+			setChromeCssStatus(t("optionsCopyFailed"));
 		}
 	}
 
@@ -214,17 +220,111 @@ function OptionsApp() {
 			`${USER_CHROME_PREF}\n`,
 			"text/plain",
 		);
-		setChromeCssStatus(
-			"Downloaded the preference snippet. Add the line to user.js or enable it in about:config.",
-		);
+		setChromeCssStatus(t("optionsPrefDownloaded"));
+	}
+
+	async function exportData(): Promise<void> {
+		setStatus("");
+		try {
+			const response = await sendCommand("data:export");
+			if (!response.ok) {
+				setStatus(response.error);
+				return;
+			}
+			const data = response.data as DataExportResult;
+			downloadText(data.filename, data.json, "application/json");
+			setStatus(t("optionsExported", [data.warning, data.filename]));
+		} catch (error) {
+			setStatus(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	async function importData(): Promise<void> {
+		const file = importFileInput?.files?.[0];
+		if (!file) {
+			setStatus(t("optionsChooseFile"));
+			return;
+		}
+		const mode = importMode();
+		if (mode === "replace" && !window.confirm(t("optionsConfirmReplace"))) {
+			return;
+		}
+		setStatus("");
+		try {
+			const text = await file.text();
+			const response = await sendCommand("data:import", {
+				data: text,
+				mode,
+				confirm: mode === "replace",
+			});
+			if (!response.ok) {
+				setStatus(response.error);
+				return;
+			}
+			const result = response.data as DataImportResult;
+			setStatus(
+				t("optionsImported", [
+					String(result.windows),
+					result.windows === 1 ? "" : "s",
+					result.mode,
+				]),
+			);
+			if (importFileInput) importFileInput.value = "";
+			if (mode === "replace") await loadSettings();
+		} catch (error) {
+			setStatus(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	async function clearData(): Promise<void> {
+		if (!window.confirm(t("optionsConfirmClear"))) {
+			return;
+		}
+		setStatus("");
+		try {
+			const response = await sendCommand("data:clear", { confirm: true });
+			if (!response.ok) {
+				setStatus(response.error);
+				return;
+			}
+			setBackups(null);
+			clearSearchHistory();
+			setStatus(t("optionsCleared"));
+			await loadSettings();
+		} catch (error) {
+			setStatus(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	async function listBackups(): Promise<void> {
+		setStatus("");
+		try {
+			const response = await sendCommand("data:listBackups");
+			if (!response.ok) {
+				setStatus(response.error);
+				return;
+			}
+			const result = response.data as DataBackupsResult;
+			setBackups(result.backups);
+			setStatus(
+				result.backups.length === 0
+					? t("optionsNoBackups")
+					: t("optionsBackupsFound", [
+							String(result.backups.length),
+							result.backups.length === 1 ? "" : "s",
+						]),
+			);
+		} catch (error) {
+			setStatus(error instanceof Error ? error.message : String(error));
+		}
 	}
 
 	return (
 		<main class="options">
 			<header class="options-header">
 				<div>
-					<h1>AC-GroupTree Options</h1>
-					<p>Firefox tab tree settings for this profile.</p>
+					<h1>{t("pageOptionsTitle")}</h1>
+					<p>{t("optionsPageSubtitle")}</p>
 				</div>
 				<div class="header-actions">
 					<button
@@ -232,17 +332,22 @@ function OptionsApp() {
 						class="secondary"
 						onClick={() => void api.sidebarAction?.open()}
 					>
-						Open tab strip
+						{t("optionsOpenTabStrip")}
 					</button>
-					<button type="button" class="secondary" onClick={reset}>
-						Reset defaults
+					<button
+						type="button"
+						class="secondary"
+						onClick={reset}
+						disabled={loadState() !== "ready"}
+					>
+						{t("optionsResetDefaults")}
 					</button>
 					<button
 						type="button"
 						onClick={() => void save()}
-						disabled={saving()}
+						disabled={loadState() !== "ready" || saving()}
 					>
-						{saving() ? "Saving..." : "Save"}
+						{saving() ? t("optionsSaving") : t("optionsSave")}
 					</button>
 				</div>
 			</header>
@@ -260,12 +365,12 @@ function OptionsApp() {
 									type="button"
 									onClick={() => void loadSettings()}
 								>
-									Retry
+									{t("optionsRetry")}
 								</button>
 							</div>
 						</div>
 					) : (
-						<p class="loading">Loading settings...</p>
+						<p class="loading">{t("optionsLoading")}</p>
 					)
 				}
 			>
@@ -274,63 +379,64 @@ function OptionsApp() {
 						<section class="card setup-card" id="setup">
 							<div class="setup-heading">
 								<div>
-									<h2>Setup</h2>
-									<p class="hint">
-										One-time Firefox setup unlocks the full
-										vertical tab-strip experience.
-										Extensions cannot apply these settings
-										for you.
-									</p>
+									<h2>{t("optionsSetup")}</h2>
+									<p class="hint">{t("optionsSetupHint")}</p>
 								</div>
 								<Show
 									when={!current().onboarding.setupComplete}
 								>
 									<span class="setup-badge">
 										<WarningIcon size={14} />
-										Setup incomplete
+										{t("sidebarSetupIncomplete")}
 									</span>
 								</Show>
 							</div>
 							<ol class="setup-steps">
 								<li>
-									<strong>Use Firefox vertical tabs.</strong>{" "}
-									Enable vertical tabs in Firefox settings.
-									AC-GroupTree is designed for the vertical
-									tab strip.
+									<strong>
+										{t("optionsSetupStep1Strong")}
+									</strong>{" "}
+									{t("optionsSetupStep1Text")}
 								</li>
 								<li>
-									<strong>Apply the userChrome block.</strong>{" "}
-									Open <code>about:support</code>, click{" "}
-									<strong>Open Folder</strong> next to Profile
-									Folder, and create a{" "}
-									<code>chrome/userChrome.css</code> file if
-									needed. Append this block, replacing any
-									earlier AC-GroupTree block:
+									<strong>
+										{t("optionsSetupStep2Strong")}
+									</strong>{" "}
+									{t("optionsSetupStep2Text1")}{" "}
+									<code>about:support</code>
+									{t("optionsSetupStep2Text2")}{" "}
+									<strong>{t("optionsOpenFolder")}</strong>{" "}
+									{t("optionsSetupStep2Text3")}{" "}
+									<code>chrome/userChrome.css</code>{" "}
+									{t("optionsSetupStep2Text4")}
 									<div class="card-actions">
 										<button
 											type="button"
 											class="secondary"
 											onClick={() => void copyChromeCss()}
 										>
-											Copy userChrome block
+											{t("optionsCopyChrome")}
 										</button>
 										<button
 											type="button"
 											class="secondary"
 											onClick={downloadChromeCss}
 										>
-											Download userChrome block
+											{t("optionsDownloadChrome")}
 										</button>
 									</div>
 									<p class="hint">
-										Also add{" "}
+										{t("optionsSetupPref1")}{" "}
 										<code>
 											toolkit.legacyUserProfileCustomizations.stylesheets
 										</code>{" "}
-										to <code>user.js</code>, or set it to{" "}
-										<code>true</code> in{" "}
-										<code>about:config</code>, then restart
-										Firefox.
+										{t("optionsSetupPref2")}{" "}
+										<code>user.js</code>
+										{t("optionsSetupPref3")}{" "}
+										<code>true</code>{" "}
+										{t("optionsSetupPref4")}{" "}
+										<code>about:config</code>
+										{t("optionsSetupPref5")}
 									</p>
 									<div class="card-actions">
 										<button
@@ -340,35 +446,36 @@ function OptionsApp() {
 												void copyPreference()
 											}
 										>
-											Copy user.js preference
+											{t("optionsCopyPref")}
 										</button>
 										<button
 											type="button"
 											class="secondary"
 											onClick={downloadPreference}
 										>
-											Download preference snippet
+											{t("optionsDownloadPref")}
 										</button>
 									</div>
 								</li>
 								<li>
-									<strong>Keep tabs after restart.</strong> In
-									Firefox Settings → General → Startup, enable{" "}
+									<strong>
+										{t("optionsSetupStep3Strong")}
+									</strong>{" "}
+									{t("optionsSetupStep3Text1")}{" "}
 									<strong>
 										Open previous windows and tabs
 									</strong>
-									. Without it, Firefox will not restore the
-									tabs and native groups that AC-GroupTree
-									expects.
+									{t("optionsSetupStep3Text2")}
 								</li>
 								<li>
-									<strong>Mark setup complete.</strong> Check
-									the box, then press <strong>Save</strong> at
-									the top of the page. This only controls the
-									setup warning; it does not enable or disable
-									any Firefox setting.
+									<strong>
+										{t("optionsSetupStep4Strong")}
+									</strong>{" "}
+									{t("optionsSetupStep4Text1")}{" "}
+									<strong>{t("optionsSave")}</strong>{" "}
+									{t("optionsSetupStep4Text2")}
 									<Toggle
-										label="I have completed these steps"
+										label={t("optionsSetupCompleteToggle")}
 										checked={
 											current().onboarding.setupComplete
 										}
@@ -384,25 +491,25 @@ function OptionsApp() {
 								<p class="hint">{chromeCssStatus()}</p>
 							</Show>
 							<p class="hint">
-								Full instructions:{" "}
+								{t("optionsFullInstructions")}{" "}
 								<a
 									href={SETUP_GUIDE_URL}
 									target="_blank"
 									rel="noopener noreferrer"
 								>
-									AC-GroupTree setup guide
+									{t("optionsSetupGuide")}
 								</a>
-								. The <code>npm run install:userchrome</code>{" "}
-								command is only for local development and is not
-								available to add-on users.
+								{t("optionsSetupDevBefore")}{" "}
+								<code>npm run install:userchrome</code>{" "}
+								{t("optionsSetupDevAfter")}
 							</p>
 						</section>
 
 						<section class="card">
-							<h2>Appearance</h2>
+							<h2>{t("optionsAppearance")}</h2>
 							<div class="grid">
 								<label class="field">
-									<span>Visual mode</span>
+									<span>{t("optionsVisualMode")}</span>
 									<select
 										value={current().appearance.mode}
 										onChange={(event) =>
@@ -413,14 +520,18 @@ function OptionsApp() {
 										}
 									>
 										<option value="nova">
-											Firefox Nova
+											{t("optionsModeNova")}
 										</option>
-										<option value="classic">Classic</option>
-										<option value="custom">Custom</option>
+										<option value="classic">
+											{t("optionsModeClassic")}
+										</option>
+										<option value="custom">
+											{t("optionsModeCustom")}
+										</option>
 									</select>
 								</label>
 								<label class="field">
-									<span>Theme</span>
+									<span>{t("optionsTheme")}</span>
 									<select
 										value={current().appearance.theme}
 										onChange={(event) =>
@@ -431,14 +542,18 @@ function OptionsApp() {
 										}
 									>
 										<option value="auto">
-											Follow Firefox
+											{t("optionsThemeAuto")}
 										</option>
-										<option value="light">Light</option>
-										<option value="dark">Dark</option>
+										<option value="light">
+											{t("optionsThemeLight")}
+										</option>
+										<option value="dark">
+											{t("optionsThemeDark")}
+										</option>
 									</select>
 								</label>
 								<label class="field">
-									<span>Density</span>
+									<span>{t("optionsDensity")}</span>
 									<select
 										value={current().appearance.density}
 										onChange={(event) =>
@@ -448,17 +563,19 @@ function OptionsApp() {
 											})
 										}
 									>
-										<option value="compact">Compact</option>
+										<option value="compact">
+											{t("optionsDensityCompact")}
+										</option>
 										<option value="comfortable">
-											Comfortable
+											{t("optionsDensityComfortable")}
 										</option>
 										<option value="spacious">
-											Spacious
+											{t("optionsDensitySpacious")}
 										</option>
 									</select>
 								</label>
 								<label class="field">
-									<span>Group label style</span>
+									<span>{t("optionsGroupLabelStyle")}</span>
 									<select
 										value={
 											current().appearance.groupLabelStyle
@@ -471,14 +588,20 @@ function OptionsApp() {
 											})
 										}
 									>
-										<option value="pill">Pill</option>
-										<option value="dot">Dot</option>
-										<option value="folder">Folder</option>
+										<option value="pill">
+											{t("optionsLabelPill")}
+										</option>
+										<option value="dot">
+											{t("optionsLabelDot")}
+										</option>
+										<option value="folder">
+											{t("optionsLabelFolder")}
+										</option>
 									</select>
 								</label>
 							</div>
 							<Toggle
-								label="Compact vertical tab-strip layout"
+								label={t("optionsCompactStrip")}
 								checked={current().appearance.tabStripMode}
 								onChange={(value) =>
 									updateSection("appearance", {
@@ -486,18 +609,9 @@ function OptionsApp() {
 									})
 								}
 							/>
-							<p class="hint">
-								AC-GroupTree is built for Firefox's native
-								vertical-tabs mode. Enable vertical tabs in
-								Firefox. While the panel is open it replaces the
-								native vertical strip and opens at 200px. Drag
-								the sidebar splitter to resize it. With
-								horizontal tabs the panel is hidden. Apply the
-								userChrome block from the Setup section, then
-								restart Firefox.
-							</p>
+							<p class="hint">{t("optionsAppearanceHint")}</p>
 							<Toggle
-								label="Show favicons"
+								label={t("optionsShowFavicons")}
 								checked={current().appearance.showFavicons}
 								onChange={(value) =>
 									updateSection("appearance", {
@@ -506,7 +620,7 @@ function OptionsApp() {
 								}
 							/>
 							<Toggle
-								label="Show URLs under titles"
+								label={t("optionsShowUrls")}
 								checked={current().appearance.showUrls}
 								onChange={(value) =>
 									updateSection("appearance", {
@@ -515,7 +629,7 @@ function OptionsApp() {
 								}
 							/>
 							<Toggle
-								label="Show tag chips on rows"
+								label={t("optionsShowTagChips")}
 								checked={current().appearance.showTagChips}
 								onChange={(value) =>
 									updateSection("appearance", {
@@ -526,18 +640,14 @@ function OptionsApp() {
 						</section>
 
 						<section class="card">
-							<h2>Native tabs</h2>
+							<h2>{t("optionsNativeTabs")}</h2>
 							<p class="hint">
-								Firefox does not let extensions change browser
-								chrome directly. This setting updates the
-								AC-GroupTree userChrome block. Copy or download
-								it, replace the block between the AC-GroupTree
-								START and END comments in{" "}
-								<code>chrome/userChrome.css</code>, and restart
-								Firefox.
+								{t("optionsNativeTabsHint1")}{" "}
+								<code>chrome/userChrome.css</code>
+								{t("optionsNativeTabsHint2")}
 							</p>
 							<Toggle
-								label="Hide Firefox's native tabs while AC-GroupTree is open"
+								label={t("optionsHideNativeTabs")}
 								checked={current().appearance.hideNativeTabs}
 								onChange={(value) =>
 									updateSection("appearance", {
@@ -546,14 +656,9 @@ function OptionsApp() {
 								}
 							/>
 							<p class="hint">
-								In vertical-tabs mode AC-GroupTree opens at
-								200px and can be resized with the sidebar
-								splitter. Closing AC-GroupTree restores the
-								native tab list. Horizontal-tabs mode always
-								hides AC-GroupTree. After changing this option,
-								copy or download the updated userChrome block
-								and replace the AC-GroupTree block in{" "}
-								<code>chrome/userChrome.css</code>.
+								{t("optionsNativeTabsHint3")}{" "}
+								<code>chrome/userChrome.css</code>
+								{t("optionsNativeTabsHint4")}
 							</p>
 							<div class="card-actions">
 								<button
@@ -561,34 +666,30 @@ function OptionsApp() {
 									class="secondary"
 									onClick={() => void copyChromeCss()}
 								>
-									Copy userChrome block
+									{t("optionsCopyChrome")}
 								</button>
 								<button
 									type="button"
 									class="secondary"
 									onClick={downloadChromeCss}
 								>
-									Download userChrome block
+									{t("optionsDownloadChrome")}
 								</button>
 							</div>
 							<Show when={chromeCssStatus()}>
 								<p class="hint">{chromeCssStatus()}</p>
 							</Show>
 							<details class="css-preview">
-								<summary>Preview userChrome block</summary>
+								<summary>{t("optionsPreviewChrome")}</summary>
 								<pre>{selectedChromeCss(current())}</pre>
 							</details>
 						</section>
 
 						<section class="card">
-							<h2>Native tab groups</h2>
-							<p class="hint">
-								Top-level AC-GroupTree groups are projected to
-								Firefox native groups. Nested groups stay inside
-								the AC-GroupTree sidebar.
-							</p>
+							<h2>{t("optionsNativeGroups")}</h2>
+							<p class="hint">{t("optionsNativeGroupsHint")}</p>
 							<Toggle
-								label="Sync AC-GroupTree groups with native Firefox groups"
+								label={t("optionsSyncGroups")}
 								checked={current().behavior.syncNativeGroups}
 								onChange={(value) =>
 									updateSection("behavior", {
@@ -597,7 +698,7 @@ function OptionsApp() {
 								}
 							/>
 							<Toggle
-								label="Sync native group titles"
+								label={t("optionsSyncTitles")}
 								checked={current().behavior.syncNativeTitles}
 								onChange={(value) =>
 									updateSection("behavior", {
@@ -606,7 +707,7 @@ function OptionsApp() {
 								}
 							/>
 							<Toggle
-								label="Sync native collapse state"
+								label={t("optionsSyncCollapse")}
 								checked={current().behavior.syncNativeCollapse}
 								onChange={(value) =>
 									updateSection("behavior", {
@@ -615,7 +716,7 @@ function OptionsApp() {
 								}
 							/>
 							<Toggle
-								label="Keep AC-GroupTree groups when a native group disappears"
+								label={t("optionsKeepVirtual")}
 								checked={current().behavior.keepVirtualGroups}
 								onChange={(value) =>
 									updateSection("behavior", {
@@ -625,7 +726,7 @@ function OptionsApp() {
 							/>
 							<div class="grid">
 								<NumberField
-									label="Maximum group depth"
+									label={t("optionsMaxDepth")}
 									value={current().behavior.maxGroupDepth}
 									min={2}
 									max={8}
@@ -636,7 +737,7 @@ function OptionsApp() {
 									}
 								/>
 								<NumberField
-									label="Confirm closing groups with more than N tabs"
+									label={t("optionsCloseThreshold")}
 									value={
 										current().behavior
 											.closeGroupConfirmThreshold
@@ -653,9 +754,9 @@ function OptionsApp() {
 						</section>
 
 						<section class="card">
-							<h2>Tags</h2>
+							<h2>{t("optionsTags")}</h2>
 							<Toggle
-								label="Include group tags in search"
+								label={t("optionsIncludeGroupTags")}
 								checked={
 									current().tags.includeGroupTagsInSearch
 								}
@@ -666,7 +767,7 @@ function OptionsApp() {
 								}
 							/>
 							<Toggle
-								label="Include URL tags in search"
+								label={t("optionsIncludeUrlTags")}
 								checked={current().tags.includeUrlTagsInSearch}
 								onChange={(value) =>
 									updateSection("tags", {
@@ -675,7 +776,7 @@ function OptionsApp() {
 								}
 							/>
 							<label class="field">
-								<span>Default scope for new tab tags</span>
+								<span>{t("optionsDefaultTagScope")}</span>
 								<select
 									value={current().tags.defaultTabTagScope}
 									onChange={(event) =>
@@ -686,18 +787,20 @@ function OptionsApp() {
 										})
 									}
 								>
-									<option value="tab">This tab only</option>
+									<option value="tab">
+										{t("optionsTagScopeTab")}
+									</option>
 									<option value="url">
-										Every tab with this URL
+										{t("optionsTagScopeUrl")}
 									</option>
 								</select>
 							</label>
 						</section>
 
 						<section class="card">
-							<h2>Search</h2>
+							<h2>{t("optionsSearch")}</h2>
 							<label class="field">
-								<span>Default scope</span>
+								<span>{t("optionsDefaultScope")}</span>
 								<select
 									value={current().search.scope}
 									onChange={(event) =>
@@ -708,22 +811,22 @@ function OptionsApp() {
 									}
 								>
 									<option value="window">
-										Current window
+										{t("optionsScopeWindow")}
 									</option>
 									<option value="all-windows">
-										All windows
+										{t("optionsScopeAll")}
 									</option>
 								</select>
 							</label>
 							<Toggle
-								label="Enable fuzzy matching"
+								label={t("optionsFuzzy")}
 								checked={current().search.fuzzy}
 								onChange={(value) =>
 									updateSection("search", { fuzzy: value })
 								}
 							/>
 							<NumberField
-								label="Maximum results"
+								label={t("optionsMaxResults")}
 								value={current().search.resultLimit}
 								min={20}
 								max={500}
@@ -734,7 +837,7 @@ function OptionsApp() {
 								}
 							/>
 							<Toggle
-								label="Remember recent searches"
+								label={t("optionsRememberSearches")}
 								checked={current().search.showSearchHistory}
 								onChange={(value) =>
 									updateSection("search", {
@@ -745,20 +848,20 @@ function OptionsApp() {
 						</section>
 
 						<section class="card">
-							<h2>Keyboard shortcuts</h2>
+							<h2>{t("optionsShortcuts")}</h2>
 							<p class="hint">
-								<strong>Search tabs:</strong>{" "}
-								<code>{shortcutFor("search-tabs")}</code> opens
-								a focused quick search tab for every open tab.
-								Type to filter, use the arrow keys, press Enter
-								to switch, or Esc to close.
+								<strong>
+									{t("optionsShortcutSearchLabel")}
+								</strong>{" "}
+								<code>{shortcutFor("search-tabs")}</code>{" "}
+								{t("optionsShortcutSearchAfter")}
 							</p>
 							<p class="hint">
-								<strong>Open tab strip:</strong>{" "}
+								<strong>{t("optionsShortcutOpenLabel")}</strong>{" "}
 								<code>
 									{shortcutFor("_execute_sidebar_action")}
 								</code>{" "}
-								toggles the panel.
+								{t("optionsShortcutOpenAfter")}
 							</p>
 							<div class="card-actions">
 								<button
@@ -768,24 +871,21 @@ function OptionsApp() {
 										void api.commands.openShortcutSettings?.()
 									}
 								>
-									Change shortcuts
+									{t("optionsChangeShortcuts")}
 								</button>
 							</div>
 							<p class="hint">
-								Firefox manages extension shortcuts. The button
-								opens <code>about:addons</code> shortcut
-								settings, where you can assign a different key.
+								{t("optionsShortcutsHint1")}{" "}
+								<code>about:addons</code>{" "}
+								{t("optionsShortcutsHint2")}
 							</p>
 						</section>
 
 						<section class="card">
-							<h2>Data</h2>
-							<p class="hint">
-								Private windows are kept in memory only and are
-								never written to extension storage.
-							</p>
+							<h2>{t("optionsData")}</h2>
+							<p class="hint">{t("optionsDataHint")}</p>
 							<NumberField
-								label="Keep deleted-group tombstones for (days)"
+								label={t("optionsTombstoneDays")}
 								value={current().data.tombstoneDays}
 								min={1}
 								max={365}
@@ -796,12 +896,99 @@ function OptionsApp() {
 								}
 							/>
 							<Toggle
-								label="Keep local automatic backups"
+								label={t("optionsAutoBackup")}
 								checked={current().data.autoBackup}
 								onChange={(value) =>
 									updateSection("data", { autoBackup: value })
 								}
 							/>
+							<p class="hint">{t("optionsExportHint")}</p>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="secondary"
+									onClick={() => void exportData()}
+								>
+									{t("optionsExportData")}
+								</button>
+								<button
+									type="button"
+									class="secondary"
+									onClick={() => void listBackups()}
+								>
+									{t("optionsListBackups")}
+								</button>
+								<button
+									type="button"
+									class="secondary"
+									onClick={() => void clearData()}
+								>
+									{t("optionsClearData")}
+								</button>
+							</div>
+							<label class="field">
+								<span>{t("optionsImportMode")}</span>
+								<select
+									value={importMode()}
+									onChange={(event) =>
+										setImportMode(
+											event.currentTarget
+												.value as DataImportMode,
+										)
+									}
+								>
+									<option value="merge">
+										{t("optionsImportMerge")}
+									</option>
+									<option value="replace">
+										{t("optionsImportReplace")}
+									</option>
+								</select>
+							</label>
+							<input
+								ref={(element) => {
+									importFileInput = element;
+								}}
+								type="file"
+								accept="application/json,.json"
+								aria-label={t("optionsImportFile")}
+							/>
+							<div class="card-actions">
+								<button
+									type="button"
+									onClick={() => void importData()}
+								>
+									{t("optionsImportData")}
+								</button>
+							</div>
+							<Show when={backups()}>
+								{(list) => (
+									<ul class="hint">
+										{list().map((backup) => (
+											<li>
+												{t("optionsBackupLine", [
+													backup.kind === "automatic"
+														? t(
+																"optionsBackupAutomatic",
+															)
+														: t(
+																"optionsBackupRecovery",
+															),
+													new Date(
+														backup.timestamp,
+													).toLocaleString(),
+													String(
+														Math.ceil(
+															backup.sizeBytes /
+																1024,
+														),
+													),
+												])}
+											</li>
+										))}
+									</ul>
+								)}
+							</Show>
 						</section>
 					</div>
 				)}
@@ -859,4 +1046,13 @@ function NumberField(props: {
 	);
 }
 
-render(() => <OptionsApp />, document.getElementById("root") as HTMLElement);
+export function mountOptions(
+	root: HTMLElement | null = document.getElementById("root"),
+): (() => void) | undefined {
+	if (!root) return undefined;
+	document.title = t("pageOptionsTitle");
+	return render(() => <OptionsApp />, root);
+}
+
+const root = document.getElementById("root");
+if (root) mountOptions(root);

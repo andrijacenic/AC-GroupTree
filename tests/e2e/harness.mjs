@@ -15,32 +15,28 @@ export const EXT_COMMAND = `${EXT_ID.replace(/[@.]/g, "_")}-sidebar-action`;
 export const VERSION = JSON.parse(
 	fs.readFileSync(path.join(ROOT, "package.json"), "utf8"),
 ).version;
-export const GECKO =
-	process.env.GECKODRIVER ??
-	path.join(
-		process.env.JCODE_SCRATCH_DIR ?? "/home/andrijacenic/.jcode/scratch",
-		"tabnest-spike",
-		"geckodriver",
-	);
-export const FIREFOX =
-	process.env.FIREFOX_BIN ??
-	(fs.existsSync(
-		path.join(
-			process.env.JCODE_SCRATCH_DIR ??
-				"/home/andrijacenic/.jcode/scratch",
-			"tabnest-spike",
-			"firefox",
-			"firefox",
-		),
-	)
-		? path.join(
-				process.env.JCODE_SCRATCH_DIR ??
-					"/home/andrijacenic/.jcode/scratch",
-				"tabnest-spike",
-				"firefox",
-				"firefox",
-			)
-		: "/usr/lib/firefox/firefox");
+export const GECKO = resolveExecutable(
+	process.env.GECKODRIVER,
+	"geckodriver",
+	"GECKODRIVER",
+	"geckodriver",
+);
+export const FIREFOX = resolveExecutable(
+	process.env.FIREFOX_BIN,
+	"/usr/lib/firefox/firefox",
+	"FIREFOX_BIN",
+	"Firefox",
+);
+
+function resolveExecutable(override, fallback, envName, label) {
+	const candidate = override ?? fallback;
+	if (candidate.includes(path.sep) && !fs.existsSync(candidate)) {
+		throw new Error(
+			`${label} not found at ${candidate}. Set ${envName} to a valid executable path.`,
+		);
+	}
+	return candidate;
+}
 
 export function assert(condition, message) {
 	if (!condition) throw new Error(message);
@@ -110,14 +106,17 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 	);
 }
 
-export async function launchFirefox() {
+export async function launchFirefox({ restoreSession = false } = {}) {
+	const startupPage = restoreSession ? 3 : 0;
 	const options = new firefox.Options()
 		.setBinary(FIREFOX)
-		.addArguments("-headless")
 		.addArguments("-profile", PROFILE)
 		.setPreference("browser.shell.checkDefaultBrowser", false)
-		.setPreference("browser.startup.page", 0)
+		.setPreference("browser.startup.page", startupPage)
 		.setPreference("browser.startup.homepage", "about:blank")
+		.setPreference("browser.sessionstore.resume_from_crash", true)
+		.setPreference("browser.sessionstore.restore_on_demand", false)
+		.setPreference("browser.sessionstore.restore_tabs_lazily", false)
 		.setPreference("xpinstall.signatures.required", false)
 		.setPreference("extensions.autoDisableScopes", 0)
 		.setPreference("sidebar.revamp", true)
@@ -127,6 +126,10 @@ export async function launchFirefox() {
 			true,
 		)
 		.setPreference("browser.nova.enabled", true);
+
+	if (process.env.E2E_HEADLESS !== "0") {
+		options.addArguments("-headless");
+	}
 
 	return new Builder()
 		.forBrowser("firefox")

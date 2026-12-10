@@ -31,6 +31,7 @@ export function tabSearchFixture(): SearchFixture {
 		tabId: 1,
 		title: "Alpha",
 		url: "https://alpha.example/",
+		favIconUrl: "https://alpha.example/favicon.ico",
 	}).tree;
 	tree = withTab(tree, {
 		id: "t2",
@@ -114,7 +115,7 @@ export async function mountSearch(options: {
 	await import("@/search");
 
 	await vi.waitFor(() => {
-		if (document.querySelector(".qs-status")) {
+		if (document.querySelector(".qs-status:not(.qs-error)")) {
 			throw new Error("search still loading");
 		}
 	});

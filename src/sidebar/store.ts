@@ -23,6 +23,7 @@ import type {
 	Settings,
 	WindowKey,
 } from "@/shared/messages";
+import { t } from "@/shared/i18n";
 import type { CommandOutcome, SidebarApi } from "./api";
 import {
 	countGroupTabs,
@@ -145,6 +146,9 @@ export function createSidebarStore(api: SidebarApi) {
 	);
 	const activeTabId = createMemo<number | null>(
 		() => publicState()?.activeTabId ?? null,
+	);
+	const persistenceWarning = createMemo<string | null>(
+		() => publicState()?.persistenceWarning ?? null,
 	);
 	const settings = createMemo<Settings>(
 		() => publicState()?.state.settings ?? DEFAULT_SETTINGS,
@@ -299,8 +303,27 @@ export function createSidebarStore(api: SidebarApi) {
 		});
 	}
 
-	function applyPublicState(next: PublicState): boolean {
-		if (next.windowId !== boundWindowId) return false;
+	function inspectorOwnsEditableFocus(): boolean {
+		const active = document.activeElement;
+		if (!(active instanceof HTMLElement)) return false;
+		if (!active.closest(".tn-inspector")) return false;
+		return (
+			active.tagName === "INPUT" ||
+			active.tagName === "TEXTAREA" ||
+			active.isContentEditable
+		);
+	}
+
+	type ApplyResult = "applied" | "stale" | "other-window";
+
+	function applyPublicState(next: PublicState): ApplyResult {
+		if (next.windowId !== boundWindowId) return "other-window";
+		if (
+			latestAuthoritative &&
+			next.state.revision < latestAuthoritative.state.revision
+		) {
+			return "stale";
+		}
 		const previousTree = latestAuthoritative
 			? latestAuthoritative.state.windows[next.windowKey]
 			: undefined;
@@ -320,7 +343,6 @@ export function createSidebarStore(api: SidebarApi) {
 		latestAuthoritative = next;
 		prunePendingToggles(next);
 		setPublicState(overlayPendingToggles(next));
-		setError(null);
 		setLoading(false);
 		setSelectedId((current) => {
 			if (!current) return current;
@@ -331,10 +353,19 @@ export function createSidebarStore(api: SidebarApi) {
 			nextTree && next.activeTabId !== null
 				? findTabByTabId(nextTree, next.activeTabId)
 				: undefined;
-		if (activeTab && pendingNewTabIds.delete(activeTab.id)) {
+		if (
+			activeTab &&
+			pendingNewTabIds.delete(activeTab.id) &&
+			!detailsOpen() &&
+			!inspectorOwnsEditableFocus()
+		) {
 			setSelectedId(activeTab.id);
 		}
-		return true;
+		return "applied";
+	}
+
+	function clearPendingNewTabIds(): void {
+		pendingNewTabIds.clear();
 	}
 
 	async function refresh(): Promise<void> {
@@ -348,13 +379,13 @@ export function createSidebarStore(api: SidebarApi) {
 			const next = result.publicState;
 			if (next) {
 				if (boundWindowId === null) boundWindowId = next.windowId;
-				if (!applyPublicState(next)) {
-					setError(
-						"AC-GroupTree returned state for a different window.",
-					);
+				if (applyPublicState(next) === "other-window") {
+					setError(t("sidebarErrorDifferentWindow"));
+				} else {
+					setError(null);
 				}
 			} else {
-				setError("AC-GroupTree did not return window state.");
+				setError(t("sidebarErrorNoWindowState"));
 			}
 		} else {
 			setError(result.error);
@@ -387,11 +418,13 @@ export function createSidebarStore(api: SidebarApi) {
 	}
 
 	function select(nodeId: NodeId | null): void {
+		clearPendingNewTabIds();
 		if (nodeId === null) setDetailsOpen(false);
 		setSelectedId(nodeId);
 	}
 
 	function selectRelative(delta: number): void {
+		clearPendingNewTabIds();
 		const currentRows = rows();
 		if (currentRows.length === 0) return;
 		const current = selectedId();
@@ -465,6 +498,7 @@ export function createSidebarStore(api: SidebarApi) {
 	}
 
 	function selectEdge(edge: "first" | "last"): void {
+		clearPendingNewTabIds();
 		const currentRows = rows();
 		if (currentRows.length === 0) return;
 		const row =
@@ -634,21 +668,36 @@ export function createSidebarStore(api: SidebarApi) {
 		const threshold = settings().behavior.closeGroupConfirmThreshold;
 		const warning =
 			count > 0 && closeTabs
-				? `Delete “${group.title}”? This closes ${count} tab${
-						count === 1 ? "" : "s"
-					} in the group.`
+				? count === 1
+					? t("sidebarConfirmDeleteCloseOne", [
+							group.title,
+							String(count),
+						])
+					: t("sidebarConfirmDeleteCloseMany", [
+							group.title,
+							String(count),
+						])
 				: count > 0
-					? `Delete “${group.title}” and keep its ${count} tab${
-							count === 1 ? "" : "s"
-						}?`
-					: `Delete “${group.title}”?`;
+					? count === 1
+						? t("sidebarConfirmDeleteKeepOne", [
+								group.title,
+								String(count),
+							])
+						: t("sidebarConfirmDeleteKeepMany", [
+								group.title,
+								String(count),
+							])
+					: t("sidebarConfirmDelete", [group.title]);
 		if (!window.confirm(warning)) return;
 		if (
 			closeTabs &&
 			count > 0 &&
 			count > threshold &&
 			!window.confirm(
-				`“${group.title}” contains ${count} tabs. Permanently close all of them?`,
+				t("sidebarConfirmDeleteThreshold", [
+					group.title,
+					String(count),
+				]),
 			)
 		) {
 			return;
@@ -659,6 +708,7 @@ export function createSidebarStore(api: SidebarApi) {
 	function editGroup(groupId: NodeId): void {
 		const group = tree()?.nodes[groupId];
 		if (!group || !isGroup(group)) return;
+		clearPendingNewTabIds();
 		setDetailsOpen(true);
 		setSelectedId(groupId);
 		setPendingRenameId(groupId);
@@ -704,6 +754,7 @@ export function createSidebarStore(api: SidebarApi) {
 	}
 
 	function editTab(tab: TabNode): void {
+		clearPendingNewTabIds();
 		setDetailsOpen(true);
 		setSelectedId(tab.id);
 		setScrollTarget({ nodeId: tab.id, focus: false });
@@ -968,6 +1019,7 @@ export function createSidebarStore(api: SidebarApi) {
 		windowKey,
 		windowId,
 		activeTabId,
+		persistenceWarning,
 		settings,
 		tagRegistry,
 		rows,

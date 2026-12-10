@@ -1,6 +1,6 @@
 # Release Guide
 
-AC-GroupTree 1.0.0 is released on GitHub. The public listed release on
+AC-GroupTree 1.0.3 is released on GitHub. The public listed release on
 addons.mozilla.org (AMO) is pending review.
 
 ## Release identity
@@ -91,7 +91,7 @@ memory only.
 1. Make the GitHub repository public.
 2. Confirm the repository About description, homepage, topics, and license.
 3. Run `npm run verify`.
-4. Run `npm run test:e2e`.
+4. Run `npm run test:e2e` and `npm run test:e2e:restart`.
 5. Run the manual **Release** workflow with **Draft** enabled.
 6. Verify the draft release assets and `SHA256SUMS.txt`.
 7. Create the AMO listing and upload `docs/assets/tabs.png` as a screenshot.

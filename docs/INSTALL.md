@@ -15,7 +15,7 @@ updates, and uninstall steps.
 The add-on uses the extension ID `acgrouptree@andrijacenic.github.io`. It is a new
 ID, so it installs separately from the old TabNest build.
 
-The v1.0.0 GitHub release is available. The public AMO listing is pending. The
+The latest GitHub release is available. The public AMO listing is pending. The
 demo and temporary-install sections below describe building and testing the
 release from source.
 
@@ -98,11 +98,12 @@ To produce a package without installing it:
 npm run package
 ```
 
-`web-ext` writes `artifacts/ac-grouptree-<version>.zip`. Firefox's AddonManager
+The package script writes `artifacts/ac-grouptree-<version>.zip`. Firefox's AddonManager
 flow below expects an `.xpi`, so copy and rename the package first:
 
 ```bash
-cp artifacts/ac-grouptree-1.0.0.zip artifacts/ac-grouptree-1.0.0.xpi
+VERSION=$(node -p "require('./package.json').version")
+cp "artifacts/ac-grouptree-$VERSION.zip" "artifacts/ac-grouptree-$VERSION.xpi"
 ```
 
 ## Set up the full tab strip
@@ -207,7 +208,8 @@ For Developer Edition or Nightly:
 
     ```bash
     npm run package
-    cp artifacts/ac-grouptree-1.0.0.zip artifacts/ac-grouptree-1.0.0.xpi
+    VERSION=$(node -p "require('./package.json').version")
+    cp "artifacts/ac-grouptree-$VERSION.zip" "artifacts/ac-grouptree-$VERSION.xpi"
     ```
 
 2. In `about:config`, set:
@@ -221,7 +223,7 @@ For Developer Edition or Nightly:
    path through the AddonManager:
 
     ```js
-    const xpiPath = "/absolute/path/to/artifacts/ac-grouptree-1.0.0.xpi";
+    const xpiPath = "/absolute/path/to/artifacts/ac-grouptree-1.0.3.xpi";
     const { AddonManager } = ChromeUtils.importESModule(
         "resource://gre/modules/AddonManager.sys.mjs",
     );

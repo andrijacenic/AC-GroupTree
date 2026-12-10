@@ -41,7 +41,7 @@ jobs:
             - name: Install Firefox runtime dependencies
               run: |
                   sudo apt-get update
-                  sudo apt-get install -y --no-install-recommends libdbus-glib-1-2
+                  sudo apt-get install -y --no-install-recommends libdbus-glib-1-2 xvfb
             - uses: browser-actions/setup-firefox@v1
               id: firefox
             - uses: browser-actions/setup-geckodriver@latest
@@ -56,4 +56,23 @@ jobs:
               with:
                   name: e2e-result
                   path: artifacts/e2e-result.json
+                  if-no-files-found: ignore
+            - run: npm run test:e2e:restart
+              env:
+                  FIREFOX_BIN: ${{ steps.firefox.outputs.firefox-path }}
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: e2e-restart-result
+                  path: artifacts/restart-result.json
+                  if-no-files-found: ignore
+            - run: xvfb-run -a npm run test:e2e:newtab
+              env:
+                  E2E_HEADLESS: "0"
+                  FIREFOX_BIN: ${{ steps.firefox.outputs.firefox-path }}
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: e2e-newtab-result
+                  path: artifacts/newtab-inheritance.json
                   if-no-files-found: ignore

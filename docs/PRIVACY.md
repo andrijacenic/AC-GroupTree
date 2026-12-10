@@ -23,7 +23,8 @@ storage.
 
 AC-GroupTree does not make network requests. It has no analytics, telemetry,
 advertising, crash reporting, or remote configuration. Tab icons are provided by
-Firefox from the pages the user already has open.
+Firefox from the pages the user already has open. Remote favicon URLs are blocked
+by the extension CSP and fall back to local page icons.
 
 ## Permissions
 

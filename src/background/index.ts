@@ -1,13 +1,14 @@
 import { getBrowserApi } from "@/browser/api";
 import { ACGroupTreeController } from "./controller";
-import { runDemoSeedIfEnabled } from "./demoSeed";
 
 const api = getBrowserApi();
 const controller = new ACGroupTreeController({ api });
 
 void controller
 	.initialize()
-	.then(() => {
+	.then(async () => {
+		if (!__DEMO_SEED__) return;
+		const { runDemoSeedIfEnabled } = await import("./demoSeed");
 		return runDemoSeedIfEnabled(api, controller)
 			.then((seeded) => {
 				if (seeded) {

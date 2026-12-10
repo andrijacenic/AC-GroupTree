@@ -63,11 +63,13 @@ export function createWindowTree(
 	windowKey: string,
 	windowId = -1,
 	isPrivate = false,
+	sessionId?: string,
 ): WindowTree {
 	return {
 		windowKey,
 		windowId,
 		isPrivate,
+		sessionId,
 		root: [],
 		nodes: {},
 		nativeGroupMap: {},
@@ -215,14 +217,23 @@ function assertCanInsert(
 		}
 		if (isGroup(node)) {
 			const parentDepth = getDepth(tree, parentId) + 1;
-			if (
-				parentDepth + getGroupSubtreeHeight(tree, nodeId) >
-				maxGroupDepth
-			) {
-				throw new MaxGroupDepthError(maxGroupDepth);
+			const subtreeHeight = getGroupSubtreeHeight(tree, nodeId);
+			const nextBottom = parentDepth + subtreeHeight;
+			if (nextBottom > maxGroupDepth) {
+				const attached = isAttachedToParent(tree, node);
+				const currentBottom = getDepth(tree, nodeId) + subtreeHeight;
+				if (!attached || nextBottom > currentBottom) {
+					throw new MaxGroupDepthError(maxGroupDepth);
+				}
 			}
 		}
 	}
+}
+
+function isAttachedToParent(tree: WindowTree, node: TreeNode): boolean {
+	if (node.parentId === null) return tree.root.includes(node.id);
+	const parent = tree.nodes[node.parentId];
+	return isGroup(parent) && parent.children.includes(node.id);
 }
 
 function getGroupSubtreeHeight(tree: WindowTree, nodeId: NodeId): number {
@@ -292,20 +303,152 @@ export function moveNodeToParent(
 	maxGroupDepth = DEFAULT_MAX_GROUP_DEPTH,
 ): WindowTree {
 	const node = requireNode(tree, nodeId);
+	if (isTab(node) && node.splitViewId !== null) {
+		return moveSplitPairToParent(
+			tree,
+			node,
+			parentId,
+			index,
+			maxGroupDepth,
+		);
+	}
+	assertDoesNotSplitPair(tree, nodeId, parentId, index);
 	const oldParent = node.parentId;
 	const oldIndex = indexOfNode(tree, nodeId);
 	if (oldParent === parentId) {
 		const targetIndex = clampIndex(index, getSiblings(tree, nodeId).length);
 		if (oldIndex === targetIndex) return tree;
 		assertCanInsert(tree, nodeId, parentId, maxGroupDepth);
-		detachNode(tree, nodeId);
 		const adjusted = oldIndex < targetIndex ? targetIndex - 1 : targetIndex;
 		insertNode(tree, nodeId, parentId, adjusted, maxGroupDepth);
 		return tree;
 	}
 	assertCanInsert(tree, nodeId, parentId, maxGroupDepth);
-	detachNode(tree, nodeId);
 	insertNode(tree, nodeId, parentId, index, maxGroupDepth);
+	return tree;
+}
+
+function findSplitPartner(tree: WindowTree, tab: TabNode): TabNode | undefined {
+	if (tab.splitViewId === null) return undefined;
+	return Object.values(tree.nodes).find(
+		(candidate): candidate is TabNode =>
+			isTab(candidate) &&
+			candidate.id !== tab.id &&
+			candidate.splitViewId === tab.splitViewId,
+	);
+}
+
+function assertDoesNotSplitPair(
+	tree: WindowTree,
+	nodeId: NodeId,
+	parentId: NodeId | null,
+	index: number,
+): void {
+	const siblings =
+		parentId === null ? tree.root : getChildren(tree, parentId);
+	const node = requireNode(tree, nodeId);
+	let list = siblings;
+	let insertAt: number;
+	if (node.parentId === parentId) {
+		const oldIndex = indexOfNode(tree, nodeId);
+		const targetIndex = clampIndex(index, siblings.length);
+		insertAt = oldIndex < targetIndex ? targetIndex - 1 : targetIndex;
+		list = siblings.filter((id) => id !== nodeId);
+	} else {
+		insertAt = clampIndex(index, siblings.length);
+	}
+	if (insertAt <= 0 || insertAt >= list.length) return;
+	const left = tree.nodes[list[insertAt - 1]];
+	const right = tree.nodes[list[insertAt]];
+	if (
+		isTab(left) &&
+		isTab(right) &&
+		left.splitViewId !== null &&
+		left.splitViewId === right.splitViewId
+	) {
+		throw new InvalidTargetError(
+			`Cannot insert between split view ${left.splitViewId} tabs`,
+		);
+	}
+}
+
+function moveSplitPairToParent(
+	tree: WindowTree,
+	dragged: TabNode,
+	parentId: NodeId | null,
+	index: number,
+	maxGroupDepth: number,
+): WindowTree {
+	const partner = findSplitPartner(tree, dragged);
+	if (!partner) {
+		clearSplitViewPartners(tree, [dragged]);
+		return moveNodeToParent(
+			tree,
+			dragged.id,
+			parentId,
+			index,
+			maxGroupDepth,
+		);
+	}
+	const siblings =
+		parentId === null ? tree.root : getChildren(tree, parentId);
+	const draggedInside = dragged.parentId === parentId;
+	const partnerInside = partner.parentId === parentId;
+	if (draggedInside !== partnerInside) {
+		const anchor = draggedInside ? dragged : partner;
+		const mover = draggedInside ? partner : dragged;
+		const anchorIndex = siblings.indexOf(anchor.id);
+		const insertAt = index > anchorIndex ? anchorIndex + 1 : anchorIndex;
+		assertCanInsert(tree, mover.id, parentId, maxGroupDepth);
+		detachNode(tree, mover.id);
+		insertNode(tree, mover.id, parentId, insertAt, maxGroupDepth);
+		return tree;
+	}
+	const currentSiblings =
+		dragged.parentId === null
+			? tree.root
+			: getChildren(tree, dragged.parentId);
+	const draggedIndex = currentSiblings.indexOf(dragged.id);
+	const partnerIndex = currentSiblings.indexOf(partner.id);
+	const first = draggedIndex < partnerIndex ? dragged : partner;
+	const second = first === dragged ? partner : dragged;
+	const clamped = clampIndex(index, siblings.length);
+	let list = siblings;
+	let insertAt = clamped;
+	if (dragged.parentId === parentId) {
+		let removedBefore = 0;
+		for (let i = 0; i < clamped; i += 1) {
+			if (siblings[i] === first.id || siblings[i] === second.id) {
+				removedBefore += 1;
+			}
+		}
+		list = siblings.filter((id) => id !== first.id && id !== second.id);
+		insertAt = clamped - removedBefore;
+	}
+	if (insertAt > 0 && insertAt < list.length) {
+		const left = tree.nodes[list[insertAt - 1]];
+		const right = tree.nodes[list[insertAt]];
+		if (
+			isTab(left) &&
+			isTab(right) &&
+			left.splitViewId !== null &&
+			left.splitViewId === right.splitViewId
+		) {
+			throw new InvalidTargetError(
+				`Cannot insert between split view ${left.splitViewId} tabs`,
+			);
+		}
+	}
+	if (dragged.parentId === parentId) {
+		const currentInsert = siblings.indexOf(first.id);
+		if (currentInsert === insertAt) return tree;
+	}
+	assertCanInsert(tree, first.id, parentId, maxGroupDepth);
+	assertCanInsert(tree, second.id, parentId, maxGroupDepth);
+	detachNode(tree, first.id);
+	detachNode(tree, second.id);
+	insertNode(tree, first.id, parentId, insertAt, maxGroupDepth);
+	insertNode(tree, second.id, parentId, insertAt + 1, maxGroupDepth);
 	return tree;
 }
 
@@ -486,6 +629,7 @@ export function deleteNode(
 	tree: WindowTree,
 	nodeId: NodeId,
 	mode: "reparent" | "delete" = "delete",
+	maxGroupDepth = DEFAULT_MAX_GROUP_DEPTH,
 ): WindowTree {
 	const next = cloneWindowTree(tree);
 	const node = requireNode(next, nodeId);
@@ -504,22 +648,16 @@ export function deleteNode(
 			? new Set([nodeId, ...collectDescendantIds(next, nodeId)])
 			: new Set([nodeId]);
 	const removedNodes = [...removedIdSet].map((id) => next.nodes[id]);
-	detachNode(next, nodeId);
 	if (mode === "reparent") {
 		let insertIndex = index;
-		if (parentId === null) {
-			for (const childId of children) {
-				insertNode(next, childId, null, insertIndex);
-				insertIndex += 1;
-			}
-		} else {
-			for (const childId of children) {
-				insertNode(next, childId, parentId, insertIndex);
-				insertIndex += 1;
-			}
+		for (const childId of children) {
+			insertNode(next, childId, parentId, insertIndex, maxGroupDepth);
+			insertIndex += 1;
 		}
+		detachNode(next, nodeId);
 		delete next.nodes[nodeId];
 	} else {
+		detachNode(next, nodeId);
 		for (const id of removedIdSet) delete next.nodes[id];
 	}
 	purgeNativeGroupMap(next, removedNodes);
@@ -988,6 +1126,8 @@ export function setNativeGroupId(
 				...node,
 				nativeGroupId,
 				detached: nativeGroupId === null ? node.detached : false,
+				detachedBy:
+					nativeGroupId === null ? node.detachedBy : undefined,
 			};
 		});
 	}

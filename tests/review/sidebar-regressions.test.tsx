@@ -886,6 +886,129 @@ describe("issue #6 sidebar regressions", () => {
 		},
 	);
 
+	knownBug(
+		"H-5: closing details then receiving a broadcast keeps the selection cleared",
+		async () => {
+			const initial = twoTabFixture(1);
+			let current = initial;
+			const listeners = new Set<(message: unknown) => void>();
+			Object.assign(globalThis, {
+				browser: {
+					runtime: {
+						sendMessage: async () => ({
+							ok: true,
+							publicState: current,
+						}),
+						onMessage: {
+							addListener: (
+								listener: (message: unknown) => void,
+							) => {
+								listeners.add(listener);
+							},
+							removeListener: (
+								listener: (message: unknown) => void,
+							) => {
+								listeners.delete(listener);
+							},
+						},
+					},
+					windows: {
+						getCurrent: async () => ({ id: 1 }),
+					},
+					sidebarAction: {
+						close: async () => undefined,
+					},
+				},
+			});
+			try {
+				render(() => <App />);
+				await vi.waitFor(() =>
+					expect(document.querySelectorAll(".tn-row")).toHaveLength(
+						2,
+					),
+				);
+
+				fireEvent.click(rowFor("t0"));
+				expect(rowFor("t0").className).toContain("tn-selected");
+				fireEvent.click(detailsToggle());
+
+				const close = screen.getByLabelText("Close details");
+				close.focus();
+				fireEvent.click(close);
+				expect(screen.queryByLabelText("Selection details")).toBeNull();
+				expect(rowFor("t0").className).not.toContain("tn-selected");
+
+				const nextState = cloneState(initial.state);
+				const nextTab = nextState.windows.w1.nodes.t1 as TabNode;
+				nextState.windows.w1.nodes.t1 = {
+					...nextTab,
+					title: "Renamed second",
+				};
+				current = { ...initial, state: nextState, activeTabId: 2 };
+				for (const listener of listeners) {
+					listener({
+						type: "acgrouptree:state",
+						publicState: current,
+					});
+				}
+
+				await vi.waitFor(() =>
+					expect(rowFor("t1").textContent).toContain(
+						"Renamed second",
+					),
+				);
+				expect(rowFor("t0").className).not.toContain("tn-selected");
+				expect(document.activeElement?.id).not.toBe("tn-node-t0");
+			} finally {
+				delete (globalThis as { browser?: unknown }).browser;
+			}
+		},
+	);
+
+	knownBug(
+		"H-5: focus recovery does not undo new-tab auto-selection",
+		async () => {
+			const initial = twoTabFixture(1);
+			const { store, emitState, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.rows().length).toBe(2));
+				render(() => <TreeView store={store} />);
+				store.select("t0");
+				rowFor("t0").focus();
+				rowFor("t0").blur();
+				expect(document.activeElement).toBe(document.body);
+
+				const nextState = cloneState(initial.state);
+				const added = withTab(nextState.windows.w1, {
+					id: "t-new",
+					tabId: 3,
+					title: "New tab",
+					url: "https://new.example",
+				});
+				nextState.windows.w1 = added.tree;
+				emitState({
+					...initial,
+					state: nextState,
+					activeTabId: added.tab.tabId,
+				});
+
+				await vi.waitFor(() =>
+					expect(store.selectedId()).toBe("t-new"),
+				);
+				await vi.waitFor(() =>
+					expect(
+						document.getElementById("tn-node-t-new"),
+					).not.toBeNull(),
+				);
+				expect(rowFor("t-new").className).toContain("tn-selected");
+				expect(rowFor("t0").className).not.toContain("tn-selected");
+				expect(document.activeElement?.id).not.toBe("tn-node-t0");
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
 	knownBug("HI-6: a rename draft survives a state broadcast", async () => {
 		const initial = groupFixture();
 		const { store, emitState, cleanup } = createTestStore(initial);
@@ -909,6 +1032,62 @@ describe("issue #6 sidebar regressions", () => {
 			cleanup();
 		}
 	});
+
+	knownBug(
+		"M-5: a new active tab does not discard a focused rename draft",
+		async () => {
+			const initial = groupFixture();
+			const { store, sent, emitState, cleanup } =
+				createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.editGroup("g1");
+				render(() => <Inspector store={store} />);
+				const input = screen.getByLabelText(
+					"Group name",
+				) as HTMLInputElement;
+				input.focus();
+				fireEvent.input(input, {
+					target: { value: "My new group" },
+				});
+
+				const nextState = cloneState(initial.state);
+				const added = withTab(nextState.windows.w1, {
+					id: "t-new",
+					tabId: 3,
+					title: "New tab",
+					url: "https://new.example",
+				});
+				nextState.windows.w1 = added.tree;
+				emitState({
+					...initial,
+					state: nextState,
+					activeTabId: added.tab.tabId,
+				});
+
+				await vi.waitFor(() =>
+					expect(store.tree()?.nodes["t-new"]).toBeDefined(),
+				);
+				expect(store.selectedId()).toBe("g1");
+				expect(input.value).toBe("My new group");
+				expect(document.activeElement).toBe(input);
+				expect(
+					sent.some((entry) => entry.command === "group:rename"),
+				).toBe(false);
+
+				fireEvent.blur(input);
+				await vi.waitFor(() => {
+					const renames = sent.filter(
+						(entry) => entry.command === "group:rename",
+					);
+					expect(renames).toHaveLength(1);
+					expect(renames[0]?.args.title).toBe("My new group");
+				});
+			} finally {
+				cleanup();
+			}
+		},
+	);
 
 	knownBug(
 		"HI-6: a rename draft survives an unrelated-tree broadcast",
@@ -2085,6 +2264,50 @@ describe("issue #6 sidebar regressions", () => {
 				name: "Find a group",
 			});
 			await vi.waitFor(() => expect(document.activeElement).toBe(input));
+		} finally {
+			cleanup();
+		}
+	});
+
+	knownBug("M-9: Enter chooses the focused Alpha/Beta option", async () => {
+		const initial = pickerFixture();
+		const { store, sent, cleanup } = createTestStore(initial);
+		try {
+			await vi.waitFor(() => expect(store.rows().length).toBe(4));
+			render(() => <TreeView store={store} />);
+			const row = document.getElementById("tn-node-t0");
+			if (!row) throw new Error("missing tab row");
+
+			const dialog = openGroupPickerAt(row);
+			const choices = [
+				...dialog.querySelectorAll<HTMLButtonElement>(
+					".tn-picker-group",
+				),
+			];
+			const alpha = choices.find((choice) =>
+				choice.textContent?.includes("Alpha"),
+			);
+			const beta = choices.find((choice) =>
+				choice.textContent?.includes("Beta"),
+			);
+			if (!alpha || !beta) throw new Error("missing Alpha or Beta");
+			expect(alpha.getAttribute("aria-selected")).toBe("true");
+
+			beta.focus();
+
+			expect(beta.getAttribute("aria-selected")).toBe("true");
+			expect(alpha.getAttribute("aria-selected")).toBe("false");
+			fireEvent.keyDown(dialog, { key: "Enter" });
+
+			expect(screen.queryByRole("dialog")).toBeNull();
+			const move = sent.find(
+				(entry) => entry.command === "node:moveToParent",
+			);
+			expect(move?.args).toMatchObject({
+				windowKey: "w1",
+				nodeId: "t0",
+				parentId: "g2",
+			});
 		} finally {
 			cleanup();
 		}

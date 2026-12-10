@@ -4,6 +4,9 @@ import { resolve } from "node:path";
 
 export default defineConfig({
 	plugins: [solid({ solid: { moduleName: "@/shared/solid-web" } })],
+	define: {
+		__DEMO_SEED__: "false",
+	},
 	resolve: {
 		alias: {
 			"@": resolve(__dirname, "src"),
@@ -17,7 +20,14 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text", "html"],
-			include: ["src/core/**", "src/background/**", "src/sidebar/**"],
+			include: [
+				"src/core/**",
+				"src/background/**",
+				"src/sidebar/**",
+				"src/search/**",
+				"src/options/**",
+				"src/shared/**",
+			],
 			exclude: ["src/**/*.d.ts", "src/sidebar/main.tsx"],
 			thresholds: {
 				lines: 70,

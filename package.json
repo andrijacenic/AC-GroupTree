@@ -1,6 +1,6 @@
 {
 	"name": "ac-grouptree",
-	"version": "1.0.2",
+	"version": "1.0.3",
 	"private": true,
 	"description": "AC-GroupTree: recursive tab groups, tags, and search for Firefox.",
 	"homepage": "https://github.com/andrijacenic/AC-GroupTree",
@@ -11,11 +11,12 @@
 	"license": "GPL-3.0-only",
 	"type": "module",
 	"scripts": {
-		"dev": "vite build --watch",
+		"dev": "vite build --watch --mode development",
 		"build": "tsc --noEmit && vite build",
 		"build:demo": "tsc --noEmit && vite build --mode demo",
-		"build:test": "vite build --mode test",
-		"package": "npm run build && web-ext build --source-dir dist --artifacts-dir artifacts --overwrite-dest",
+		"check:demo-bundle": "node scripts/check-demo-bundle.mjs",
+		"package": "npm run build && node scripts/package-extension.mjs",
+		"package:repro-check": "node scripts/check-reproducible-package.mjs",
 		"package:source": "node scripts/package-source.mjs",
 		"release:metadata": "node scripts/release-metadata.mjs",
 		"lint": "web-ext lint --source-dir dist",
@@ -27,11 +28,12 @@
 		"test:coverage": "vitest run --coverage",
 		"test:e2e": "node tests/e2e/run.mjs",
 		"test:e2e:restart": "node tests/e2e/restart.mjs",
+		"test:e2e:newtab": "node tests/e2e/newtab-inheritance.mjs",
 		"format": "prettier --write . --ignore-unknown",
 		"format:check": "prettier --check . --ignore-unknown",
 		"prepare": "git config core.hooksPath .githooks || true",
 		"install:userchrome": "node scripts/install-userchrome.mjs",
-		"verify": "npm run typecheck && npm run format:check && npm test && npm run build"
+		"verify": "npm run typecheck && npm run format:check && npm test && npm run build && npm run check:demo-bundle && npm run lint && npm run package:repro-check"
 	},
 	"dependencies": {
 		"minisearch": "^7.2.0",

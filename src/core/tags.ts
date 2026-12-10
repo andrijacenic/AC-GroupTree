@@ -342,52 +342,72 @@ function remapUrlTagBindings(
 	return { bindings: result, changed };
 }
 
+function remapWindowTags(
+	tree: WindowTree,
+	oldTag: string,
+	nextTag: string | null,
+): { tree: WindowTree; changed: boolean } {
+	const nodes: WindowTree["nodes"] = {};
+	let changed = false;
+	for (const [nodeId, node] of Object.entries(tree.nodes)) {
+		const next = replaceNodeTags(node, oldTag, nextTag);
+		nodes[nodeId] = next;
+		if (next !== node) changed = true;
+	}
+	let privateUrlTags = tree.privateUrlTags;
+	if (privateUrlTags) {
+		const remapped = remapUrlTagBindings(privateUrlTags, oldTag, nextTag);
+		if (remapped.changed) {
+			privateUrlTags = remapped.bindings;
+			changed = true;
+		}
+	}
+	if (!changed) return { tree, changed: false };
+	return {
+		tree: {
+			...tree,
+			nodes,
+			...(privateUrlTags !== tree.privateUrlTags
+				? { privateUrlTags }
+				: {}),
+			revision: tree.revision + 1,
+		},
+		changed: true,
+	};
+}
+
 export function renameTag(
 	state: AppState,
 	oldRaw: string,
 	newRaw: string,
+	windowKey?: WindowKey,
 ): AppState {
 	const oldTag = normalizeTag(oldRaw);
 	const newTag = normalizeTag(newRaw);
 	if (!oldTag || !newTag || oldTag === newTag) return state;
 
+	const scopedTree =
+		windowKey === undefined ? undefined : state.windows[windowKey];
+	if (windowKey !== undefined && scopedTree?.isPrivate) {
+		const remapped = remapWindowTags(scopedTree, oldTag, newTag);
+		if (!remapped.changed) return state;
+		return {
+			...state,
+			revision: state.revision + 1,
+			windows: { ...state.windows, [windowKey]: remapped.tree },
+		};
+	}
+
 	let changed = false;
 	let publicChanged = false;
 	const windows: AppState["windows"] = {};
 	for (const [windowKey, tree] of Object.entries(state.windows)) {
-		const nodes: WindowTree["nodes"] = {};
-		let treeChanged = false;
-		for (const [nodeId, node] of Object.entries(tree.nodes)) {
-			const next = replaceNodeTags(node, oldTag, newTag);
-			nodes[nodeId] = next;
-			if (next !== node) {
-				treeChanged = true;
-				if (!tree.isPrivate) publicChanged = true;
-			}
+		const remapped = remapWindowTags(tree, oldTag, newTag);
+		windows[windowKey] = remapped.tree;
+		if (remapped.changed) {
+			changed = true;
+			if (!tree.isPrivate) publicChanged = true;
 		}
-		let privateUrlTags = tree.privateUrlTags;
-		if (privateUrlTags) {
-			const remapped = remapUrlTagBindings(
-				privateUrlTags,
-				oldTag,
-				newTag,
-			);
-			if (remapped.changed) {
-				privateUrlTags = remapped.bindings;
-				treeChanged = true;
-			}
-		}
-		windows[windowKey] = treeChanged
-			? {
-					...tree,
-					nodes,
-					...(privateUrlTags !== tree.privateUrlTags
-						? { privateUrlTags }
-						: {}),
-					revision: tree.revision + 1,
-				}
-			: tree;
-		if (treeChanged) changed = true;
 	}
 
 	const urlTags: AppState["urlTags"] = {};
@@ -430,43 +450,37 @@ export function mergeTags(
 	state: AppState,
 	sourceRaw: string,
 	targetRaw: string,
+	windowKey?: WindowKey,
 ): AppState {
-	return renameTag(state, sourceRaw, targetRaw);
+	return renameTag(state, sourceRaw, targetRaw, windowKey);
 }
 
-export function deleteTag(state: AppState, raw: string): AppState {
+export function deleteTag(
+	state: AppState,
+	raw: string,
+	windowKey?: WindowKey,
+): AppState {
 	const tag = normalizeTag(raw);
 	if (!tag) return state;
+
+	const scopedTree =
+		windowKey === undefined ? undefined : state.windows[windowKey];
+	if (windowKey !== undefined && scopedTree?.isPrivate) {
+		const remapped = remapWindowTags(scopedTree, tag, null);
+		if (!remapped.changed) return state;
+		return {
+			...state,
+			revision: state.revision + 1,
+			windows: { ...state.windows, [windowKey]: remapped.tree },
+		};
+	}
 
 	let changed = false;
 	const windows: AppState["windows"] = {};
 	for (const [windowKey, tree] of Object.entries(state.windows)) {
-		const nodes: WindowTree["nodes"] = {};
-		let treeChanged = false;
-		for (const [nodeId, node] of Object.entries(tree.nodes)) {
-			const next = replaceNodeTags(node, tag, null);
-			nodes[nodeId] = next;
-			if (next !== node) treeChanged = true;
-		}
-		let privateUrlTags = tree.privateUrlTags;
-		if (privateUrlTags) {
-			const remapped = remapUrlTagBindings(privateUrlTags, tag, null);
-			if (remapped.changed) {
-				privateUrlTags = remapped.bindings;
-				treeChanged = true;
-			}
-		}
-		windows[windowKey] = treeChanged
-			? {
-					...tree,
-					nodes,
-					...(privateUrlTags !== tree.privateUrlTags
-						? { privateUrlTags }
-						: {}),
-					revision: tree.revision + 1,
-				}
-			: tree;
-		if (treeChanged) changed = true;
+		const remapped = remapWindowTags(tree, tag, null);
+		windows[windowKey] = remapped.tree;
+		if (remapped.changed) changed = true;
 	}
 
 	const urlTags: AppState["urlTags"] = {};

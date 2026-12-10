@@ -125,4 +125,33 @@ describe("TabContextMenu", () => {
 		fireEvent.click(screen.getByRole("menuitem", { name: "Unmute tab" }));
 		expect(store.toggleTabMuted).toHaveBeenCalledWith(mutedTab);
 	});
+
+	it("keeps Tab focus inside the open menu", () => {
+		const created = withTab(emptyTree(), {
+			id: "t1",
+			tabId: 7,
+			title: "Alpha",
+			url: "https://example.com/alpha",
+		});
+		renderMenu(created.tab, created.tree);
+
+		const items = screen.getAllByRole("menuitem");
+		const first = items[0];
+		const second = items[1];
+		const last = items[items.length - 1];
+		if (!first || !second || !last) {
+			throw new Error("Expected menu items");
+		}
+
+		expect(first).toHaveFocus();
+		fireEvent.keyDown(first, { key: "Tab" });
+		expect(second).toHaveFocus();
+		fireEvent.keyDown(second, { key: "Tab", shiftKey: true });
+		expect(first).toHaveFocus();
+		fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
+		expect(last).toHaveFocus();
+		fireEvent.keyDown(last, { key: "Tab" });
+		expect(first).toHaveFocus();
+		expect(screen.getByRole("menu")).toBeInTheDocument();
+	});
 });

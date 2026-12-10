@@ -2,6 +2,7 @@ import { createMemo } from "solid-js";
 import type { GroupNode } from "@/core/types";
 import { isGroup } from "@/core/types";
 import { getDescendantGroups } from "@/core/tree";
+import { t } from "@/shared/i18n";
 import type { SidebarStore } from "../store";
 import ContextMenu, { type ContextMenuItem } from "./ContextMenu";
 import {
@@ -42,25 +43,27 @@ export default function GroupContextMenu(props: GroupContextMenuProps) {
 		const result: ContextMenuItem[] = [
 			{
 				id: "edit",
-				label: "Edit group",
+				label: t("groupMenuEdit"),
 				icon: EditIcon,
 				run: () => props.store.editGroup(current.id),
 			},
 			{
 				id: "new-tab",
-				label: "New tab in group",
+				label: t("groupMenuNewTab"),
 				icon: NewTabIcon,
 				run: () => void props.store.createTab(current.id),
 			},
 			{
 				id: "new-subgroup",
-				label: "New subgroup",
+				label: t("groupMenuNewSubgroup"),
 				icon: FolderPlusIcon,
 				run: () => void props.store.createSubgroup(current.id),
 			},
 			{
 				id: "toggle",
-				label: current.collapsed ? "Expand group" : "Collapse group",
+				label: current.collapsed
+					? t("groupMenuExpand")
+					: t("groupMenuCollapse"),
 				icon: current.collapsed ? ChevronDownIcon : ChevronUpIcon,
 				run: () => props.store.toggleGroup(current),
 			},
@@ -68,14 +71,14 @@ export default function GroupContextMenu(props: GroupContextMenuProps) {
 		if (hasChildGroups) {
 			result.push({
 				id: "collapse-children",
-				label: "Collapse all children",
+				label: t("groupMenuCollapseChildren"),
 				icon: CollapseChildrenIcon,
 				run: () => props.store.collapseGroupChildren(current.id),
 			});
 		}
 		result.push({
 			id: "collapse-all",
-			label: "Collapse all groups",
+			label: t("groupMenuCollapseAll"),
 			icon: CollapseAllIcon,
 			run: () => props.store.collapseAllGroups(current.id),
 		});
@@ -83,8 +86,8 @@ export default function GroupContextMenu(props: GroupContextMenuProps) {
 			result.push({
 				id: "native-sync",
 				label: current.detached
-					? "Attach native sync"
-					: "Detach native sync",
+					? t("groupMenuAttachNative")
+					: t("groupMenuDetachNative"),
 				icon: current.detached ? LinkIcon : UnlinkIcon,
 				run: () => props.store.toggleGroupDetached(current),
 			});
@@ -92,14 +95,14 @@ export default function GroupContextMenu(props: GroupContextMenuProps) {
 		result.push(
 			{
 				id: "delete-keep-tabs",
-				label: "Delete group, keep tabs",
+				label: t("groupMenuDeleteKeep"),
 				icon: FolderMinusIcon,
 				separatorBefore: true,
 				run: () => props.store.requestDeleteGroup(current, false),
 			},
 			{
 				id: "delete-close-tabs",
-				label: "Delete group and close tabs",
+				label: t("groupMenuDeleteClose"),
 				icon: TrashIcon,
 				danger: true,
 				run: () => props.store.requestDeleteGroup(current, true),
@@ -110,7 +113,7 @@ export default function GroupContextMenu(props: GroupContextMenuProps) {
 
 	return (
 		<ContextMenu
-			label={`Actions for ${group().title}`}
+			label={t("groupMenuActions", [group().title])}
 			x={props.x}
 			y={props.y}
 			items={items()}

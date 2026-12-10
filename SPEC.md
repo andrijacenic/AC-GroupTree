@@ -1976,7 +1976,7 @@ The detailed test plan is in [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md). This sect
 {
 	"manifest_version": 3,
 	"name": "AC-GroupTree",
-	"version": "1.0.2",
+	"version": "1.0.3",
 	"description": "AC-GroupTree: recursive tab groups, tags, and search for Firefox.",
 	"browser_specific_settings": {
 		"gecko": {

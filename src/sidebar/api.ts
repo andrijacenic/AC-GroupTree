@@ -3,6 +3,7 @@ import type {
 	CommandName,
 	PublicState,
 } from "@/shared/messages";
+import { t } from "@/shared/i18n";
 
 /**
  * The subset of the Firefox `browser` namespace the sidebar needs. Keeping a
@@ -60,7 +61,7 @@ function normalizeResponse<T>(raw: unknown): CommandOutcome<T> {
 				error:
 					typeof record.error === "string"
 						? record.error
-						: "AC-GroupTree command failed",
+						: t("errorCommandFailed"),
 				code: typeof record.code === "string" ? record.code : undefined,
 			};
 		}
@@ -71,7 +72,7 @@ function normalizeResponse<T>(raw: unknown): CommandOutcome<T> {
 	}
 	return {
 		ok: false,
-		error: "AC-GroupTree returned an unexpected response.",
+		error: t("errorUnexpectedResponse"),
 	};
 }
 
@@ -101,7 +102,7 @@ export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
 		if (!browser) {
 			return {
 				ok: false,
-				error: "AC-GroupTree must run inside Firefox as an extension. The browser API is unavailable.",
+				error: t("errorNoBrowser"),
 			};
 		}
 		const message: CommandMessage = args
@@ -116,7 +117,7 @@ export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
 				error:
 					error instanceof Error
 						? error.message
-						: "AC-GroupTree could not reach the background page.",
+						: t("errorBackgroundUnreachable"),
 			};
 		}
 	}
@@ -133,11 +134,7 @@ export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
 
 	function closeSidebar(): Promise<void> {
 		if (!browser?.sidebarAction) {
-			return Promise.reject(
-				new Error(
-					"AC-GroupTree cannot close the Firefox sidebar here.",
-				),
-			);
+			return Promise.reject(new Error(t("errorCloseSidebar")));
 		}
 		return browser.sidebarAction.close();
 	}

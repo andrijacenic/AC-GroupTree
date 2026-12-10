@@ -16,6 +16,7 @@ export interface ExcludedTerms {
 export interface ParsedQuery {
 	raw: string;
 	text: string[];
+	phrases: string[];
 	tags: string[];
 	groups: string[];
 	urls: string[];
@@ -74,6 +75,7 @@ export function parseQuery(input: string): ParsedQuery {
 	const result: ParsedQuery = {
 		raw: input,
 		text: [],
+		phrases: [],
 		tags: [],
 		groups: [],
 		urls: [],
@@ -94,8 +96,17 @@ export function parseQuery(input: string): ParsedQuery {
 		const target = excluded ? result.exclude : result;
 		const lower = value.toLocaleLowerCase();
 		const pushText = (text: string): void => {
+			const trimmed = text.trim();
+			const quoted =
+				trimmed.length >= 2 &&
+				trimmed.startsWith('"') &&
+				trimmed.endsWith('"');
 			const normalized = unquote(text).toLocaleLowerCase();
-			if (normalized) addValue(target.text, normalized);
+			if (!normalized) return;
+			addValue(target.text, normalized);
+			if (quoted && target === result) {
+				addValue(result.phrases, normalized);
+			}
 		};
 
 		if (value.startsWith("@") && value.length > 1) {
@@ -177,7 +188,9 @@ export function isEmptyQuery(parsed: ParsedQuery): boolean {
 }
 
 export function getFreeText(parsed: ParsedQuery): string {
-	return parsed.text.join(" ");
+	return parsed.text
+		.filter((text) => !parsed.phrases.includes(text))
+		.join(" ");
 }
 
 export function querySummary(parsed: ParsedQuery): string {
