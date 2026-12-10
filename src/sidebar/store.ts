@@ -13,6 +13,7 @@ import { DEFAULT_SETTINGS, isGroup, isTab } from "@/core/types";
 import {
 	findTabByTabId,
 	getAncestorIds,
+	getDescendantGroups,
 	getGroupPathString,
 } from "@/core/tree";
 import { getUrlTagsForTree } from "@/core/tags";
@@ -462,9 +463,31 @@ export function createSidebarStore(api: SidebarApi) {
 		});
 	}
 
+	function clearPendingCollapsedToggles(nodeIds: Iterable<NodeId>): void {
+		for (const nodeId of nodeIds) {
+			pendingToggles.delete(toggleKey(nodeId, "collapsed"));
+		}
+	}
+
+	function clearAllPendingCollapsedToggles(): void {
+		for (const key of [...pendingToggles.keys()]) {
+			if (parseToggleKey(key).field === "collapsed") {
+				pendingToggles.delete(key);
+			}
+		}
+	}
+
 	function collapseGroupChildren(groupId: NodeId): void {
 		const key = windowKey();
 		if (!key) return;
+		const current = tree();
+		// The command collapses this group's descendants, not the group itself,
+		// so clear pending collapse overlays only for the groups it changes.
+		clearPendingCollapsedToggles(
+			current
+				? getDescendantGroups(current, groupId).map((group) => group.id)
+				: [],
+		);
 		void runCommand("group:collapse", {
 			windowKey: key,
 			groupId,
@@ -476,6 +499,9 @@ export function createSidebarStore(api: SidebarApi) {
 	function collapseAllGroups(groupId: NodeId): void {
 		const key = windowKey();
 		if (!key) return;
+		// A pending collapse overlay must not mask the new authoritative state
+		// for any group in the window.
+		clearAllPendingCollapsedToggles();
 		void runCommand("group:collapse", {
 			windowKey: key,
 			groupId,

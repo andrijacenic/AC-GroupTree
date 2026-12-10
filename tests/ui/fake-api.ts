@@ -15,20 +15,32 @@ export interface RecordedCommand {
 	args: Record<string, unknown>;
 }
 
-export function createFakeApi(initialState: PublicState): {
+export interface FakeApiOptions {
+	deferCommand?: (command: string, args: Record<string, unknown>) => boolean;
+}
+
+export function createFakeApi(
+	initialState: PublicState,
+	options: FakeApiOptions = {},
+): {
 	api: SidebarApi;
 	emitState: (next: PublicState) => void;
 	sent: RecordedCommand[];
 	sidebarClosed: () => boolean;
+	releaseDeferred: () => void;
 } {
 	let current = initialState;
 	let sidebarClosed = false;
 	const listeners = new Set<(state: PublicState) => void>();
 	const sent: RecordedCommand[] = [];
+	const deferred: Array<() => void> = [];
 	const api = {
 		available: true,
 		send: async (command: string, args: Record<string, unknown> = {}) => {
 			sent.push({ command, args });
+			if (options.deferCommand?.(command, args)) {
+				await new Promise<void>((resolve) => deferred.push(resolve));
+			}
 			if (command === "group:collapse") {
 				const groupId = String(args.groupId);
 				const collapsed = args.collapsed === true;
@@ -186,11 +198,17 @@ export function createFakeApi(initialState: PublicState): {
 		},
 		sent,
 		sidebarClosed: () => sidebarClosed,
+		releaseDeferred: () => {
+			for (const resolve of deferred.splice(0)) resolve();
+		},
 	};
 }
 
-export function createTestStore(initialState: PublicState) {
-	const fake = createFakeApi(initialState);
+export function createTestStore(
+	initialState: PublicState,
+	options: FakeApiOptions = {},
+) {
+	const fake = createFakeApi(initialState, options);
 	let dispose!: () => void;
 	const store = createRoot((cleanup) => {
 		dispose = cleanup;
@@ -202,6 +220,7 @@ export function createTestStore(initialState: PublicState) {
 		sent: fake.sent,
 		emitState: fake.emitState,
 		sidebarClosed: fake.sidebarClosed,
+		releaseDeferred: fake.releaseDeferred,
 		cleanup: () => {
 			stop();
 			dispose();

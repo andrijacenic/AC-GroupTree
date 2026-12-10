@@ -70,6 +70,51 @@ function pickerFixture(): PublicState {
 	};
 }
 
+function collapsedNestedFixture(): PublicState {
+	const top = withGroup(emptyTree("w1", 1), { id: "g1", title: "Work" });
+	const child = withGroup(top.tree, {
+		id: "g2",
+		title: "Child",
+		parentId: "g1",
+		collapsed: true,
+	});
+	const grandchild = withGroup(child.tree, {
+		id: "g3",
+		title: "Grandchild",
+		parentId: "g2",
+		collapsed: true,
+	});
+	const other = withGroup(grandchild.tree, { id: "g4", title: "Other" });
+	const state = createInitialState();
+	state.windows.w1 = other.tree;
+	return {
+		state,
+		windowKey: "w1",
+		windowId: 1,
+		activeTabId: null,
+	};
+}
+
+function withAllGroupsCollapsed(state: PublicState): PublicState {
+	const tree = state.state.windows.w1;
+	const nodes = { ...tree.nodes };
+	for (const [id, node] of Object.entries(nodes)) {
+		if (node.kind === "group") {
+			nodes[id] = { ...node, collapsed: true };
+		}
+	}
+	return {
+		...state,
+		state: {
+			...state.state,
+			windows: {
+				...state.state.windows,
+				w1: { ...tree, nodes },
+			},
+		},
+	};
+}
+
 function openGroupPickerAt(row: HTMLElement): HTMLElement {
 	fireEvent.contextMenu(row, { clientX: 20, clientY: 20 });
 	fireEvent.click(screen.getByRole("menuitem", { name: "Add to group" }));
@@ -1385,6 +1430,119 @@ describe("issue #6 sidebar regressions", () => {
 				expect(values).toEqual([true, false]);
 				await vi.waitFor(() => {
 					expect(store.tree()?.nodes.g1).toMatchObject({
+						collapsed: false,
+					});
+				});
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-2: collapse children clears a pending child collapse overlay",
+		async () => {
+			const initial = collapsedNestedFixture();
+			const { store, emitState, releaseDeferred, cleanup } =
+				createTestStore(initial, {
+					deferCommand: (command, args) =>
+						command === "group:collapse" &&
+						args.scope === undefined,
+				});
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				const child = store.tree()?.nodes.g2 as GroupNode;
+				expect(child.collapsed).toBe(true);
+
+				store.toggleGroup(child);
+				expect(store.tree()?.nodes.g2).toMatchObject({
+					collapsed: false,
+				});
+
+				store.collapseGroupChildren("g1");
+
+				await vi.waitFor(() => {
+					expect(store.tree()?.nodes.g2).toMatchObject({
+						collapsed: true,
+					});
+					expect(store.tree()?.nodes.g3).toMatchObject({
+						collapsed: true,
+					});
+				});
+				expect(store.tree()?.nodes.g1).toMatchObject({
+					collapsed: false,
+				});
+				expect(store.tree()?.nodes.g4).toMatchObject({
+					collapsed: false,
+				});
+
+				// Re-emitting the authoritative state must not resurrect the
+				// stale overlay.
+				emitState(initial);
+				expect(store.tree()?.nodes.g2).toMatchObject({
+					collapsed: true,
+				});
+
+				releaseDeferred();
+				await vi.waitFor(() =>
+					expect(store.tree()?.nodes.g2).toMatchObject({
+						collapsed: false,
+					}),
+				);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-2: collapse all clears pending collapse overlays for every group",
+		async () => {
+			const initial = collapsedNestedFixture();
+			const { store, emitState, releaseDeferred, cleanup } =
+				createTestStore(initial, {
+					deferCommand: (command, args) =>
+						command === "group:collapse" &&
+						args.scope === undefined,
+				});
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				const child = store.tree()?.nodes.g2 as GroupNode;
+				const grandchild = store.tree()?.nodes.g3 as GroupNode;
+
+				store.toggleGroup(child);
+				store.toggleGroup(grandchild);
+				expect(store.tree()?.nodes.g2).toMatchObject({
+					collapsed: false,
+				});
+				expect(store.tree()?.nodes.g3).toMatchObject({
+					collapsed: false,
+				});
+
+				store.collapseAllGroups("g1");
+
+				await vi.waitFor(() => {
+					for (const groupId of ["g1", "g2", "g3", "g4"]) {
+						expect(store.tree()?.nodes[groupId]).toMatchObject({
+							collapsed: true,
+						});
+					}
+				});
+
+				const authoritative = withAllGroupsCollapsed(initial);
+				emitState(authoritative);
+				for (const groupId of ["g1", "g2", "g3", "g4"]) {
+					expect(store.tree()?.nodes[groupId]).toMatchObject({
+						collapsed: true,
+					});
+				}
+
+				releaseDeferred();
+				await vi.waitFor(() => {
+					expect(store.tree()?.nodes.g2).toMatchObject({
+						collapsed: false,
+					});
+					expect(store.tree()?.nodes.g3).toMatchObject({
 						collapsed: false,
 					});
 				});
