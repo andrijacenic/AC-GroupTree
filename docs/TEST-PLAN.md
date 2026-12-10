@@ -68,7 +68,7 @@ npm run test:coverage    # Vitest with coverage
 npm run test:e2e         # Selenium end-to-end suite
 npm run build            # production build
 npm run package          # web-ext build
-npm run verify           # typecheck + format check + test + build
+npm run verify           # typecheck + format check + test + build + web-ext lint
 ```
 
 ---

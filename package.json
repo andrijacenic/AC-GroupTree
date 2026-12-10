@@ -30,7 +30,7 @@
 		"format:check": "prettier --check . --ignore-unknown",
 		"prepare": "git config core.hooksPath .githooks || true",
 		"install:userchrome": "node scripts/install-userchrome.mjs",
-		"verify": "npm run typecheck && npm run format:check && npm test && npm run build"
+		"verify": "npm run typecheck && npm run format:check && npm test && npm run build && npm run lint"
 	},
 	"dependencies": {
 		"minisearch": "^7.2.0",
