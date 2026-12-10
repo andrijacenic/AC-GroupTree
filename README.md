@@ -126,8 +126,8 @@ and keyboard shortcut.
 AC-GroupTree 1.0.0 is released on GitHub. The public addons.mozilla.org listing
 is pending review. It targets Firefox 161+ and is built with SolidJS,
 TypeScript 7, and Vite.
-`npm run verify` covers typechecking, 173 unit and integration tests, and a
-production build. GitHub Actions also runs the full Selenium suite in real
+`npm run verify` covers typechecking, the full unit and integration suite, and
+a production build. GitHub Actions also runs the full Selenium suite in real
 Firefox.
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) to build, test, or package it.

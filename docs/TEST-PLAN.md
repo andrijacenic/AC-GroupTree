@@ -10,7 +10,7 @@
 | Property testing  | fast-check                                   |
 | End-to-end        | Selenium WebDriver for Firefox + geckodriver |
 | Extension build   | Vite + `web-ext`                             |
-| CI                | GitHub Actions on Linux with xvfb            |
+| CI                | GitHub Actions on Linux                      |
 
 This plan is the detailed companion to section 17 of [SPEC.md](../SPEC.md). It covers pure unit tests, property tests, component tests, real-Firefox end-to-end tests, manual QA, accessibility, performance, and privacy.
 
@@ -56,20 +56,19 @@ The test pyramid is intentionally top-light. Most behaviour is covered by unit a
 - Firefox Developer Edition or Nightly for restart-persistence tests. Release Firefox rejects persistent unsigned installs.
 - geckodriver matching Firefox.
 - `web-ext` CLI.
-- xvfb on Linux for end-to-end tests.
 
 ### 3.2 Commands
 
 ```bash
 npm run typecheck        # tsc --noEmit
-npm run lint             # ESLint
+npm run lint             # web-ext lint
 npm test                 # Vitest unit, property, and component tests
 npm run test:watch       # Vitest watch mode
 npm run test:coverage    # Vitest with coverage
 npm run test:e2e         # Selenium end-to-end suite
 npm run build            # production build
 npm run package          # web-ext build
-npm run verify           # typecheck + lint + test + build + web-ext lint
+npm run verify           # typecheck + format check + test + build
 ```
 
 ---

@@ -49,7 +49,7 @@ and custom Firefox binary support, use `npm run start:tabstrip` instead.
 | `npm run test:watch`         | Run Vitest in watch mode                                  |
 | `npm run test:coverage`      | Run Vitest with V8 coverage                               |
 | `npm run test:e2e`           | Run the Selenium suite in real Firefox                    |
-| `npm run verify`             | Typecheck, unit tests, and production build               |
+| `npm run verify`             | Typecheck, format check, tests, and production build      |
 
 `start:tabstrip` environment options are documented in [INSTALL.md](INSTALL.md).
 
@@ -58,7 +58,7 @@ and custom Firefox binary support, use `npm run start:tabstrip` instead.
 `npm run verify` currently covers:
 
 - TypeScript 7 typechecking.
-- 173 unit and integration tests across 19 files.
+- The unit and integration test suite.
 - A production Vite build.
 
 The tests are split by responsibility:
