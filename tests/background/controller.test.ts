@@ -1102,6 +1102,88 @@ describe("ACGroupTreeController", () => {
 		expect(node?.parentId).toBe(groupId);
 	});
 
+	it("opens an external link at the root while a grouped tab is active", async () => {
+		const { api, controller } = await initializedFixture();
+		const state = await publicState(controller);
+		const tree = state.state.windows[state.windowKey];
+		const groupedTab = findTabByTabId(tree, 1);
+		if (!groupedTab) throw new Error("missing first tab");
+		await createGroupForTab(controller, state.windowKey, groupedTab.id);
+
+		const created = api.addTab({
+			windowId: 1,
+			title: "External article",
+			url: "https://external.example/article",
+			active: true,
+		});
+		await controller.refreshWindow(1);
+
+		const next = await publicState(controller);
+		const node = findTabByTabId(
+			next.state.windows[next.windowKey],
+			created.id,
+		);
+		expect(node?.parentId).toBeNull();
+	});
+
+	it("keeps an external link at the root when it starts on about:blank", async () => {
+		const { api, controller } = await initializedFixture();
+		const state = await publicState(controller);
+		const tree = state.state.windows[state.windowKey];
+		const groupedTab = findTabByTabId(tree, 1);
+		if (!groupedTab) throw new Error("missing first tab");
+		await createGroupForTab(controller, state.windowKey, groupedTab.id);
+
+		const created = api.addTab({
+			windowId: 1,
+			title: "External article",
+			url: "about:blank",
+			active: true,
+		});
+		await controller.refreshWindow(1);
+		await api.tabs.update(created.id, {
+			url: "https://external.example/article",
+		});
+		await controller.refreshWindow(1);
+
+		const next = await publicState(controller);
+		const node = findTabByTabId(
+			next.state.windows[next.windowKey],
+			created.id,
+		);
+		expect(node?.parentId).toBeNull();
+	});
+
+	it("inherits the group when a new tab page resolves from about:blank", async () => {
+		const { api, controller } = await initializedFixture();
+		const state = await publicState(controller);
+		const tree = state.state.windows[state.windowKey];
+		const groupedTab = findTabByTabId(tree, 1);
+		if (!groupedTab) throw new Error("missing first tab");
+		const groupId = await createGroupForTab(
+			controller,
+			state.windowKey,
+			groupedTab.id,
+		);
+
+		const created = api.addTab({
+			windowId: 1,
+			title: "New tab",
+			url: "about:blank",
+			active: true,
+		});
+		await controller.refreshWindow(1);
+		await api.tabs.update(created.id, { url: "about:newtab" });
+		await controller.refreshWindow(1);
+
+		const next = await publicState(controller);
+		const node = findTabByTabId(
+			next.state.windows[next.windowKey],
+			created.id,
+		);
+		expect(node?.parentId).toBe(groupId);
+	});
+
 	it("opens a new tab inside a nested group without flattening it", async () => {
 		const { api, controller } = await initializedFixture();
 		const state = await publicState(controller);

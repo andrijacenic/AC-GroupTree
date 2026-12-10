@@ -84,6 +84,11 @@ const MOVED_TAB_LIMIT = 100;
 const AUTO_BACKUP_INTERVAL_MS = 60 * 60 * 1000;
 const AUTO_BACKUP_LIMIT = 3;
 const AUTO_BACKUP_SUFFIX = ".autoBackup.";
+const BROWSER_NEW_TAB_URLS = new Set([
+	"about:newtab",
+	"about:home",
+	"about:privatebrowsing",
+]);
 const WINDOW_MUTATION_COMMANDS = new Set([
 	"group:create",
 	"group:rename",
@@ -102,6 +107,11 @@ const WINDOW_MUTATION_COMMANDS = new Set([
 interface MovedTab {
 	node: TabNode;
 	at: number;
+}
+
+interface PendingNewTabOpener {
+	openerTabId: number;
+	requiresBrowserNewTab: boolean;
 }
 
 function asArgs(message: CommandMessage): Record<string, unknown> {
@@ -196,7 +206,10 @@ export class ACGroupTreeController {
 	private searchOpenPromise: Promise<void> | null = null;
 	private readonly movedTabNodes = new Map<string, MovedTab>();
 	private readonly lastActiveTabByWindow = new Map<number, number>();
-	private readonly pendingNewTabOpeners = new Map<number, number>();
+	private readonly pendingNewTabOpeners = new Map<
+		number,
+		PendingNewTabOpener
+	>();
 	private readonly explicitNewTabIds = new Set<number>();
 	private lastAutoBackupAt = 0;
 
@@ -408,16 +421,36 @@ export class ACGroupTreeController {
 
 	private applyNewTabOpenerHints(tree: WindowTree): WindowTree {
 		let next = tree;
-		for (const [newTabId, openerTabId] of this.pendingNewTabOpeners) {
+		for (const [newTabId, hint] of this.pendingNewTabOpeners) {
 			const newTab = findTabByTabId(next, newTabId);
 			if (!newTab) continue;
-			this.pendingNewTabOpeners.delete(newTabId);
-			if (this.explicitNewTabIds.has(newTabId)) continue;
-			if (newTab.pinned || newTab.parentId !== null) continue;
-			const opener = findTabByTabId(next, openerTabId);
-			if (!opener || opener.pinned || opener.parentId === null) continue;
+			if (this.explicitNewTabIds.has(newTabId)) {
+				this.pendingNewTabOpeners.delete(newTabId);
+				continue;
+			}
+			if (newTab.pinned || newTab.parentId !== null) {
+				this.pendingNewTabOpeners.delete(newTabId);
+				continue;
+			}
+			if (hint.requiresBrowserNewTab) {
+				const url = newTab.url.trim();
+				if (url === "" || url === "about:blank") continue;
+				if (!BROWSER_NEW_TAB_URLS.has(url)) {
+					this.pendingNewTabOpeners.delete(newTabId);
+					continue;
+				}
+			}
+			const opener = findTabByTabId(next, hint.openerTabId);
+			if (!opener || opener.pinned || opener.parentId === null) {
+				this.pendingNewTabOpeners.delete(newTabId);
+				continue;
+			}
 			const group = next.nodes[opener.parentId];
-			if (!group || !isGroup(group)) continue;
+			if (!group || !isGroup(group)) {
+				this.pendingNewTabOpeners.delete(newTabId);
+				continue;
+			}
+			this.pendingNewTabOpeners.delete(newTabId);
 			if (next === tree) next = cloneWindowTree(tree);
 			moveNodeToParent(
 				next,
@@ -1556,11 +1589,22 @@ export class ACGroupTreeController {
 		}
 		if (!this.isSearchTab(tab)) {
 			// Ctrl+T has no openerTabId, so use the tab that was active
-			// before the new tab took over.
+			// before the new tab took over. External links also have no
+			// opener, but only browser new-tab pages may inherit a group.
 			const fallback = this.lastActiveTabByWindow.get(tab.windowId);
-			const opener =
-				tab.openerTabId ?? (tab.active ? fallback : undefined);
-			if (opener !== undefined && opener !== tab.id) {
+			let opener: PendingNewTabOpener | undefined;
+			if (tab.openerTabId !== undefined) {
+				opener = {
+					openerTabId: tab.openerTabId,
+					requiresBrowserNewTab: false,
+				};
+			} else if (tab.active && fallback !== undefined) {
+				opener = {
+					openerTabId: fallback,
+					requiresBrowserNewTab: true,
+				};
+			}
+			if (opener && opener.openerTabId !== tab.id) {
 				this.pendingNewTabOpeners.set(tab.id, opener);
 			}
 		}
