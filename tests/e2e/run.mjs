@@ -2135,12 +2135,16 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
           const panel =
             outer?.contentDocument?.getElementById("webext-panels-browser") ??
             outer?.contentDocument?.querySelector("browser");
+          const panelDocument = panel?.contentDocument ?? null;
           return {
             ok: true,
             currentID: window.SidebarController.currentID,
             url: panel?.currentURI?.spec ?? outer?.currentURI?.spec ?? null,
             wrapperUrl: outer?.currentURI?.spec ?? null,
-            rows: 0,
+            rows: panelDocument
+              ? panelDocument.querySelectorAll(".tn-row").length
+              : 0,
+            hasPanelDocument: !!panelDocument,
           };
         } catch (error) {
           return { ok: false, error: String(error && error.stack || error) };
@@ -2153,31 +2157,60 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 				result.checks.sidebarPanel.url.includes("sidebar.html"),
 			"The real Firefox sidebar panel did not load the AC-GroupTree document",
 		);
-		result.checks.sidebarCloseBefore = await driver.executeScript(`
-      const box = document.getElementById("sidebar-box");
-      const sidebar = [...gBrowser.tabs].find((tab) =>
-        tab.linkedBrowser.currentURI.spec.includes("/sidebar.html"),
-      );
-      if (sidebar) gBrowser.selectedTab = sidebar;
-      return {
-        currentID: window.SidebarController.currentID,
-        width: box?.getBoundingClientRect().width ?? 0,
-        checked: box?.getAttribute("checked") ?? null,
-        display: box ? getComputedStyle(box).display : null,
-        selectedSidebarTab: !!sidebar,
-      };
-    `);
 		assert(
-			result.checks.sidebarCloseBefore.selectedSidebarTab,
-			"Could not select the sidebar page tab for the close test",
+			result.checks.sidebarPanel.currentID === EXT_COMMAND,
+			`Sidebar currentID was not the AC-GroupTree command: ${JSON.stringify(result.checks.sidebarPanel)}`,
 		);
-		await driver.setContext("content");
-		const sidebarCloseButton = await driver.findElement(
-			By.css('button[aria-label="Close sidebar"]'),
+		assert(
+			result.checks.sidebarPanel.rows > 0,
+			`The real Firefox sidebar panel rendered no tree rows: ${JSON.stringify(result.checks.sidebarPanel)}`,
 		);
-		await sidebarCloseButton.click();
-		result.checks.sidebarCloseClick = { clicked: true };
-		await driver.setContext("chrome");
+		result.checks.sidebarCloseBefore = await driver.executeScript(`
+	      const box = document.getElementById("sidebar-box");
+	      const sidebar = window.SidebarController.browser;
+	      const panel =
+	        sidebar?.contentDocument?.getElementById("webext-panels-browser") ??
+	        sidebar?.contentDocument?.querySelector("browser");
+	      return {
+	        currentID: window.SidebarController.currentID,
+	        width: box?.getBoundingClientRect().width ?? 0,
+	        checked: box?.getAttribute("checked") ?? null,
+	        display: box ? getComputedStyle(box).display : null,
+	        panelUrl: panel?.currentURI?.spec ?? null,
+	        panelRows: panel?.contentDocument
+	          ? panel.contentDocument.querySelectorAll(".tn-row").length
+	          : 0,
+	      };
+	    `);
+		assert(
+			result.checks.sidebarCloseBefore.currentID === EXT_COMMAND &&
+				result.checks.sidebarCloseBefore.width > 0 &&
+				result.checks.sidebarCloseBefore.display !== "none" &&
+				result.checks.sidebarCloseBefore.checked !== null,
+			`Sidebar was not visible before the close test: ${JSON.stringify(result.checks.sidebarCloseBefore)}`,
+		);
+		result.checks.sidebarCloseClick = await driver.executeScript(`
+	      const sidebar = window.SidebarController.browser;
+	      const panel =
+	        sidebar?.contentDocument?.getElementById("webext-panels-browser") ??
+	        sidebar?.contentDocument?.querySelector("browser");
+	      const button = panel?.contentDocument?.querySelector(
+	        'button[aria-label="Close sidebar"]',
+	      );
+	      if (!button) {
+	        return {
+	          clicked: false,
+	          hasPanel: !!panel,
+	          hasButton: false,
+	        };
+	      }
+	      button.click();
+	      return { clicked: true, hasPanel: true, hasButton: true };
+	    `);
+		assert(
+			result.checks.sidebarCloseClick.clicked,
+			`Could not click the close button inside the sidebar panel: ${JSON.stringify(result.checks.sidebarCloseClick)}`,
+		);
 		result.checks.sidebarClosePanel = await waitFor(
 			driver,
 			`const box = document.getElementById("sidebar-box");
