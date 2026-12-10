@@ -61,7 +61,20 @@ export type BrowserMessageListener = (
 	sendResponse: (response?: unknown) => void,
 ) => boolean | void | Promise<unknown>;
 
+export interface BrowserStorageArea {
+	get(
+		keys?: string | string[] | Record<string, unknown> | null,
+	): Promise<Record<string, unknown>>;
+	set(items: Record<string, unknown>): Promise<void>;
+	remove(keys: string | string[]): Promise<void>;
+	clear?(): Promise<void>;
+}
+
 export interface BrowserApi {
+	storage: {
+		local: BrowserStorageArea;
+		session: BrowserStorageArea;
+	};
 	windows: {
 		getAll(options?: {
 			populate?: boolean;
@@ -185,15 +198,6 @@ export interface BrowserApi {
 		): Promise<void>;
 		getWindowValue(windowId: number, key: string): Promise<unknown>;
 		removeWindowValue(windowId: number, key: string): Promise<void>;
-	};
-	storage: {
-		local: {
-			get(
-				keys?: string | string[] | Record<string, unknown> | null,
-			): Promise<Record<string, unknown>>;
-			set(items: Record<string, unknown>): Promise<void>;
-			remove(keys: string | string[]): Promise<void>;
-		};
 	};
 	runtime: {
 		sendMessage(message: unknown): Promise<unknown>;

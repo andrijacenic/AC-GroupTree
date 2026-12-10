@@ -51,7 +51,7 @@ async function readState(
 }
 
 async function markerValue(api: FakeBrowser): Promise<unknown> {
-	const stored = await api.storage.local.get(DEMO_SEED_STORAGE_KEY);
+	const stored = await api.storage.session.get(DEMO_SEED_STORAGE_KEY);
 	return stored[DEMO_SEED_STORAGE_KEY];
 }
 
@@ -290,7 +290,7 @@ describe("seedDemoWorkspace", () => {
 		).toHaveLength(expectedGroupCount());
 	});
 
-	it("seeds only once per demo install and a second entry load is a no-op", async () => {
+	it("seeds only once per browser session and a second entry load is a no-op", async () => {
 		const { api, controller } = await initializedFixture();
 		expect(await markerValue(api)).toBeUndefined();
 
@@ -327,6 +327,22 @@ describe("seedDemoWorkspace", () => {
 		const tabs = await api.tabs.query({ windowId: 1 });
 		expect(tabs).toHaveLength(expectedTabCount());
 		expect(tabs.some((tab) => firstIds.has(tab.id))).toBe(false);
+	});
+
+	it("seeds again in a new browser session", async () => {
+		const { api, controller } = await initializedFixture();
+		// Profiles from before session-scoped seeding still carry this marker.
+		await api.storage.local.set({ [DEMO_SEED_STORAGE_KEY]: true });
+		expect(await markerValue(api)).toBeUndefined();
+		expect(await runDemoSeed(api, controller)).toBe(true);
+		expect(
+			(await api.storage.session.get(DEMO_SEED_STORAGE_KEY))[
+				DEMO_SEED_STORAGE_KEY
+			],
+		).toBe(true);
+
+		await api.storage.session.clear?.();
+		expect(await runDemoSeed(api, controller)).toBe(true);
 	});
 
 	it("never seeds when the demo build flag is off", async () => {

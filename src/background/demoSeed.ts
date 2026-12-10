@@ -327,12 +327,12 @@ export function demoSeedEnabled(
 }
 
 async function hasDemoSeedMarker(api: BrowserApi): Promise<boolean> {
-	const stored = await api.storage.local.get(DEMO_SEED_STORAGE_KEY);
+	const stored = await api.storage.session.get(DEMO_SEED_STORAGE_KEY);
 	return stored[DEMO_SEED_STORAGE_KEY] === true;
 }
 
 export async function resetDemoSeed(api: BrowserApi): Promise<void> {
-	await api.storage.local.remove(DEMO_SEED_STORAGE_KEY);
+	await api.storage.session.remove(DEMO_SEED_STORAGE_KEY);
 }
 
 export async function runDemoSeed(
@@ -342,7 +342,7 @@ export async function runDemoSeed(
 	if (await hasDemoSeedMarker(api)) return false;
 	const seeded = await seedDemoWorkspace(api, controller);
 	if (!seeded) return false;
-	await api.storage.local.set({ [DEMO_SEED_STORAGE_KEY]: true });
+	await api.storage.session.set({ [DEMO_SEED_STORAGE_KEY]: true });
 	return true;
 }
 

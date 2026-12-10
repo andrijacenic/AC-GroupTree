@@ -7,7 +7,9 @@
  * The npm script builds the demo bundle first, then web-ext installs it
  * temporarily, so the extension disappears when Firefox closes. Vertical tabs
  * are enabled by default; set VERTICAL_TABS=0 to test horizontal mode. Set
- * NATIVE_TABS=show to keep the native vertical tabs visible.
+ * NATIVE_TABS=show to keep the native vertical tabs visible. The demo seed
+ * marker lives in browser session storage, so every launch repopulates the
+ * workspace while event-page wakes in the same session stay a no-op.
  */
 
 import { spawn } from "node:child_process";
@@ -26,7 +28,14 @@ const CSS_SOURCE = path.join(
 const FIREFOX = process.env.FIREFOX_BIN ?? "/usr/bin/firefox";
 const VERTICAL_TABS = process.env.VERTICAL_TABS !== "0";
 
+function clearPreviousSession() {
+	for (const name of ["sessionstore.jsonlz4", "sessionstore-backups"]) {
+		fs.rmSync(path.join(PROFILE, name), { recursive: true, force: true });
+	}
+}
+
 fs.mkdirSync(path.join(PROFILE, "chrome"), { recursive: true });
+clearPreviousSession();
 fs.copyFileSync(CSS_SOURCE, path.join(PROFILE, "chrome", "userChrome.css"));
 fs.writeFileSync(
 	path.join(PROFILE, "user.js"),
@@ -35,6 +44,7 @@ fs.writeFileSync(
 		'user_pref("browser.shell.checkDefaultBrowser", false);',
 		'user_pref("browser.startup.page", 0);',
 		'user_pref("browser.startup.homepage", "about:blank");',
+		'user_pref("browser.sessionstore.resume_from_crash", false);',
 		'user_pref("sidebar.revamp", true);',
 		`user_pref("sidebar.verticalTabs", ${VERTICAL_TABS});`,
 		'user_pref("browser.tabs.warnOnClose", false);',

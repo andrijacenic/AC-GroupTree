@@ -82,6 +82,46 @@ function resolveMoveIndex(index: number, length: number): number {
 	return Math.min(index, length);
 }
 
+function createStorageArea(values: Map<string, unknown>) {
+	return {
+		get: async (
+			keys?: string | string[] | Record<string, unknown> | null,
+		): Promise<Record<string, unknown>> => {
+			if (keys === null || keys === undefined) {
+				return Object.fromEntries(values);
+			}
+			if (typeof keys === "string") {
+				return values.has(keys) ? { [keys]: values.get(keys) } : {};
+			}
+			if (Array.isArray(keys)) {
+				const result: Record<string, unknown> = {};
+				for (const key of keys) {
+					if (values.has(key)) result[key] = values.get(key);
+				}
+				return result;
+			}
+			const result: Record<string, unknown> = {};
+			for (const [key, fallback] of Object.entries(keys)) {
+				result[key] = values.has(key) ? values.get(key) : fallback;
+			}
+			return result;
+		},
+		set: async (items: Record<string, unknown>): Promise<void> => {
+			for (const [key, value] of Object.entries(items)) {
+				values.set(key, value);
+			}
+		},
+		remove: async (keys: string | string[]): Promise<void> => {
+			for (const key of Array.isArray(keys) ? keys : [keys]) {
+				values.delete(key);
+			}
+		},
+		clear: async (): Promise<void> => {
+			values.clear();
+		},
+	};
+}
+
 export class FakeBrowser implements BrowserApi {
 	private readonly windowsById = new Map<number, BrowserWindow>();
 	private readonly tabsById = new Map<number, BrowserTab>();
@@ -89,6 +129,7 @@ export class FakeBrowser implements BrowserApi {
 	private readonly windowValues = new Map<string, unknown>();
 	private readonly tabValues = new Map<string, unknown>();
 	private readonly storageValues = new Map<string, unknown>();
+	private readonly sessionStorageValues = new Map<string, unknown>();
 	private readonly messageListeners = new Set<BrowserMessageListener>();
 	private nextTabId = 1;
 	private nextGroupId = 1;
@@ -471,46 +512,8 @@ export class FakeBrowser implements BrowserApi {
 	};
 
 	readonly storage = {
-		local: {
-			get: async (
-				keys?: string | string[] | Record<string, unknown> | null,
-			): Promise<Record<string, unknown>> => {
-				if (keys === null || keys === undefined) {
-					return Object.fromEntries(this.storageValues);
-				}
-				if (typeof keys === "string") {
-					return this.storageValues.has(keys)
-						? { [keys]: this.storageValues.get(keys) }
-						: {};
-				}
-				if (Array.isArray(keys)) {
-					const result: Record<string, unknown> = {};
-					for (const key of keys) {
-						if (this.storageValues.has(key)) {
-							result[key] = this.storageValues.get(key);
-						}
-					}
-					return result;
-				}
-				const result: Record<string, unknown> = {};
-				for (const [key, fallback] of Object.entries(keys)) {
-					result[key] = this.storageValues.has(key)
-						? this.storageValues.get(key)
-						: fallback;
-				}
-				return result;
-			},
-			set: async (items: Record<string, unknown>): Promise<void> => {
-				for (const [key, value] of Object.entries(items)) {
-					this.storageValues.set(key, value);
-				}
-			},
-			remove: async (keys: string | string[]): Promise<void> => {
-				for (const key of Array.isArray(keys) ? keys : [keys]) {
-					this.storageValues.delete(key);
-				}
-			},
-		},
+		local: createStorageArea(this.storageValues),
+		session: createStorageArea(this.sessionStorageValues),
 	};
 
 	readonly runtime = {
