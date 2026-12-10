@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBrowser } from "@/browser/fake/FakeBrowser";
 import { ACGroupTreeController } from "@/background/controller";
+import { createInitialState, serializeState } from "@/core/persistence";
 import { findTabByTabId } from "@/core/tree";
 import { isGroup, isTab } from "@/core/types";
 import type { PublicState, SearchCommandResult } from "@/shared/messages";
+import { emptyTree, withGroup, withTab } from "../core/helpers";
 
 async function command(
 	controller: ACGroupTreeController,
@@ -67,6 +69,51 @@ describe("ACGroupTreeController", () => {
 		expect(tree.root).toHaveLength(3);
 		const stored = await api.storage.local.get("acgrouptree.state.v1");
 		expect(typeof stored["acgrouptree.state.v1"]).toBe("string");
+	});
+
+	it("backs up the raw state when a saved window is dropped", async () => {
+		const valid = withGroup(emptyTree("w1", 1), {
+			id: "g1",
+			title: "Keep me",
+		});
+		const invalid = withTab(emptyTree("w2", 2), {
+			id: "t2",
+			tabId: 2,
+		});
+		const state = createInitialState();
+		state.windows.w1 = valid.tree;
+		state.windows.w2 = invalid.tree;
+		const raw = JSON.parse(serializeState(state)) as {
+			windows: Record<string, { root: string[] }>;
+		};
+		raw.windows.w2.root = [];
+		const storedRaw = JSON.stringify(raw);
+
+		const api = new FakeBrowser();
+		await api.storage.local.set({ "acgrouptree.state.v1": storedRaw });
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			const controller = new ACGroupTreeController({
+				api,
+				refreshDelayMs: 1000,
+				persistDelayMs: 1000,
+			});
+			await controller.initialize();
+			controllers.push(controller);
+
+			const stored = await api.storage.local.get(null);
+			const backupKey = Object.keys(stored).find((key) =>
+				key.startsWith("acgrouptree.state.v1.backup."),
+			);
+			expect(backupKey).toBeDefined();
+			expect(stored[backupKey as string]).toBe(storedRaw);
+			expect(warn).toHaveBeenCalledWith(
+				expect.stringContaining("dropped invalid saved window w2"),
+				expect.any(Array),
+			);
+		} finally {
+			warn.mockRestore();
+		}
 	});
 
 	it("toggles the sidebar from the toolbar action", async () => {

@@ -126,6 +126,177 @@ describe("issue #6 core regressions", () => {
 	);
 
 	knownBug(
+		"CR-4a: delete mode removes every deleted group from nativeGroupMap",
+		() => {
+			const top = withGroup(emptyTree(), {
+				id: "g1",
+				title: "Top",
+				nativeGroupId: 20,
+			});
+			const nested = withGroup(top.tree, {
+				id: "g2",
+				title: "Nested",
+				parentId: "g1",
+				nativeGroupId: 10,
+			});
+			const tree = withTab(nested.tree, {
+				id: "t1",
+				tabId: 1,
+				parentId: "g2",
+			}).tree;
+
+			const deleted = deleteNode(tree, "g1", "delete");
+
+			expect(deleted.nativeGroupMap[10]).toBeUndefined();
+			expect(deleted.nativeGroupMap[20]).toBeUndefined();
+			expect(validateTree(deleted)).toEqual([]);
+		},
+	);
+
+	knownBug(
+		"CR-4b: deleting a group clears the splitViewId of the outside partner",
+		() => {
+			let tree = withTab(emptyTree(), {
+				id: "t1",
+				tabId: 1,
+				splitViewId: 7,
+			}).tree;
+			tree = withTab(tree, {
+				id: "t2",
+				tabId: 2,
+				splitViewId: 7,
+			}).tree;
+			const grouped = withGroup(tree, { id: "g1", title: "Grouped" });
+			const nested = withTab(grouped.tree, {
+				id: "t3",
+				tabId: 3,
+				parentId: "g1",
+			}).tree;
+			// Move t1 into the group without disturbing the pair relation.
+			const moved = {
+				...nested,
+				nodes: {
+					...nested.nodes,
+					t1: { ...nested.nodes.t1, parentId: "g1" },
+					g1: {
+						...(nested.nodes.g1 as GroupNode),
+						children: ["t3", "t1"],
+					},
+				},
+				root: nested.root.filter((id) => id !== "t1"),
+			};
+
+			const deleted = deleteNode(moved, "g1", "delete");
+			const partner = deleted.nodes.t2;
+
+			expect(
+				partner && "splitViewId" in partner
+					? partner.splitViewId
+					: "missing",
+			).toBe(null);
+			expect(validateTree(deleted)).toEqual([]);
+		},
+	);
+
+	knownBug("CR-4c: grouped split tabs keep their sibling adjacency", () => {
+		let tree = withTab(emptyTree(), {
+			id: "a",
+			tabId: 1,
+			splitViewId: 7,
+		}).tree;
+		tree = withTab(tree, {
+			id: "b",
+			tabId: 2,
+			splitViewId: 7,
+		}).tree;
+		tree = withTab(tree, { id: "c", tabId: 3 }).tree;
+
+		const result = groupTabs(tree, ["a"]);
+
+		expect(result.group.children).toEqual(["a", "b"]);
+		expect(validateTree(result.tree)).toEqual([]);
+	});
+
+	knownBug(
+		"CR-4d: invalid windows are dropped without losing tags or settings",
+		() => {
+			const valid = withGroup(emptyTree("w1", 1), {
+				id: "g1",
+				title: "Keep me",
+			});
+			const invalid = withTab(emptyTree("w2", 2), {
+				id: "t2",
+				tabId: 2,
+				title: "Orphan",
+			});
+			const state = createInitialState();
+			state.windows.w1 = valid.tree;
+			state.windows.w2 = invalid.tree;
+			state.tagRegistry.read = {
+				name: "read",
+				color: "green",
+				createdAt: 1,
+				updatedAt: 1,
+			};
+			state.urlTags["https://example.com/docs"] = {
+				tags: ["docs"],
+				updatedAt: 1,
+			};
+			state.settings.appearance.theme = "dark";
+
+			const raw = JSON.parse(serializeState(state)) as {
+				windows: Record<string, { root: string[] }>;
+			};
+			raw.windows.w2.root = [];
+
+			const restored = deserializeState(raw);
+
+			expect(restored.windows.w1?.nodes.g1).toMatchObject({
+				title: "Keep me",
+			});
+			expect(restored.windows.w2).toBeUndefined();
+			expect(restored.tagRegistry.read).toBeDefined();
+			expect(restored.urlTags["https://example.com/docs"]?.tags).toEqual([
+				"docs",
+			]);
+			expect(restored.settings.appearance.theme).toBe("dark");
+		},
+	);
+
+	knownBug("CR-4d: invalid JSON is still rejected", () => {
+		expect(() => deserializeState("{not json")).toThrow(/not valid JSON/);
+	});
+
+	knownBug("CR-4d: a newer schema is still rejected", () => {
+		const raw = JSON.parse(serializeState(createInitialState())) as Record<
+			string,
+			unknown
+		>;
+		raw.schemaVersion = 999;
+
+		expect(() => deserializeState(raw)).toThrow(/newer than supported/);
+	});
+
+	knownBug(
+		"CR-4d: a state with no recoverable windows is still rejected",
+		() => {
+			const invalid = withTab(emptyTree("w2", 2), {
+				id: "t2",
+				tabId: 2,
+			});
+			const state = createInitialState();
+			state.windows.w2 = invalid.tree;
+
+			const raw = JSON.parse(serializeState(state)) as {
+				windows: Record<string, { root: string[] }>;
+			};
+			raw.windows.w2.root = [];
+
+			expect(() => deserializeState(raw)).toThrow(/invalid/i);
+		},
+	);
+
+	knownBug(
 		"CR-5: keepVirtualGroups false reparents open tabs instead of deleting them",
 		() => {
 			const grouped = withGroup(emptyTree(), {

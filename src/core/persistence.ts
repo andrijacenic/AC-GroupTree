@@ -1,5 +1,5 @@
 import { PersistenceError } from "./errors";
-import { validateAppState } from "./invariants";
+import { validateTree } from "./invariants";
 import { normalizeSettings, validateSettings } from "./settings";
 import { normalizeTags, normalizeUrl } from "./tags";
 import { createWindowTree } from "./tree";
@@ -22,6 +22,15 @@ import {
 import { DEFAULT_SETTINGS } from "./types";
 
 type UnknownRecord = Record<string, unknown>;
+
+export interface DroppedWindowReport {
+	windowKey: WindowKey;
+	violations: string[];
+}
+
+export interface DeserializeOptions {
+	onWindowDropped?: (report: DroppedWindowReport) => void;
+}
 
 function isRecord(value: unknown): value is UnknownRecord {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -252,7 +261,10 @@ export function createInitialState(
 	};
 }
 
-export function deserializeState(raw: unknown): AppState {
+export function deserializeState(
+	raw: unknown,
+	options: DeserializeOptions = {},
+): AppState {
 	let input: unknown = raw;
 	if (typeof raw === "string") {
 		try {
@@ -275,10 +287,36 @@ export function deserializeState(raw: unknown): AppState {
 
 	const settings = normalizeSettings(input.settings);
 	const windows: AppState["windows"] = {};
+	const windowFailures: string[] = [];
+	let attemptedWindows = 0;
 	if (isRecord(input.windows)) {
 		for (const [windowKey, rawTree] of Object.entries(input.windows)) {
 			if (isRecord(rawTree) && rawTree.isPrivate === true) continue;
-			windows[windowKey] = normalizeTree(windowKey, rawTree);
+			attemptedWindows += 1;
+			try {
+				const tree = normalizeTree(windowKey, rawTree);
+				const violations = validateTree(tree);
+				if (violations.length > 0) {
+					const prefixed = violations.map(
+						(violation) => `Window ${windowKey}: ${violation}`,
+					);
+					windowFailures.push(...prefixed);
+					options.onWindowDropped?.({
+						windowKey,
+						violations: prefixed,
+					});
+					continue;
+				}
+				windows[windowKey] = tree;
+			} catch (error) {
+				const message =
+					error instanceof Error ? error.message : String(error);
+				windowFailures.push(message);
+				options.onWindowDropped?.({
+					windowKey,
+					violations: [message],
+				});
+			}
 		}
 	}
 	const tagRegistry = normalizeTagRegistry(input.tagRegistry);
@@ -295,13 +333,19 @@ export function deserializeState(raw: unknown): AppState {
 		),
 	};
 
-	const violations = [
-		...validateAppState(state),
-		...validateSettings(state.settings),
-	];
-	if (violations.length > 0) {
+	const settingsViolations = validateSettings(state.settings);
+	if (settingsViolations.length > 0) {
 		throw new PersistenceError(
-			`Saved state is invalid: ${violations.slice(0, 10).join("; ")}`,
+			`Saved state is invalid: ${settingsViolations.slice(0, 10).join("; ")}`,
+		);
+	}
+	if (
+		attemptedWindows > 0 &&
+		Object.keys(windows).length === 0 &&
+		windowFailures.length > 0
+	) {
+		throw new PersistenceError(
+			`Saved state is invalid: ${windowFailures.slice(0, 10).join("; ")}`,
 		);
 	}
 	return state;

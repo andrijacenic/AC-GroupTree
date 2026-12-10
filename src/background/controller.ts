@@ -859,7 +859,22 @@ export class ACGroupTreeController {
 			return createInitialState();
 		}
 		try {
-			return deserializeState(raw);
+			let droppedWindows = false;
+			const state = deserializeState(raw, {
+				onWindowDropped: ({ windowKey, violations }) => {
+					droppedWindows = true;
+					console.warn(
+						`[AC-GroupTree] dropped invalid saved window ${windowKey}`,
+						violations,
+					);
+				},
+			});
+			if (droppedWindows) {
+				await this.api.storage.local.set({
+					[`${this.storageKey}.backup.${Date.now()}`]: raw,
+				});
+			}
+			return state;
 		} catch (error) {
 			console.error("[AC-GroupTree] saved state is invalid", error);
 			await this.api.storage.local.set({

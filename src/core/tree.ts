@@ -441,12 +441,18 @@ export function deleteNode(
 	if (isTab(node)) {
 		detachNode(next, nodeId);
 		delete next.nodes[nodeId];
+		clearSplitViewPartners(next, [node]);
 		next.revision += 1;
 		return next;
 	}
 	const parentId = node.parentId;
 	const index = indexOfNode(next, nodeId);
 	const children = [...node.children];
+	const removedIdSet =
+		mode === "delete"
+			? new Set([nodeId, ...collectDescendantIds(next, nodeId)])
+			: new Set([nodeId]);
+	const removedNodes = [...removedIdSet].map((id) => next.nodes[id]);
 	detachNode(next, nodeId);
 	if (mode === "reparent") {
 		let insertIndex = index;
@@ -463,14 +469,50 @@ export function deleteNode(
 		}
 		delete next.nodes[nodeId];
 	} else {
-		const descendants = collectDescendantIds(next, nodeId);
-		for (const id of descendants) {
-			delete next.nodes[id];
-		}
-		delete next.nodes[nodeId];
+		for (const id of removedIdSet) delete next.nodes[id];
 	}
+	purgeNativeGroupMap(next, removedNodes);
+	clearSplitViewPartners(next, removedNodes.filter(isTab));
 	next.revision += 1;
 	return next;
+}
+
+function purgeNativeGroupMap(tree: WindowTree, removedNodes: TreeNode[]): void {
+	const removedIds = new Set(removedNodes.map((node) => node.id));
+	for (const [nativeId, treeGroupId] of Object.entries(tree.nativeGroupMap)) {
+		if (removedIds.has(treeGroupId) || !tree.nodes[treeGroupId]) {
+			delete tree.nativeGroupMap[Number(nativeId)];
+		}
+	}
+}
+
+function clearSplitViewPartners(
+	tree: WindowTree,
+	removedTabs: TabNode[],
+): void {
+	const splitViewIds = new Set(
+		removedTabs
+			.map((tab) => tab.splitViewId)
+			.filter((id): id is number => id !== null),
+	);
+	if (splitViewIds.size === 0) return;
+	for (const node of Object.values(tree.nodes)) {
+		if (
+			isTab(node) &&
+			node.splitViewId !== null &&
+			splitViewIds.has(node.splitViewId)
+		) {
+			touchNode(
+				tree,
+				node.id,
+				(current) =>
+					({
+						...current,
+						splitViewId: null,
+					}) as TabNode,
+			);
+		}
+	}
 }
 
 export function groupTabs(
@@ -482,18 +524,33 @@ export function groupTabs(
 	if (unique.length === 0) {
 		throw new InvalidTargetError("No tabs selected");
 	}
+	const selected = [...unique];
 	for (const id of unique) {
 		const node = requireNode(tree, id);
 		if (!isTab(node))
 			throw new InvalidTargetError(`Node ${id} is not a tab`);
-		if (node.pinned) throw new PinnedTabGroupedError();
+		if (node.splitViewId !== null) {
+			const partner = Object.values(tree.nodes).find(
+				(candidate): candidate is TabNode =>
+					isTab(candidate) &&
+					candidate.id !== node.id &&
+					candidate.splitViewId === node.splitViewId,
+			);
+			if (partner && !selected.includes(partner.id)) {
+				selected.push(partner.id);
+			}
+		}
+	}
+	for (const id of selected) {
+		const node = requireNode(tree, id);
+		if (isTab(node) && node.pinned) throw new PinnedTabGroupedError();
 	}
 	const parentId =
 		options.parentId !== undefined
 			? options.parentId
-			: getNearestCommonParent(tree, unique);
+			: getNearestCommonParent(tree, selected);
 	const order = flattenNodeIds(tree);
-	const ordered = unique
+	const ordered = selected
 		.slice()
 		.sort((a, b) => order.indexOf(a) - order.indexOf(b));
 	let next = tree;
