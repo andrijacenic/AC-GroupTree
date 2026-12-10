@@ -124,6 +124,7 @@ export function createSidebarStore(api: SidebarApi) {
 	let lastActiveTabId: number | null = null;
 	let boundWindowId: number | null = null;
 	let latestAuthoritative: PublicState | null = null;
+	const pendingNewTabIds = new Set<NodeId>();
 	const pendingToggles = new Map<string, boolean>();
 
 	const tree = createMemo<WindowTree | null>(() => {
@@ -300,6 +301,22 @@ export function createSidebarStore(api: SidebarApi) {
 
 	function applyPublicState(next: PublicState): boolean {
 		if (next.windowId !== boundWindowId) return false;
+		const previousTree = latestAuthoritative
+			? latestAuthoritative.state.windows[next.windowKey]
+			: undefined;
+		const nextTree = next.state.windows[next.windowKey];
+		if (previousTree && nextTree) {
+			for (const node of Object.values(nextTree.nodes)) {
+				if (isTab(node) && !previousTree.nodes[node.id]) {
+					pendingNewTabIds.add(node.id);
+				}
+			}
+			for (const id of pendingNewTabIds) {
+				if (!nextTree.nodes[id]) pendingNewTabIds.delete(id);
+			}
+		} else {
+			pendingNewTabIds.clear();
+		}
 		latestAuthoritative = next;
 		prunePendingToggles(next);
 		setPublicState(overlayPendingToggles(next));
@@ -310,6 +327,13 @@ export function createSidebarStore(api: SidebarApi) {
 			const nextTree = next.state.windows[next.windowKey];
 			return nextTree?.nodes[current] ? current : null;
 		});
+		const activeTab =
+			nextTree && next.activeTabId !== null
+				? findTabByTabId(nextTree, next.activeTabId)
+				: undefined;
+		if (activeTab && pendingNewTabIds.delete(activeTab.id)) {
+			setSelectedId(activeTab.id);
+		}
 		return true;
 	}
 

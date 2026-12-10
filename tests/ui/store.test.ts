@@ -137,6 +137,77 @@ describe("sidebar store reveal", () => {
 			cleanup();
 		}
 	});
+
+	it("selects a newly opened tab when it becomes active", async () => {
+		const initialState = scrollableTabsFixture();
+		const { store, emitState, cleanup } = createTestStore(initialState);
+		try {
+			await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+			expect(store.selectedId()).toBeNull();
+			const added = withTab(initialState.state.windows.w1, {
+				id: "t-new",
+				tabId: 13,
+				title: "New tab",
+			});
+			const nextState = {
+				...initialState,
+				state: {
+					...initialState.state,
+					windows: { ...initialState.state.windows, w1: added.tree },
+				},
+				activeTabId: added.tab.tabId,
+			};
+
+			emitState(nextState);
+
+			await vi.waitFor(() => expect(store.selectedId()).toBe("t-new"));
+		} finally {
+			cleanup();
+		}
+	});
+
+	it("selects a new tab that appears before it becomes active", async () => {
+		const initialState = scrollableTabsFixture();
+		const { store, emitState, cleanup } = createTestStore(initialState);
+		try {
+			await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+			const added = withTab(initialState.state.windows.w1, {
+				id: "t-new",
+				tabId: 13,
+				title: "New tab",
+			});
+			const withNewTab = {
+				...initialState,
+				state: {
+					...initialState.state,
+					windows: { ...initialState.state.windows, w1: added.tree },
+				},
+			};
+
+			emitState(withNewTab);
+			expect(store.selectedId()).toBeNull();
+			emitState({ ...withNewTab, activeTabId: added.tab.tabId });
+
+			await vi.waitFor(() => expect(store.selectedId()).toBe("t-new"));
+		} finally {
+			cleanup();
+		}
+	});
+
+	it("keeps a manual selection when an existing tab becomes active", async () => {
+		const initialState = scrollableTabsFixture();
+		const { store, emitState, cleanup } = createTestStore(initialState);
+		try {
+			await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+			store.select("t0");
+
+			emitState({ ...initialState, activeTabId: 2 });
+
+			expect(store.selectedId()).toBe("t0");
+		} finally {
+			cleanup();
+		}
+	});
 });
 
 describe("sidebar quick search", () => {
