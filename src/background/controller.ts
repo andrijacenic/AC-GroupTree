@@ -192,7 +192,10 @@ export class ACGroupTreeController {
 	async initialize(): Promise<void> {
 		if (this.initialized) return;
 		if (this.initPromise) return this.initPromise;
-		this.initPromise = this.doInitialize();
+		this.initPromise = this.doInitialize().catch((error) => {
+			this.initPromise = null;
+			throw error;
+		});
 		return this.initPromise;
 	}
 
@@ -1389,7 +1392,15 @@ export class ACGroupTreeController {
 		sendResponse: (response?: unknown) => void,
 	): boolean => {
 		if (!isCommandMessage(message)) return false;
-		void this.handleCommand(message).then(sendResponse);
+		void this.handleCommand(message)
+			.then(sendResponse)
+			.catch((error) => {
+				sendResponse({
+					ok: false,
+					error:
+						error instanceof Error ? error.message : String(error),
+				});
+			});
 		return true;
 	};
 

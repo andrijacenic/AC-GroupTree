@@ -65,6 +65,21 @@ function controllerFor(api: FakeBrowser): ACGroupTreeController {
 	});
 }
 
+function failStorageGets(
+	api: FakeBrowser,
+	failures: number,
+	message = "storage failure",
+): () => number {
+	const originalGet = api.storage.local.get.bind(api.storage.local);
+	let attempts = 0;
+	api.storage.local.get = async (keys) => {
+		attempts += 1;
+		if (attempts <= failures) throw new Error(message);
+		return originalGet(keys);
+	};
+	return () => attempts;
+}
+
 const controllers: ACGroupTreeController[] = [];
 
 afterEach(async () => {
@@ -334,6 +349,140 @@ describe("issue #6 background regressions", () => {
 			windowId: 1,
 		});
 		expect(response.ok).toBe(true);
+	});
+
+	it("HI-3: initialize succeeds after a transient load failure", async () => {
+		const { api } = makeWindowFixture();
+		const attempts = failStorageGets(api, 1, "transient storage failure");
+		const controller = controllerFor(api);
+		controllers.push(controller);
+
+		await expect(controller.initialize()).rejects.toThrow(
+			"transient storage failure",
+		);
+		await expect(controller.initialize()).resolves.toBeUndefined();
+		expect(attempts()).toBe(2);
+	});
+
+	it("HI-3: concurrent initialize calls share one attempt", async () => {
+		const { api } = makeWindowFixture();
+		const originalGet = api.storage.local.get.bind(api.storage.local);
+		let storageCalls = 0;
+		let started!: () => void;
+		const startedPromise = new Promise<void>((resolve) => {
+			started = resolve;
+		});
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		api.storage.local.get = async (keys) => {
+			storageCalls += 1;
+			if (storageCalls === 1) {
+				started();
+				await gate;
+			}
+			return originalGet(keys);
+		};
+		const controller = controllerFor(api);
+		controllers.push(controller);
+
+		const first = controller.initialize();
+		const second = controller.initialize();
+		await startedPromise;
+		release();
+
+		await expect(Promise.all([first, second])).resolves.toEqual([
+			undefined,
+			undefined,
+		]);
+		expect(storageCalls).toBe(1);
+	});
+
+	it("HI-3: a failed retry can itself be retried", async () => {
+		const { api } = makeWindowFixture();
+		const attempts = failStorageGets(api, 2);
+		const controller = controllerFor(api);
+		controllers.push(controller);
+
+		await expect(controller.initialize()).rejects.toThrow(
+			"storage failure",
+		);
+		await expect(controller.initialize()).rejects.toThrow(
+			"storage failure",
+		);
+		await expect(controller.initialize()).resolves.toBeUndefined();
+		expect(attempts()).toBe(3);
+	});
+
+	it("HI-3: handleMessage sends an error response when initialization fails", async () => {
+		const { api } = makeWindowFixture();
+		failStorageGets(api, 2, "initialize failed");
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		const message = {
+			type: "acgrouptree:command",
+			command: "state:get",
+			args: { windowId: 1 },
+		};
+		await expect(controller.initialize()).rejects.toThrow(
+			"initialize failed",
+		);
+
+		const failed = await api.dispatchMessage(message);
+		expect(failed.handled).toBe(true);
+		expect(failed.response).toMatchObject({
+			ok: false,
+			error: "initialize failed",
+		});
+
+		const retried = await api.dispatchMessage(message);
+		expect(retried.handled).toBe(true);
+		expect(retried.response).toMatchObject({ ok: true });
+	});
+
+	it("HI-3: retries do not duplicate event listeners", async () => {
+		const { api } = makeWindowFixture();
+		failStorageGets(api, 1);
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		expect(api.windows.onCreated.count).toBe(0);
+		expect(api.messageListenerCount).toBe(0);
+
+		await expect(controller.initialize()).rejects.toThrow(
+			"storage failure",
+		);
+		await expect(controller.initialize()).resolves.toBeUndefined();
+
+		expect(api.windows.onCreated.count).toBe(1);
+		expect(api.messageListenerCount).toBe(1);
+	});
+
+	it("HI-3: a failed initialization does not leak an unhandled rejection", async () => {
+		const { api } = makeWindowFixture();
+		failStorageGets(api, 2, "initialize failed");
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await expect(controller.initialize()).rejects.toThrow(
+			"initialize failed",
+		);
+		const unhandled: unknown[] = [];
+		const onUnhandled = (reason: unknown): void => {
+			unhandled.push(reason);
+		};
+		process.on("unhandledRejection", onUnhandled);
+		try {
+			const result = await api.dispatchMessage({
+				type: "acgrouptree:command",
+				command: "state:get",
+				args: { windowId: 1 },
+			});
+			expect(result.response).toMatchObject({ ok: false });
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		} finally {
+			process.off("unhandledRejection", onUnhandled);
+		}
+		expect(unhandled).toHaveLength(0);
 	});
 
 	it("HI-4a: native grey groups are normalized to the internal gray color", async () => {

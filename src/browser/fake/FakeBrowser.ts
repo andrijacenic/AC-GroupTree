@@ -26,6 +26,10 @@ export class FakeEvent<T extends Listener> implements BrowserEvent<T> {
 		return this.listeners.has(listener);
 	}
 
+	get count(): number {
+		return this.listeners.size;
+	}
+
 	emit(...args: Parameters<T>): void {
 		for (const listener of [...this.listeners]) {
 			listener(...args);
@@ -714,6 +718,39 @@ export class FakeBrowser implements BrowserApi {
 		for (const listener of this.messageListeners) {
 			void listener(message, sender, () => undefined);
 		}
+	}
+
+	get messageListenerCount(): number {
+		return this.messageListeners.size;
+	}
+
+	dispatchMessage(
+		message: unknown,
+		sender: BrowserMessageSender = {},
+	): Promise<{ handled: boolean; response?: unknown }> {
+		return new Promise((resolve) => {
+			let pending = false;
+			for (const listener of this.messageListeners) {
+				let handled = false;
+				let responded = false;
+				const sendResponse = (response?: unknown): void => {
+					if (responded) return;
+					responded = true;
+					resolve({ handled, response });
+				};
+				const result = listener(message, sender, sendResponse);
+				if (result === true) {
+					handled = true;
+					pending = true;
+					continue;
+				}
+				if (result !== false && result !== undefined) {
+					resolve({ handled: true, response: result });
+					return;
+				}
+			}
+			if (!pending) resolve({ handled: false });
+		});
 	}
 
 	private requireTab(tabId: number): BrowserTab {
