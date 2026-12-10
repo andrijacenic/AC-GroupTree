@@ -277,10 +277,7 @@ export default function Inspector(props: InspectorProps) {
 							}
 							aria-pressed={props.group.detached}
 							onClick={() =>
-								store.setGroupDetached(
-									props.group.id,
-									!props.group.detached,
-								)
+								store.toggleGroupDetached(props.group)
 							}
 						>
 							{props.group.detached ? (

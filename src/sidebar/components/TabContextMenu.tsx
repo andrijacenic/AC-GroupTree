@@ -39,13 +39,13 @@ export default function TabContextMenu(props: TabContextMenuProps) {
 				id: "pin",
 				label: current.pinned ? "Unpin tab" : "Pin tab",
 				icon: PinIcon,
-				run: () => props.store.setTabPinned(current, !current.pinned),
+				run: () => props.store.toggleTabPinned(current),
 			},
 			{
 				id: "mute",
 				label: current.muted ? "Unmute tab" : "Mute tab",
 				icon: current.muted ? SpeakerIcon : MutedIcon,
-				run: () => props.store.setTabMuted(current, !current.muted),
+				run: () => props.store.toggleTabMuted(current),
 			},
 		];
 		if (canGroup && inGroup) {

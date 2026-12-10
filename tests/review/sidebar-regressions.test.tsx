@@ -1207,6 +1207,187 @@ describe("issue #6 sidebar regressions", () => {
 					.filter((entry) => entry.command === "group:collapse")
 					.map((entry) => entry.args.collapsed);
 				expect(values).toEqual([true, false]);
+				await vi.waitFor(() => {
+					expect(store.tree()?.nodes.g1).toMatchObject({
+						collapsed: false,
+					});
+				});
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-2: rapid expand then collapse sends alternating values",
+		async () => {
+			const initial = pickerFixture();
+			const tree = initial.state.windows.w1;
+			const group = tree.nodes.g1 as GroupNode;
+			const collapsed: PublicState = {
+				...initial,
+				state: {
+					...initial.state,
+					windows: {
+						...initial.state.windows,
+						w1: {
+							...tree,
+							nodes: {
+								...tree.nodes,
+								g1: { ...group, collapsed: true },
+							},
+						},
+					},
+				},
+			};
+			const { store, sent, cleanup } = createTestStore(collapsed);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				const liveGroup = store.tree()?.nodes.g1 as GroupNode;
+				store.toggleGroup(liveGroup);
+				store.toggleGroup(liveGroup);
+
+				const values = sent
+					.filter((entry) => entry.command === "group:collapse")
+					.map((entry) => entry.args.collapsed);
+				expect(values).toEqual([false, true]);
+				await vi.waitFor(() => {
+					expect(store.tree()?.nodes.g1).toMatchObject({
+						collapsed: true,
+					});
+				});
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug("ME-2: double pin sends both target values", async () => {
+		const initial = tabFixture();
+		const { store, sent, cleanup } = createTestStore(initial);
+		try {
+			await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+			const tab = store.tree()?.nodes.t0 as TabNode;
+			store.toggleTabPinned(tab);
+			store.toggleTabPinned(tab);
+
+			const values = sent
+				.filter((entry) => entry.command === "tab:setPinned")
+				.map((entry) => entry.args.pinned);
+			expect(values).toEqual([true, false]);
+			await vi.waitFor(() => {
+				expect(store.tree()?.nodes.t0).toMatchObject({ pinned: false });
+			});
+		} finally {
+			cleanup();
+		}
+	});
+
+	knownBug("ME-2: double mute sends both target values", async () => {
+		const initial = tabFixture();
+		const { store, sent, cleanup } = createTestStore(initial);
+		try {
+			await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+			const tab = store.tree()?.nodes.t0 as TabNode;
+			store.toggleTabMuted(tab);
+			store.toggleTabMuted(tab);
+
+			const values = sent
+				.filter((entry) => entry.command === "tab:setMuted")
+				.map((entry) => entry.args.muted);
+			expect(values).toEqual([true, false]);
+			await vi.waitFor(() => {
+				expect(store.tree()?.nodes.t0).toMatchObject({ muted: false });
+			});
+		} finally {
+			cleanup();
+		}
+	});
+
+	knownBug("ME-2: double detach sends both target values", async () => {
+		const initial = groupFixture();
+		const { store, sent, cleanup } = createTestStore(initial);
+		try {
+			await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+			const group = store.tree()?.nodes.g1 as GroupNode;
+			store.toggleGroupDetached(group);
+			store.toggleGroupDetached(group);
+
+			const values = sent
+				.filter((entry) => entry.command === "group:setDetached")
+				.map((entry) => entry.args.detached);
+			expect(values).toEqual([true, false]);
+			await vi.waitFor(() => {
+				expect(store.tree()?.nodes.g1).toMatchObject({
+					detached: false,
+				});
+			});
+		} finally {
+			cleanup();
+		}
+	});
+
+	knownBug(
+		"ME-2: quick toggles on different nodes stay independent",
+		async () => {
+			const initial = pickerFixture();
+			const { store, sent, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				const first = store.tree()?.nodes.g1 as GroupNode;
+				const second = store.tree()?.nodes.g2 as GroupNode;
+				store.toggleGroup(first);
+				store.toggleGroup(second);
+
+				const entries = sent.filter(
+					(entry) => entry.command === "group:collapse",
+				);
+				expect(
+					entries.map((entry) => [
+						entry.args.groupId,
+						entry.args.collapsed,
+					]),
+				).toEqual([
+					["g1", true],
+					["g2", true],
+				]);
+				expect(store.tree()?.nodes.g1).toMatchObject({
+					collapsed: true,
+				});
+				expect(store.tree()?.nodes.g2).toMatchObject({
+					collapsed: true,
+				});
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-2: a stale broadcast between clicks does not repeat the target",
+		async () => {
+			const initial = groupFixture();
+			const { store, emitState, sent, cleanup } =
+				createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				const group = store.tree()?.nodes.g1 as GroupNode;
+				store.toggleGroup(group);
+				emitState(initial);
+				expect(store.tree()?.nodes.g1).toMatchObject({
+					collapsed: true,
+				});
+				store.toggleGroup(group);
+
+				const values = sent
+					.filter((entry) => entry.command === "group:collapse")
+					.map((entry) => entry.args.collapsed);
+				expect(values).toEqual([true, false]);
+				await vi.waitFor(() => {
+					expect(store.tree()?.nodes.g1).toMatchObject({
+						collapsed: false,
+					});
+				});
 			} finally {
 				cleanup();
 			}

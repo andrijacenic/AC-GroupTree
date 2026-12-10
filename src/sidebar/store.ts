@@ -35,6 +35,55 @@ export interface SidebarStats {
 	groups: number;
 }
 
+type ToggleField = "collapsed" | "detached" | "pinned" | "muted";
+
+function toggleKey(nodeId: NodeId, field: ToggleField): string {
+	return `${nodeId}:${field}`;
+}
+
+function parseToggleKey(key: string): {
+	nodeId: NodeId;
+	field: ToggleField;
+} {
+	const separator = key.lastIndexOf(":");
+	return {
+		nodeId: key.slice(0, separator),
+		field: key.slice(separator + 1) as ToggleField,
+	};
+}
+
+function toggleFieldValue(node: TreeNode, field: ToggleField): boolean | null {
+	if (isGroup(node)) {
+		if (field === "collapsed") return node.collapsed;
+		if (field === "detached") return node.detached;
+		return null;
+	}
+	if (isTab(node)) {
+		if (field === "pinned") return node.pinned;
+		if (field === "muted") return node.muted;
+		return null;
+	}
+	return null;
+}
+
+function withToggleValue(
+	node: TreeNode,
+	field: ToggleField,
+	value: boolean,
+): TreeNode {
+	if (isGroup(node)) {
+		if (field === "collapsed") return { ...node, collapsed: value };
+		if (field === "detached") return { ...node, detached: value };
+		return node;
+	}
+	if (isTab(node)) {
+		if (field === "pinned") return { ...node, pinned: value };
+		if (field === "muted") return { ...node, muted: value };
+		return node;
+	}
+	return node;
+}
+
 function extractNodeId(data: unknown): NodeId | null {
 	if (typeof data === "string") return data;
 	if (!data || typeof data !== "object") return null;
@@ -73,6 +122,8 @@ export function createSidebarStore(api: SidebarApi) {
 	);
 	let lastActiveTabId: number | null = null;
 	let boundWindowId: number | null = null;
+	let latestAuthoritative: PublicState | null = null;
+	const pendingToggles = new Map<string, boolean>();
 
 	const tree = createMemo<WindowTree | null>(() => {
 		const current = publicState();
@@ -174,9 +225,83 @@ export function createSidebarStore(api: SidebarApi) {
 		return current ? countTreeNodes(current) : { tabs: 0, groups: 0 };
 	});
 
+	function prunePendingToggles(next: PublicState): void {
+		if (pendingToggles.size === 0) return;
+		const nextTree = next.state.windows[next.windowKey];
+		for (const [key, desired] of [...pendingToggles]) {
+			const { nodeId, field } = parseToggleKey(key);
+			const node = nextTree?.nodes[nodeId];
+			if (!node || toggleFieldValue(node, field) === desired) {
+				pendingToggles.delete(key);
+			}
+		}
+	}
+
+	function overlayPendingToggles(next: PublicState): PublicState {
+		if (pendingToggles.size === 0) return next;
+		const nextTree = next.state.windows[next.windowKey];
+		if (!nextTree) return next;
+		let nodes = nextTree.nodes;
+		let changed = false;
+		for (const [key, desired] of pendingToggles) {
+			const { nodeId, field } = parseToggleKey(key);
+			const node = nodes[nodeId];
+			if (!node) continue;
+			if (toggleFieldValue(node, field) === desired) continue;
+			nodes = {
+				...nodes,
+				[nodeId]: withToggleValue(node, field, desired),
+			};
+			changed = true;
+		}
+		if (!changed) return next;
+		return {
+			...next,
+			state: {
+				...next.state,
+				windows: {
+					...next.state.windows,
+					[next.windowKey]: { ...nextTree, nodes },
+				},
+			},
+		};
+	}
+
+	function beginToggle(
+		nodeId: NodeId,
+		field: ToggleField,
+		fallback: boolean,
+	): { key: string; desired: boolean } {
+		const node = tree()?.nodes[nodeId];
+		const current = node ? toggleFieldValue(node, field) : null;
+		const key = toggleKey(nodeId, field);
+		const desired = !(pendingToggles.get(key) ?? current ?? fallback);
+		pendingToggles.set(key, desired);
+		const displayed = publicState();
+		if (displayed) setPublicState(overlayPendingToggles(displayed));
+		return { key, desired };
+	}
+
+	function finishToggle(
+		key: string,
+		command: CommandName,
+		args: Record<string, unknown>,
+	): void {
+		void runCommand(command, args).then((result) => {
+			if (result.ok) return;
+			pendingToggles.delete(key);
+			if (latestAuthoritative) {
+				setPublicState(overlayPendingToggles(latestAuthoritative));
+			}
+			void refresh();
+		});
+	}
+
 	function applyPublicState(next: PublicState): boolean {
 		if (next.windowId !== boundWindowId) return false;
-		setPublicState(next);
+		latestAuthoritative = next;
+		prunePendingToggles(next);
+		setPublicState(overlayPendingToggles(next));
 		setError(null);
 		setLoading(false);
 		setSelectedId((current) => {
@@ -329,10 +454,11 @@ export function createSidebarStore(api: SidebarApi) {
 	function toggleGroup(group: GroupNode): void {
 		const key = windowKey();
 		if (!key) return;
-		void runCommand("group:collapse", {
+		const toggle = beginToggle(group.id, "collapsed", group.collapsed);
+		finishToggle(toggle.key, "group:collapse", {
 			windowKey: key,
 			groupId: group.id,
-			collapsed: !group.collapsed,
+			collapsed: toggle.desired,
 		});
 	}
 
@@ -426,12 +552,24 @@ export function createSidebarStore(api: SidebarApi) {
 	}
 
 	function setGroupDetached(groupId: NodeId, detached: boolean): void {
+		pendingToggles.delete(toggleKey(groupId, "detached"));
 		const key = windowKey();
 		if (!key) return;
 		void runCommand("group:setDetached", {
 			windowKey: key,
 			groupId,
 			detached,
+		});
+	}
+
+	function toggleGroupDetached(group: GroupNode): void {
+		const key = windowKey();
+		if (!key) return;
+		const toggle = beginToggle(group.id, "detached", group.detached);
+		finishToggle(toggle.key, "group:setDetached", {
+			windowKey: key,
+			groupId: group.id,
+			detached: toggle.desired,
 		});
 	}
 
@@ -533,11 +671,29 @@ export function createSidebarStore(api: SidebarApi) {
 	}
 
 	function setTabPinned(tab: TabNode, pinned: boolean): void {
+		pendingToggles.delete(toggleKey(tab.id, "pinned"));
 		void runCommand("tab:setPinned", { tabId: tab.tabId, pinned });
 	}
 
+	function toggleTabPinned(tab: TabNode): void {
+		const toggle = beginToggle(tab.id, "pinned", tab.pinned);
+		finishToggle(toggle.key, "tab:setPinned", {
+			tabId: tab.tabId,
+			pinned: toggle.desired,
+		});
+	}
+
 	function setTabMuted(tab: TabNode, muted: boolean): void {
+		pendingToggles.delete(toggleKey(tab.id, "muted"));
 		void runCommand("tab:setMuted", { tabId: tab.tabId, muted });
+	}
+
+	function toggleTabMuted(tab: TabNode): void {
+		const toggle = beginToggle(tab.id, "muted", tab.muted);
+		finishToggle(toggle.key, "tab:setMuted", {
+			tabId: tab.tabId,
+			muted: toggle.desired,
+		});
 	}
 
 	async function removeTabFromGroup(tab: TabNode): Promise<boolean> {
@@ -782,6 +938,7 @@ export function createSidebarStore(api: SidebarApi) {
 		selectRelative,
 		selectEdge,
 		toggleGroup,
+		toggleGroupDetached,
 		collapseGroupChildren,
 		collapseAllGroups,
 		createGroup,
@@ -800,6 +957,8 @@ export function createSidebarStore(api: SidebarApi) {
 		closeTab,
 		setTabPinned,
 		setTabMuted,
+		toggleTabPinned,
+		toggleTabMuted,
 		removeTabFromGroup,
 		addTag,
 		removeTag,

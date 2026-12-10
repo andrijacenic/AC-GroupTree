@@ -59,6 +59,44 @@ export function createFakeApi(initialState: PublicState): {
 						windows: { ...current.state.windows, w1: tree },
 					},
 				};
+			} else if (
+				command === "tab:setPinned" ||
+				command === "tab:setMuted"
+			) {
+				const tree = cloneWindowTree(current.state.windows.w1);
+				const tabId = Number(args.tabId);
+				const pinned = command === "tab:setPinned";
+				const value = (pinned ? args.pinned : args.muted) === true;
+				for (const node of Object.values(tree.nodes)) {
+					if (node.kind !== "tab" || node.tabId !== tabId) continue;
+					tree.nodes[node.id] = pinned
+						? { ...node, pinned: value }
+						: { ...node, muted: value };
+				}
+				current = {
+					...current,
+					state: {
+						...current.state,
+						windows: { ...current.state.windows, w1: tree },
+					},
+				};
+			} else if (command === "group:setDetached") {
+				const tree = cloneWindowTree(current.state.windows.w1);
+				const groupId = String(args.groupId);
+				const group = tree.nodes[groupId];
+				if (group && group.kind === "group") {
+					tree.nodes[groupId] = {
+						...group,
+						detached: args.detached === true,
+					};
+				}
+				current = {
+					...current,
+					state: {
+						...current.state,
+						windows: { ...current.state.windows, w1: tree },
+					},
+				};
 			} else if (command === "group:create") {
 				const tree = cloneWindowTree(current.state.windows.w1);
 				const created = createTreeGroup(tree, {

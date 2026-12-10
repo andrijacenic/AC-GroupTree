@@ -11,6 +11,8 @@ function menuStore(tree: ReturnType<typeof emptyTree>): SidebarStore {
 		activateTab: vi.fn(),
 		setTabPinned: vi.fn(),
 		setTabMuted: vi.fn(),
+		toggleTabPinned: vi.fn(),
+		toggleTabMuted: vi.fn(),
 		createTab: vi.fn(),
 		openGroupPicker: vi.fn(),
 		createGroupFromTab: vi.fn(),
@@ -119,8 +121,8 @@ describe("TabContextMenu", () => {
 		).not.toBeInTheDocument();
 
 		fireEvent.click(screen.getByRole("menuitem", { name: "Unpin tab" }));
-		expect(store.setTabPinned).toHaveBeenCalledWith(mutedTab, false);
+		expect(store.toggleTabPinned).toHaveBeenCalledWith(mutedTab);
 		fireEvent.click(screen.getByRole("menuitem", { name: "Unmute tab" }));
-		expect(store.setTabMuted).toHaveBeenCalledWith(mutedTab, false);
+		expect(store.toggleTabMuted).toHaveBeenCalledWith(mutedTab);
 	});
 });

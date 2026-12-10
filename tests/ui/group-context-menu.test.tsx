@@ -14,6 +14,7 @@ function menuStore(tree: ReturnType<typeof emptyTree>) {
 		collapseGroupChildren: vi.fn(),
 		collapseAllGroups: vi.fn(),
 		setGroupDetached: vi.fn(),
+		toggleGroupDetached: vi.fn(),
 		requestDeleteGroup: vi.fn(),
 	} as unknown as SidebarStore;
 }

@@ -86,8 +86,7 @@ export default function GroupContextMenu(props: GroupContextMenuProps) {
 					? "Attach native sync"
 					: "Detach native sync",
 				icon: current.detached ? LinkIcon : UnlinkIcon,
-				run: () =>
-					props.store.setGroupDetached(current.id, !current.detached),
+				run: () => props.store.toggleGroupDetached(current),
 			});
 		}
 		result.push(
