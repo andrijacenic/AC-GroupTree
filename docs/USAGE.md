@@ -23,10 +23,9 @@ Open AC-GroupTree with any of these:
 - `Alt+Shift+T`,
 - the options page's **Open tab strip** button.
 
-The sidebar also opens once when the extension is first installed. In
-vertical-tabs mode it replaces the native vertical tab strip while open. In
-horizontal-tabs mode the panel is hidden by the userChrome block and Firefox's
-native horizontal tab bar remains.
+When open, the sidebar replaces the native vertical tab strip in
+vertical-tabs mode. In horizontal-tabs mode the panel is hidden by the
+userChrome block and Firefox's native horizontal tab bar remains.
 
 The footer's info button toggles the details panel in tab-strip mode. In normal
 sidebar mode the details panel is always visible.
