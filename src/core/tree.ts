@@ -217,14 +217,23 @@ function assertCanInsert(
 		}
 		if (isGroup(node)) {
 			const parentDepth = getDepth(tree, parentId) + 1;
-			if (
-				parentDepth + getGroupSubtreeHeight(tree, nodeId) >
-				maxGroupDepth
-			) {
-				throw new MaxGroupDepthError(maxGroupDepth);
+			const subtreeHeight = getGroupSubtreeHeight(tree, nodeId);
+			const nextBottom = parentDepth + subtreeHeight;
+			if (nextBottom > maxGroupDepth) {
+				const attached = isAttachedToParent(tree, node);
+				const currentBottom = getDepth(tree, nodeId) + subtreeHeight;
+				if (!attached || nextBottom > currentBottom) {
+					throw new MaxGroupDepthError(maxGroupDepth);
+				}
 			}
 		}
 	}
+}
+
+function isAttachedToParent(tree: WindowTree, node: TreeNode): boolean {
+	if (node.parentId === null) return tree.root.includes(node.id);
+	const parent = tree.nodes[node.parentId];
+	return isGroup(parent) && parent.children.includes(node.id);
 }
 
 function getGroupSubtreeHeight(tree: WindowTree, nodeId: NodeId): number {
@@ -310,13 +319,11 @@ export function moveNodeToParent(
 		const targetIndex = clampIndex(index, getSiblings(tree, nodeId).length);
 		if (oldIndex === targetIndex) return tree;
 		assertCanInsert(tree, nodeId, parentId, maxGroupDepth);
-		detachNode(tree, nodeId);
 		const adjusted = oldIndex < targetIndex ? targetIndex - 1 : targetIndex;
 		insertNode(tree, nodeId, parentId, adjusted, maxGroupDepth);
 		return tree;
 	}
 	assertCanInsert(tree, nodeId, parentId, maxGroupDepth);
-	detachNode(tree, nodeId);
 	insertNode(tree, nodeId, parentId, index, maxGroupDepth);
 	return tree;
 }
@@ -622,6 +629,7 @@ export function deleteNode(
 	tree: WindowTree,
 	nodeId: NodeId,
 	mode: "reparent" | "delete" = "delete",
+	maxGroupDepth = DEFAULT_MAX_GROUP_DEPTH,
 ): WindowTree {
 	const next = cloneWindowTree(tree);
 	const node = requireNode(next, nodeId);
@@ -640,22 +648,16 @@ export function deleteNode(
 			? new Set([nodeId, ...collectDescendantIds(next, nodeId)])
 			: new Set([nodeId]);
 	const removedNodes = [...removedIdSet].map((id) => next.nodes[id]);
-	detachNode(next, nodeId);
 	if (mode === "reparent") {
 		let insertIndex = index;
-		if (parentId === null) {
-			for (const childId of children) {
-				insertNode(next, childId, null, insertIndex);
-				insertIndex += 1;
-			}
-		} else {
-			for (const childId of children) {
-				insertNode(next, childId, parentId, insertIndex);
-				insertIndex += 1;
-			}
+		for (const childId of children) {
+			insertNode(next, childId, parentId, insertIndex, maxGroupDepth);
+			insertIndex += 1;
 		}
+		detachNode(next, nodeId);
 		delete next.nodes[nodeId];
 	} else {
+		detachNode(next, nodeId);
 		for (const id of removedIdSet) delete next.nodes[id];
 	}
 	purgeNativeGroupMap(next, removedNodes);

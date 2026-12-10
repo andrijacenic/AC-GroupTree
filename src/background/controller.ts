@@ -796,7 +796,8 @@ export class ACGroupTreeController {
 		tree = deleteNode(
 			cloneWindowTree(tree),
 			groupId,
-			mode === "delete" ? "delete" : "reparent",
+			mode,
+			this.state.settings.behavior.maxGroupDepth,
 		);
 		return this.finishMutation(windowKey, tree, { closedTabIds: tabIds });
 	}

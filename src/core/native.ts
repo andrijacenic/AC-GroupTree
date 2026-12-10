@@ -725,7 +725,12 @@ export function reconcileTree(
 				changed = true;
 			}
 			if (!options.keepVirtualGroups) {
-				next = deleteNode(next, node.id, "reparent");
+				next = deleteNode(
+					next,
+					node.id,
+					"reparent",
+					options.maxGroupDepth,
+				);
 				warnings.push(
 					`Native group ${nativeId} disappeared; removed its AC-GroupTree group`,
 				);
@@ -863,7 +868,13 @@ export function reconcileTree(
 				desiredParent === null
 					? next.root.length
 					: getChildren(next, desiredParent).length;
-			moveNodeToParent(next, node.id, desiredParent, index);
+			moveNodeToParent(
+				next,
+				node.id,
+				desiredParent,
+				index,
+				options.maxGroupDepth,
+			);
 			changed = true;
 		}
 	}
@@ -885,7 +896,13 @@ export function reconcileTree(
 		if (node.parentId === neighbor.tab.parentId) continue;
 		const index =
 			indexOfNode(next, neighbor.tab.id) + (neighbor.before ? 0 : 1);
-		moveNodeToParent(next, node.id, neighbor.tab.parentId, index);
+		moveNodeToParent(
+			next,
+			node.id,
+			neighbor.tab.parentId,
+			index,
+			options.maxGroupDepth,
+		);
 		changed = true;
 	}
 
