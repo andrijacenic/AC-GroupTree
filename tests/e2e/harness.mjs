@@ -106,14 +106,18 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 	);
 }
 
-export async function launchFirefox() {
+export async function launchFirefox({ restoreSession = false } = {}) {
+	const startupPage = restoreSession ? 3 : 0;
 	const options = new firefox.Options()
 		.setBinary(FIREFOX)
 		.addArguments("-headless")
 		.addArguments("-profile", PROFILE)
 		.setPreference("browser.shell.checkDefaultBrowser", false)
-		.setPreference("browser.startup.page", 0)
+		.setPreference("browser.startup.page", startupPage)
 		.setPreference("browser.startup.homepage", "about:blank")
+		.setPreference("browser.sessionstore.resume_from_crash", true)
+		.setPreference("browser.sessionstore.restore_on_demand", false)
+		.setPreference("browser.sessionstore.restore_tabs_lazily", false)
 		.setPreference("xpinstall.signatures.required", false)
 		.setPreference("extensions.autoDisableScopes", 0)
 		.setPreference("sidebar.revamp", true)

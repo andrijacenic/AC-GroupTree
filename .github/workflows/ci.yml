@@ -57,3 +57,12 @@ jobs:
                   name: e2e-result
                   path: artifacts/e2e-result.json
                   if-no-files-found: ignore
+            - run: npm run test:e2e:restart
+              env:
+                  FIREFOX_BIN: ${{ steps.firefox.outputs.firefox-path }}
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: e2e-restart-result
+                  path: artifacts/restart-result.json
+                  if-no-files-found: ignore

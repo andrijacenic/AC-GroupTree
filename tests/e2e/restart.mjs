@@ -12,11 +12,13 @@ import {
 	writeResult,
 } from "./harness.mjs";
 
-// Covers persistence across a real background reload in Firefox: install the
-// packaged extension, create a tagged group, reload it with browser.runtime.reload,
-// and read the tree back through the restarted background. A full browser process
-// restart with session restore, and the event-page onSuspend flush path, still need
-// manual verification.
+// Covers persistence across real browser restarts in Firefox. Phase one installs
+// the packaged extension, creates a tagged group around a tagged tab, and
+// reloads the background with browser.runtime.reload. Phase two stops the whole
+// browser, relaunches it against the same profile with session restore, and
+// reinstalls the extension so the persisted tree is reconciled against the
+// restored tabs. The restart assertions check that the tag stays attached to the
+// same tab by node id and URL, not only that a group survived.
 
 const result = {
 	startedAt: new Date().toISOString(),
@@ -25,6 +27,9 @@ const result = {
 	checks: {},
 	checkpoints: [],
 };
+
+const TAGGED_TAB_URL = "https://restart.example/tagged-tab";
+const TAB_TAG = "restart-tab-tag";
 
 function stateHelperScript() {
 	return `
@@ -106,12 +111,30 @@ try {
 	result.checks.created = await driver.executeScript(`
     return (async () => {
       ${stateHelperScript()}
+      const tab = await browser.tabs.create({
+        url: ${JSON.stringify(TAGGED_TAB_URL)},
+        active: false,
+      });
+      const deadline = Date.now() + 15000;
+      let tabNode = null;
+      while (Date.now() < deadline) {
+        const loaded = await readState();
+        if (loaded.ok) {
+          const tree = loaded.publicState.state.windows[loaded.publicState.windowKey];
+          tabNode =
+            Object.values(tree.nodes).find(
+              (node) => node.kind === "tab" && node.tabId === tab.id,
+            ) ?? null;
+          if (tabNode) break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      if (!tabNode) {
+        return { ok: false, error: "tagged tab never appeared in the tree" };
+      }
       const loaded = await readState();
       if (!loaded.ok) return loaded;
       const state = loaded.publicState;
-      const tree = state.state.windows[state.windowKey];
-      const tabNode = Object.values(tree.nodes).find((node) => node.kind === "tab");
-      if (!tabNode) return { ok: false, error: "no tab node to group" };
       const created = await browser.runtime.sendMessage({
         type: "acgrouptree:command",
         command: "group:create",
@@ -125,7 +148,7 @@ try {
         return { ok: false, error: created?.error ?? "group:create failed" };
       }
       const groupId = created.data.groupId;
-      const tagged = await browser.runtime.sendMessage({
+      const taggedGroup = await browser.runtime.sendMessage({
         type: "acgrouptree:command",
         command: "tag:add",
         args: {
@@ -134,8 +157,23 @@ try {
           tag: "restart-tag",
         },
       });
-      if (!tagged?.ok) {
-        return { ok: false, error: tagged?.error ?? "tag:add failed" };
+      if (!taggedGroup?.ok) {
+        return {
+          ok: false,
+          error: taggedGroup?.error ?? "group tag:add failed",
+        };
+      }
+      const taggedTab = await browser.runtime.sendMessage({
+        type: "acgrouptree:command",
+        command: "tag:add",
+        args: {
+          windowKey: state.windowKey,
+          nodeId: tabNode.id,
+          tag: ${JSON.stringify(TAB_TAG)},
+        },
+      });
+      if (!taggedTab?.ok) {
+        return { ok: false, error: taggedTab?.error ?? "tab tag:add failed" };
       }
       return {
         ok: true,
@@ -143,12 +181,14 @@ try {
         groupId,
         tabNodeId: tabNode.id,
         tabId: tabNode.tabId,
+        tabUrl: tabNode.url,
+        tabTitle: tabNode.title,
       };
     })();
   `);
 	assert(
 		result.checks.created?.ok,
-		`Could not create tagged nested group: ${JSON.stringify(result.checks.created)}`,
+		`Could not create tagged group and tab: ${JSON.stringify(result.checks.created)}`,
 	);
 	checkpoint(result, "group-created", result.checks.created);
 
@@ -193,7 +233,7 @@ try {
 	await driver.setContext("content");
 	await driver.switchTo().newWindow("tab");
 	await openExtensionPage(driver, `${result.baseURL}sidebar.html`);
-	result.checks.restored = await waitFor(
+	result.checks.reloaded = await waitFor(
 		driver,
 		`
     return (async () => {
@@ -223,29 +263,139 @@ try {
     })();
   `,
 	);
-	const restored = result.checks.restored;
+	const reloaded = result.checks.reloaded;
 	const created = result.checks.created;
 	assert(
-		restored?.ok,
-		`Could not read state after reload: ${JSON.stringify(restored)}`,
+		reloaded?.ok,
+		`Could not read state after extension reload: ${JSON.stringify(reloaded)}`,
 	);
 	assert(
-		restored.groupCount === 1,
-		`Expected exactly one Restart Group after reload, got ${JSON.stringify(restored)}`,
+		reloaded.groupCount === 1,
+		`Expected exactly one Restart Group after extension reload, got ${JSON.stringify(reloaded)}`,
 	);
 	assert(
-		restored.group.id === created.groupId,
-		`Group id changed after reload: ${JSON.stringify(restored)}`,
+		reloaded.group.id === created.groupId,
+		`Group id changed after extension reload: ${JSON.stringify(reloaded)}`,
 	);
 	assert(
-		restored.group.tags.includes("restart-tag"),
-		`Group tag did not survive reload: ${JSON.stringify(restored)}`,
+		reloaded.group.tags.includes("restart-tag"),
+		`Group tag did not survive extension reload: ${JSON.stringify(reloaded)}`,
 	);
 	assert(
-		restored.group.children.includes(created.tabNodeId),
-		`Group tab did not survive reload: ${JSON.stringify(restored)}`,
+		reloaded.group.children.includes(created.tabNodeId),
+		`Group tab did not survive extension reload: ${JSON.stringify(reloaded)}`,
 	);
-	checkpoint(result, "state-restored", restored);
+	checkpoint(result, "state-restored-after-reload", reloaded);
+
+	// Phase two: stop the entire browser and start it again with session
+	// restore. Temporary add-ons are not persisted across a process restart, so
+	// the same packaged extension is installed again against the same profile
+	// and has to reconcile storage.local with the restored tabs.
+	await driver.quit();
+	driver = null;
+	checkpoint(result, "browser-stopped");
+
+	driver = await launchFirefox({ restoreSession: true });
+	result.restartBaseURL = await installExtension(driver);
+	checkpoint(result, "reinstalled", result.restartBaseURL);
+
+	await driver.setContext("content");
+	await driver.switchTo().newWindow("tab");
+	await openExtensionPage(driver, `${result.restartBaseURL}sidebar.html`);
+	result.checks.restarted = await waitFor(
+		driver,
+		`
+    return (async () => {
+      const windows = await browser.windows.getAll({ windowTypes: ["normal"] });
+      const found = [];
+      for (const win of windows) {
+        const response = await browser.runtime.sendMessage({
+          type: "acgrouptree:command",
+          command: "state:get",
+          args: { windowId: win.id },
+        });
+        if (!response?.ok || !response.publicState) continue;
+        const state = response.publicState;
+        const tree = state.state.windows[state.windowKey];
+        if (!tree) continue;
+        const nodes = Object.values(tree.nodes);
+        const groups = nodes.filter(
+          (node) => node.kind === "group" && node.title === "Restart Group",
+        );
+        const taggedTabs = nodes.filter(
+          (node) =>
+            node.kind === "tab" &&
+            Array.isArray(node.tags) &&
+            node.tags.includes(${JSON.stringify(TAB_TAG)}),
+        );
+        if (groups.length === 0 && taggedTabs.length === 0) continue;
+        found.push({
+          windowId: win.id,
+          windowKey: state.windowKey,
+          groupCount: groups.length,
+          group: groups[0]
+            ? {
+                id: groups[0].id,
+                tags: groups[0].tags,
+                children: groups[0].children,
+              }
+            : null,
+          taggedTabs: taggedTabs.map((node) => ({
+            id: node.id,
+            tabId: node.tabId,
+            url: node.url,
+            title: node.title,
+            tags: node.tags,
+          })),
+          nodeCount: nodes.length,
+        });
+      }
+      return found.length > 0 ? found : false;
+    })();
+  `,
+		45000,
+	);
+	const restartWindows = Array.isArray(result.checks.restarted)
+		? result.checks.restarted
+		: [];
+	const restartGroup = restartWindows.find((entry) => entry.group)?.group;
+	const taggedTabs = restartWindows.flatMap((entry) => entry.taggedTabs);
+	assert(
+		restartGroup !== undefined,
+		`Restart Group did not survive the browser restart: ${JSON.stringify(result.checks.restarted)}`,
+	);
+	assert(
+		taggedTabs.length === 1,
+		`Expected exactly one tab carrying ${TAB_TAG} after restart, got ${JSON.stringify(taggedTabs)}`,
+	);
+	const restoredTab = taggedTabs[0];
+	assert(
+		restoredTab.url === TAGGED_TAB_URL,
+		`Tag moved to a different tab after restart: ${JSON.stringify({ expected: TAGGED_TAB_URL, restoredTab })}`,
+	);
+	assert(
+		restoredTab.id === created.tabNodeId,
+		`Tab node id changed after restart: ${JSON.stringify({ expected: created.tabNodeId, restoredTab })}`,
+	);
+	assert(
+		restartGroup.id === created.groupId,
+		`Group id changed after restart: ${JSON.stringify(restartGroup)}`,
+	);
+	assert(
+		restartGroup.tags.includes("restart-tag"),
+		`Group tag did not survive the browser restart: ${JSON.stringify(restartGroup)}`,
+	);
+	assert(
+		restartGroup.children.includes(created.tabNodeId),
+		`Group tab did not survive the browser restart: ${JSON.stringify(restartGroup)}`,
+	);
+	result.checks.tabIdChanged = restoredTab.tabId !== created.tabId;
+	checkpoint(result, "state-restored-after-restart", {
+		group: restartGroup,
+		restoredTab,
+		beforeTabId: created.tabId,
+		afterTabId: restoredTab.tabId,
+	});
 
 	result.ok = true;
 } catch (error) {
