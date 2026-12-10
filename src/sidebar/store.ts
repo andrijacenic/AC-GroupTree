@@ -348,11 +348,16 @@ export function createSidebarStore(api: SidebarApi) {
 		if (
 			activeTab &&
 			pendingNewTabIds.delete(activeTab.id) &&
+			!detailsOpen() &&
 			!inspectorOwnsEditableFocus()
 		) {
 			setSelectedId(activeTab.id);
 		}
 		return true;
+	}
+
+	function clearPendingNewTabIds(): void {
+		pendingNewTabIds.clear();
 	}
 
 	async function refresh(): Promise<void> {
@@ -405,11 +410,13 @@ export function createSidebarStore(api: SidebarApi) {
 	}
 
 	function select(nodeId: NodeId | null): void {
+		clearPendingNewTabIds();
 		if (nodeId === null) setDetailsOpen(false);
 		setSelectedId(nodeId);
 	}
 
 	function selectRelative(delta: number): void {
+		clearPendingNewTabIds();
 		const currentRows = rows();
 		if (currentRows.length === 0) return;
 		const current = selectedId();
@@ -483,6 +490,7 @@ export function createSidebarStore(api: SidebarApi) {
 	}
 
 	function selectEdge(edge: "first" | "last"): void {
+		clearPendingNewTabIds();
 		const currentRows = rows();
 		if (currentRows.length === 0) return;
 		const row =
@@ -677,6 +685,7 @@ export function createSidebarStore(api: SidebarApi) {
 	function editGroup(groupId: NodeId): void {
 		const group = tree()?.nodes[groupId];
 		if (!group || !isGroup(group)) return;
+		clearPendingNewTabIds();
 		setDetailsOpen(true);
 		setSelectedId(groupId);
 		setPendingRenameId(groupId);
@@ -722,6 +731,7 @@ export function createSidebarStore(api: SidebarApi) {
 	}
 
 	function editTab(tab: TabNode): void {
+		clearPendingNewTabIds();
 		setDetailsOpen(true);
 		setSelectedId(tab.id);
 		setScrollTarget({ nodeId: tab.id, focus: false });

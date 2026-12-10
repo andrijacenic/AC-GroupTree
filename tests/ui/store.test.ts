@@ -208,6 +208,74 @@ describe("sidebar store reveal", () => {
 			cleanup();
 		}
 	});
+
+	it("does not steer a manual selection to an older pending new tab", async () => {
+		const initialState = scrollableTabsFixture();
+		const { store, emitState, cleanup } = createTestStore(initialState);
+		try {
+			await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+			const added = withTab(initialState.state.windows.w1, {
+				id: "t-bg",
+				tabId: 20,
+				title: "Background tab",
+			});
+			const withNewTab = {
+				...initialState,
+				state: {
+					...initialState.state,
+					windows: { ...initialState.state.windows, w1: added.tree },
+				},
+			};
+			emitState(withNewTab);
+			await vi.waitFor(() =>
+				expect(store.tree()?.nodes["t-bg"]).toBeDefined(),
+			);
+
+			store.select("t0");
+			emitState({ ...withNewTab, activeTabId: 20 });
+
+			expect(store.selectedId()).toBe("t0");
+		} finally {
+			cleanup();
+		}
+	});
+
+	it("does not auto-select a pending new tab while details are open", async () => {
+		const initialState = scrollableTabsFixture();
+		const { store, emitState, cleanup } = createTestStore(initialState);
+		try {
+			await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+			const tab = store.tree()?.nodes.t0;
+			if (!tab || tab.kind !== "tab") throw new Error("missing tab");
+			store.editTab(tab);
+			expect(store.detailsOpen()).toBe(true);
+
+			const added = withTab(initialState.state.windows.w1, {
+				id: "t-bg",
+				tabId: 20,
+				title: "Background tab",
+			});
+			emitState({
+				...initialState,
+				state: {
+					...initialState.state,
+					windows: { ...initialState.state.windows, w1: added.tree },
+				},
+			});
+			emitState({
+				...initialState,
+				state: {
+					...initialState.state,
+					windows: { ...initialState.state.windows, w1: added.tree },
+				},
+				activeTabId: 20,
+			});
+
+			expect(store.selectedId()).toBe("t0");
+		} finally {
+			cleanup();
+		}
+	});
 });
 
 describe("sidebar quick search", () => {
