@@ -37,6 +37,12 @@ function normalizeQuery(value: string): string {
 	return value.trim() || "is:tab";
 }
 
+function scopeLabel(scope: "window" | "all-windows"): string {
+	return scope === "window"
+		? "Search open tabs in this window"
+		: "Search open tabs across windows";
+}
+
 function ResultFavicon(props: { url: string }) {
 	const [failed, setFailed] = createSignal(false);
 	return (
@@ -67,6 +73,9 @@ function QuickSearch() {
 	const [settledQuery, setSettledQuery] = createSignal<string | null>(null);
 	const [error, setError] = createSignal<string | null>(null);
 	const [activating, setActivating] = createSignal(false);
+	const [activeScope, setActiveScope] = createSignal<
+		"window" | "all-windows"
+	>("window");
 	let input: HTMLInputElement | undefined;
 	let searchTimer: number | undefined;
 	let requestSequence = 0;
@@ -139,7 +148,6 @@ function QuickSearch() {
 		const normalized = normalizeQuery(text);
 		const outcome = await api.send<SearchCommandResult>("search", {
 			query: normalized,
-			scope: "all-windows",
 		});
 		if (sequence !== requestSequence) return;
 		setLoading(false);
@@ -151,6 +159,7 @@ function QuickSearch() {
 			return;
 		}
 		const data = outcome.data;
+		if (!Array.isArray(data) && data?.scope) setActiveScope(data.scope);
 		const matches = Array.isArray(data) ? data : (data?.results ?? []);
 		setResults(matches.filter(isTabResult));
 		if (preserveSelection) {
@@ -258,8 +267,8 @@ function QuickSearch() {
 					}}
 					type="search"
 					class="qs-input"
-					placeholder="Search open tabs across windows"
-					aria-label="Search open tabs across windows"
+					placeholder={scopeLabel(activeScope())}
+					aria-label={scopeLabel(activeScope())}
 					autocomplete="off"
 					spellcheck={false}
 					value={query()}
