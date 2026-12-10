@@ -1834,3 +1834,96 @@ describe("issue #6 background regressions", () => {
 		]);
 	});
 });
+
+describe("review H-1 native projection serialization", () => {
+	it("does not duplicate a group when refresh is parked in tabs.group", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		const first = api.addTab({
+			windowId: 1,
+			title: "One",
+			url: "https://example.com/one",
+		});
+		const second = api.addTab({
+			windowId: 1,
+			title: "Two",
+			url: "https://example.com/two",
+		});
+		const third = api.addTab({
+			windowId: 1,
+			title: "Three",
+			url: "https://example.com/three",
+		});
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const before = await publicState(controller);
+		const windowKey = before.windowKey;
+		const tree = before.state.windows[windowKey];
+		const firstNode = findTabByTabId(tree, first.id);
+		const secondNode = findTabByTabId(tree, second.id);
+		const thirdNode = findTabByTabId(tree, third.id);
+		if (!firstNode || !secondNode || !thirdNode) {
+			throw new Error("missing tab nodes");
+		}
+
+		const originalGroup = api.tabs.group.bind(api.tabs);
+		let failNext = true;
+		api.tabs.group = async (options) => {
+			if (failNext) {
+				failNext = false;
+				throw new Error("native group refused");
+			}
+			return originalGroup(options);
+		};
+		const createdA = await command(controller, "group:create", {
+			windowKey,
+			tabIds: [firstNode.id, secondNode.id],
+			title: "Group A",
+		});
+		expect(createdA.ok).toBe(true);
+
+		const gate = makeGate();
+		let armed = true;
+		api.tabs.group = async (options) => {
+			if (armed) {
+				armed = false;
+				gate.signal();
+				await gate.promise;
+			}
+			return originalGroup(options);
+		};
+		const refresh = controller.refreshWindow(1);
+		await gate.started;
+
+		const createdBPromise = command(controller, "group:create", {
+			windowKey,
+			tabIds: [thirdNode.id],
+			title: "Group B",
+		});
+		// Commands must queue behind the in-flight refresh instead of mutating
+		// the same window's native groups concurrently.
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		gate.release();
+		const createdB = await createdBPromise;
+		expect(createdB.ok).toBe(true);
+		await refresh;
+		await controller.refreshWindow(1);
+		await controller.refreshWindow(1);
+		await controller.flush();
+
+		const nativeGroups = await api.tabGroups.query({ windowId: 1 });
+		const titles = nativeGroups.map((group) => group.title);
+		expect(titles.filter((title) => title === "Group A")).toHaveLength(1);
+		expect(titles.filter((title) => title === "Group B")).toHaveLength(1);
+
+		const after = await publicState(controller);
+		const afterTree = after.state.windows[after.windowKey];
+		const nativeIds = Object.values(afterTree.nodes)
+			.filter(isGroup)
+			.map((group) => group.nativeGroupId)
+			.filter((id): id is number => id !== null);
+		expect(new Set(nativeIds).size).toBe(nativeIds.length);
+	});
+});

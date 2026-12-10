@@ -316,80 +316,9 @@ export class ACGroupTreeController {
 			const window = await this.api.windows.get(windowId);
 			if (window.type !== "normal") return;
 			const windowKey = await this.ensureWindowKey(window);
-			const snapshot = this.withoutQuickSearchTabs(
-				await attachTabStableIds(
-					this.api,
-					await takeNativeSnapshot(this.api, windowId),
-				),
+			await this.withWindowMutation(windowKey, () =>
+				this.refreshWindowLocked(window, windowKey, options),
 			);
-			const activeTab = snapshot.tabs.find((tab) => tab.active);
-			if (activeTab) {
-				this.lastActiveTabByWindow.set(windowId, activeTab.id);
-			}
-			const carried = await this.applyMovedTabNodes(windowKey, snapshot);
-			const existing = this.state.windows[windowKey];
-			const previousTabs = new Map<NodeId, TabNode>();
-			if (existing) {
-				for (const node of Object.values(existing.nodes)) {
-					if (isTab(node)) previousTabs.set(node.id, node);
-				}
-			}
-			const result = existing
-				? reconcileTree(existing, snapshot, this.reconcileOptions())
-				: hydrateTreeFromNative(windowKey, snapshot, window.incognito);
-			const merged = this.mergeCarriedTabNodes(result.tree, carried);
-			const restored = this.applyTombstones(
-				windowKey,
-				merged,
-				previousTabs,
-				result.removedTabIds,
-				result.addedTabIds,
-			);
-			let tree =
-				existing &&
-				!result.changed &&
-				restored === merged &&
-				merged === result.tree
-					? existing
-					: restored;
-			if (this.state.windows[windowKey] !== existing) {
-				this.pendingWindows.add(windowId);
-				return;
-			}
-			tree = this.applyNewTabOpenerHints(tree);
-			tree.windowId = windowId;
-			tree.isPrivate = window.incognito;
-			if (result.warnings.length > 0) {
-				console.warn(
-					"[AC-GroupTree] reconcile warnings",
-					result.warnings,
-				);
-			}
-			this.state = {
-				...this.state,
-				revision: this.state.revision + 1,
-				windows: { ...this.state.windows, [windowKey]: tree },
-			};
-			if (this.state.settings.behavior.syncNativeGroups) {
-				const synced = await this.projectAndReconcile(
-					tree,
-					windowId,
-					true,
-				);
-				if (this.state.windows[windowKey] !== tree) {
-					this.pendingWindows.add(windowId);
-					return;
-				}
-				tree = synced;
-				this.state.windows[windowKey] = tree;
-			}
-			await this.persistTabStableIds(tree, snapshot);
-			if (options.persist !== false) this.schedulePersist();
-			if (options.broadcast !== false) {
-				await this.broadcast(
-					await this.buildPublicState(windowKey, windowId),
-				);
-			}
 		} catch (error) {
 			const message =
 				error instanceof Error ? error.message : String(error);
@@ -403,6 +332,81 @@ export class ACGroupTreeController {
 			if (this.pendingWindows.delete(windowId)) {
 				this.scheduleRefresh(windowId, 0);
 			}
+		}
+	}
+
+	private async refreshWindowLocked(
+		window: BrowserWindow,
+		windowKey: WindowKey,
+		options: { broadcast?: boolean; persist?: boolean },
+	): Promise<void> {
+		const windowId = window.id;
+		const snapshot = this.withoutQuickSearchTabs(
+			await attachTabStableIds(
+				this.api,
+				await takeNativeSnapshot(this.api, windowId),
+			),
+		);
+		const activeTab = snapshot.tabs.find((tab) => tab.active);
+		if (activeTab) {
+			this.lastActiveTabByWindow.set(windowId, activeTab.id);
+		}
+		const carried = await this.applyMovedTabNodes(windowKey, snapshot);
+		const existing = this.state.windows[windowKey];
+		const previousTabs = new Map<NodeId, TabNode>();
+		if (existing) {
+			for (const node of Object.values(existing.nodes)) {
+				if (isTab(node)) previousTabs.set(node.id, node);
+			}
+		}
+		const result = existing
+			? reconcileTree(existing, snapshot, this.reconcileOptions())
+			: hydrateTreeFromNative(windowKey, snapshot, window.incognito);
+		const merged = this.mergeCarriedTabNodes(result.tree, carried);
+		const restored = this.applyTombstones(
+			windowKey,
+			merged,
+			previousTabs,
+			result.removedTabIds,
+			result.addedTabIds,
+		);
+		let tree =
+			existing &&
+			!result.changed &&
+			restored === merged &&
+			merged === result.tree
+				? existing
+				: restored;
+		if (this.state.windows[windowKey] !== existing) {
+			this.pendingWindows.add(windowId);
+			return;
+		}
+		tree = this.applyNewTabOpenerHints(tree);
+		tree.windowId = windowId;
+		tree.isPrivate = window.incognito;
+		if (result.warnings.length > 0) {
+			console.warn("[AC-GroupTree] reconcile warnings", result.warnings);
+		}
+		this.state = {
+			...this.state,
+			revision: this.state.revision + 1,
+			windows: { ...this.state.windows, [windowKey]: tree },
+		};
+		if (this.state.settings.behavior.syncNativeGroups) {
+			const synced = await this.projectAndReconcile(tree, windowId, true);
+			if (this.state.windows[windowKey] !== tree) {
+				this.pendingWindows.add(windowId);
+				return;
+			}
+			tree = synced;
+			this.state.windows[windowKey] = tree;
+		}
+		await this.persistTabStableIds(tree, snapshot);
+		if (options.persist !== false) this.schedulePersist();
+		if (options.broadcast !== false) {
+			await this.broadcast(
+				await this.buildPublicState(windowKey, windowId),
+			);
 		}
 	}
 
@@ -979,12 +983,18 @@ export class ACGroupTreeController {
 			throw new CommandError('Missing boolean argument "pinned"');
 		}
 		const tab = await this.api.tabs.get(tabId);
-		await this.api.tabs.update(tabId, { pinned });
-		await this.refreshWindow(tab.windowId, { broadcast: false });
-		return {
-			ok: true,
-			publicState: await this.resolvePublicState(tab.windowId),
-		};
+		const window = await this.api.windows.get(tab.windowId);
+		const windowKey = await this.ensureWindowKey(window);
+		return this.withWindowMutation(windowKey, async () => {
+			await this.api.tabs.update(tabId, { pinned });
+			await this.refreshWindowLocked(window, windowKey, {
+				broadcast: false,
+			});
+			return {
+				ok: true,
+				publicState: await this.resolvePublicState(tab.windowId),
+			};
+		});
 	}
 
 	private async commandSetTabMuted(
@@ -996,12 +1006,18 @@ export class ACGroupTreeController {
 			throw new CommandError('Missing boolean argument "muted"');
 		}
 		const tab = await this.api.tabs.get(tabId);
-		await this.api.tabs.update(tabId, { muted });
-		await this.refreshWindow(tab.windowId, { broadcast: false });
-		return {
-			ok: true,
-			publicState: await this.resolvePublicState(tab.windowId),
-		};
+		const window = await this.api.windows.get(tab.windowId);
+		const windowKey = await this.ensureWindowKey(window);
+		return this.withWindowMutation(windowKey, async () => {
+			await this.api.tabs.update(tabId, { muted });
+			await this.refreshWindowLocked(window, windowKey, {
+				broadcast: false,
+			});
+			return {
+				ok: true,
+				publicState: await this.resolvePublicState(tab.windowId),
+			};
+		});
 	}
 
 	private async commandCreateTab(
@@ -1104,7 +1120,9 @@ export class ACGroupTreeController {
 		this.schedulePersist();
 		if (settings.behavior.syncNativeGroups) {
 			for (const windowKey of Object.keys(this.state.windows)) {
-				await this.syncAfterTreeChange(windowKey);
+				await this.withWindowMutation(windowKey, () =>
+					this.syncAfterTreeChangeLocked(windowKey),
+				);
 			}
 		}
 		const windowKey = await this.currentWindowKey();
@@ -1160,7 +1178,7 @@ export class ACGroupTreeController {
 			windows: { ...this.state.windows, [windowKey]: tree },
 		};
 		this.schedulePersist();
-		await this.syncAfterTreeChange(windowKey);
+		await this.syncAfterTreeChangeLocked(windowKey);
 		const publicState = await this.buildPublicStateForKey(windowKey);
 		await this.broadcast(publicState);
 		return { ok: true, data, publicState };
@@ -1175,7 +1193,9 @@ export class ACGroupTreeController {
 		return { ok: true, publicState };
 	}
 
-	private async syncAfterTreeChange(windowKey: WindowKey): Promise<void> {
+	private async syncAfterTreeChangeLocked(
+		windowKey: WindowKey,
+	): Promise<void> {
 		const tree = this.state.windows[windowKey];
 		if (!tree || tree.windowId < 0) return;
 		if (!this.state.settings.behavior.syncNativeGroups) return;

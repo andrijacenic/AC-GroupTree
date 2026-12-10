@@ -736,14 +736,17 @@ describe("ACGroupTreeController", () => {
 			expect(groupQueries).toBeGreaterThanOrEqual(2);
 		});
 
-		const tagged = await command(controller, "tag:add", {
+		const taggedPromise = command(controller, "tag:add", {
 			windowKey: before.windowKey,
 			nodeId: tab.id,
 			tag: "race-safe",
 		});
-		expect(tagged.ok).toBe(true);
+		// The mutation queues behind the in-flight refresh instead of racing it.
+		await new Promise((resolve) => setTimeout(resolve, 0));
 		release();
 		await refresh;
+		const tagged = await taggedPromise;
+		expect(tagged.ok).toBe(true);
 
 		await vi.waitFor(async () => {
 			const after = await publicState(controller);
@@ -976,11 +979,16 @@ describe("ACGroupTreeController", () => {
 		await vi.waitFor(() => {
 			expect(groupQueries).toBeGreaterThanOrEqual(2);
 		});
-		const created = await command(controller, "group:create", {
+		const createdPromise = command(controller, "group:create", {
 			windowKey: before.windowKey,
 			title: "Reveal test",
 			tabIds: [beta.id],
 		});
+		// The mutation queues behind the in-flight refresh instead of racing it.
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		release();
+		await refresh;
+		const created = await createdPromise;
 		expect(created.ok).toBe(true);
 		if (!created.ok || !created.data)
 			throw new Error("group create failed");
@@ -991,8 +999,6 @@ describe("ACGroupTreeController", () => {
 			collapsed: true,
 		});
 		expect(collapsed.ok).toBe(true);
-		release();
-		await refresh;
 
 		await vi.waitFor(async () => {
 			const after = await publicState(controller);
