@@ -866,6 +866,7 @@ export class ACGroupTreeController {
 
 	private reconcileOptions(): ReconcileOptions {
 		return {
+			syncNativeGroups: this.state.settings.behavior.syncNativeGroups,
 			syncNativeTitles: this.state.settings.behavior.syncNativeTitles,
 			syncNativeCollapse: this.state.settings.behavior.syncNativeCollapse,
 			keepVirtualGroups: this.state.settings.behavior.keepVirtualGroups,

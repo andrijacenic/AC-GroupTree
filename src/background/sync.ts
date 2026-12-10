@@ -5,7 +5,7 @@ import {
 	type BrowserTabGroup,
 } from "@/browser/api";
 import { diffProjection } from "@/core/projection";
-import { isGroupColor } from "@/core/settings";
+import { normalizeNativeGroupColor } from "@/core/settings";
 import type {
 	GroupColor,
 	NativeGroup,
@@ -69,9 +69,15 @@ function toNativeGroup(group: BrowserTabGroup): NativeGroup {
 		id: group.id,
 		windowId: group.windowId,
 		title: group.title,
-		color: isGroupColor(group.color) ? group.color : "blue",
+		color: normalizeNativeGroupColor(group.color),
 		collapsed: group.collapsed,
 	};
+}
+
+type BrowserGroupColor = GroupColor | "grey";
+
+function toBrowserGroupColor(color: GroupColor): BrowserGroupColor {
+	return color === "gray" ? "grey" : color;
 }
 
 function parseTabIdentity(value: unknown): string | null {
@@ -297,11 +303,11 @@ export async function applySyncPlan(
 			});
 			const update: {
 				title: string;
-				color: GroupColor;
+				color: BrowserGroupColor;
 				collapsed?: boolean;
 			} = {
 				title: group.title,
-				color: group.color,
+				color: toBrowserGroupColor(group.color),
 			};
 			if (options.syncNativeCollapse) update.collapsed = group.collapsed;
 			await api.tabGroups.update(nativeGroupId, update);
@@ -319,11 +325,11 @@ export async function applySyncPlan(
 	for (const update of plan.updateGroups) {
 		const props: {
 			title?: string;
-			color?: GroupColor;
+			color?: BrowserGroupColor;
 			collapsed?: boolean;
 		} = {};
 		if (options.syncNativeTitles) props.title = update.title;
-		props.color = update.color;
+		props.color = toBrowserGroupColor(update.color);
 		if (options.syncNativeCollapse) props.collapsed = update.collapsed;
 		if (Object.keys(props).length === 0) continue;
 		try {

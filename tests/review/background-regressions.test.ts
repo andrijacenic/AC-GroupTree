@@ -2,10 +2,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ACGroupTreeController } from "@/background/controller";
 import { syncWindowToNative, takeNativeSnapshot } from "@/background/sync";
 import { FakeBrowser } from "@/browser/fake/FakeBrowser";
-import { hydrateTreeFromNative } from "@/core/native";
-import { createGroup, findTabByTabId, moveNodeToParent } from "@/core/tree";
-import { isTab } from "@/core/types";
+import {
+	DEFAULT_RECONCILE_OPTIONS,
+	hydrateTreeFromNative,
+	reconcileTree,
+} from "@/core/native";
+import {
+	createGroup,
+	findTabByTabId,
+	moveNodeToParent,
+	setGroupColor,
+	touchNode,
+} from "@/core/tree";
+import { isGroup, isTab } from "@/core/types";
 import type { PublicState, SearchCommandResult } from "@/shared/messages";
+import { nativeGroup, nativeTab, snapshot } from "../core/helpers";
 import { knownBug } from "./known-bug";
 
 async function command(
@@ -413,6 +424,239 @@ describe("issue #6 background regressions", () => {
 		).toMatchObject({
 			color: "red",
 		});
+	});
+
+	it("HI-4: other native colors are preserved on read and write", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1 });
+		const nativeGroupRef = api.addGroup({
+			windowId: 1,
+			title: "Colors",
+			color: "red",
+		});
+		const tab = api.addTab({ windowId: 1 });
+		api.assignTabToGroup(tab.id, nativeGroupRef.id);
+
+		const initial = await takeNativeSnapshot(api, 1);
+		expect(initial.groups[0]?.color).toBe("red");
+		let tree = hydrateTreeFromNative("w1", initial).tree;
+		const group = Object.values(tree.nodes).find(isGroup);
+		if (!group) throw new Error("missing group");
+		expect(group.color).toBe("red");
+
+		const updates: Array<{ color?: unknown }> = [];
+		const originalUpdate = api.tabGroups.update;
+		api.tabGroups.update = async (groupId, props) => {
+			updates.push(props);
+			return originalUpdate(groupId, props);
+		};
+
+		tree = setGroupColor(tree, group.id, "green");
+		await syncWindowToNative(api, tree, 1, {
+			syncNativeTitles: true,
+			syncNativeCollapse: true,
+		});
+
+		expect(updates.some((props) => props.color === "green")).toBe(true);
+		expect((await api.tabGroups.get(nativeGroupRef.id)).color).toBe(
+			"green",
+		);
+	});
+
+	it("HI-4: native grey round-trips as gray without resending the color", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1 });
+		const nativeGroupRef = api.addGroup({
+			windowId: 1,
+			title: "Grey",
+			color: "grey",
+		});
+		const tab = api.addTab({ windowId: 1 });
+		api.assignTabToGroup(tab.id, nativeGroupRef.id);
+
+		const native = await takeNativeSnapshot(api, 1);
+		expect(native.groups[0]?.color).toBe("gray");
+		const tree = hydrateTreeFromNative("w1", native).tree;
+
+		const updates: Array<{ color?: unknown }> = [];
+		const originalUpdate = api.tabGroups.update;
+		api.tabGroups.update = async (groupId, props) => {
+			updates.push(props);
+			return originalUpdate(groupId, props);
+		};
+
+		await syncWindowToNative(api, tree, 1, {
+			syncNativeTitles: true,
+			syncNativeCollapse: true,
+		});
+
+		expect(updates.some((props) => props.color !== undefined)).toBe(false);
+		expect((await api.tabGroups.get(nativeGroupRef.id)).color).toBe("grey");
+	});
+
+	it("HI-4: changing an existing native group to gray writes grey", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1 });
+		const nativeGroupRef = api.addGroup({
+			windowId: 1,
+			title: "Recolor",
+			color: "blue",
+		});
+		const tab = api.addTab({ windowId: 1 });
+		api.assignTabToGroup(tab.id, nativeGroupRef.id);
+
+		const native = await takeNativeSnapshot(api, 1);
+		let tree = hydrateTreeFromNative("w1", native).tree;
+		const group = Object.values(tree.nodes).find(isGroup);
+		if (!group) throw new Error("missing group");
+		tree = setGroupColor(tree, group.id, "gray");
+
+		const updates: Array<{ color?: unknown }> = [];
+		const originalUpdate = api.tabGroups.update;
+		api.tabGroups.update = async (groupId, props) => {
+			updates.push(props);
+			return originalUpdate(groupId, props);
+		};
+
+		await syncWindowToNative(api, tree, 1, {
+			syncNativeTitles: true,
+			syncNativeCollapse: true,
+		});
+
+		expect(updates.some((props) => props.color === "grey")).toBe(true);
+		expect((await api.tabGroups.get(nativeGroupRef.id)).color).toBe("grey");
+		expect((await takeNativeSnapshot(api, 1)).groups[0]?.color).toBe(
+			"gray",
+		);
+	});
+
+	it("HI-4: native color changes still apply when native sync is on", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		const nativeGroupRef = api.addGroup({
+			windowId: 1,
+			title: "Work",
+			color: "blue",
+		});
+		const tab = api.addTab({ windowId: 1 });
+		api.assignTabToGroup(tab.id, nativeGroupRef.id);
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+
+		const before = await publicState(controller);
+		const group = Object.values(
+			before.state.windows[before.windowKey].nodes,
+		).find(isGroup);
+		if (!group) throw new Error("missing group");
+		expect(group.color).toBe("blue");
+
+		await api.tabGroups.update(nativeGroupRef.id, { color: "grey" });
+		await controller.refreshWindow(1);
+		const after = await publicState(controller);
+
+		expect(
+			after.state.windows[after.windowKey].nodes[group.id],
+		).toMatchObject({ color: "gray" });
+	});
+
+	it("HI-4: a color chosen while sync is off still syncs after it is re-enabled", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		const nativeGroupRef = api.addGroup({
+			windowId: 1,
+			title: "Work",
+			color: "blue",
+		});
+		const tab = api.addTab({ windowId: 1 });
+		api.assignTabToGroup(tab.id, nativeGroupRef.id);
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+
+		const before = await publicState(controller);
+		const group = Object.values(
+			before.state.windows[before.windowKey].nodes,
+		).find(isGroup);
+		if (!group) throw new Error("missing group");
+
+		const disabled = structuredClone(before.state.settings);
+		disabled.behavior.syncNativeGroups = false;
+		expect(
+			(
+				await command(controller, "settings:update", {
+					settings: disabled,
+				})
+			).ok,
+		).toBe(true);
+		expect(
+			(
+				await command(controller, "group:color", {
+					windowKey: before.windowKey,
+					groupId: group.id,
+					color: "red",
+				})
+			).ok,
+		).toBe(true);
+
+		const enabled = structuredClone(disabled);
+		enabled.behavior.syncNativeGroups = true;
+		expect(
+			(
+				await command(controller, "settings:update", {
+					settings: enabled,
+				})
+			).ok,
+		).toBe(true);
+		await controller.refreshWindow(1);
+		const after = await publicState(controller);
+
+		expect(
+			after.state.windows[after.windowKey].nodes[group.id],
+		).toMatchObject({ color: "red" });
+		expect((await takeNativeSnapshot(api, 1)).groups[0]?.color).toBe("red");
+	});
+
+	it("HI-4: virtual and detached groups keep their color during reconcile", () => {
+		const native = snapshot(
+			[nativeTab(1, { index: 0, groupId: 10 })],
+			[nativeGroup(10, { title: "Native", color: "blue" })],
+		);
+		let tree = hydrateTreeFromNative("w1", native).tree;
+		const virtual = createGroup(tree, {
+			id: "g-virtual",
+			title: "Virtual",
+			color: "red",
+		});
+		tree = virtual.tree;
+		touchNode(tree, "g-virtual", (node) =>
+			isGroup(node) ? { ...node, detached: true } : node,
+		);
+
+		const result = reconcileTree(
+			tree,
+			snapshot(
+				[nativeTab(1, { index: 0, groupId: 10 })],
+				[nativeGroup(10, { title: "Native", color: "green" })],
+			),
+			DEFAULT_RECONCILE_OPTIONS,
+		);
+
+		expect(result.tree.nodes["g-virtual"]).toMatchObject({
+			color: "red",
+			detached: true,
+		});
+	});
+
+	it("HI-4: an unrecognized native color falls back to blue", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1 });
+		api.addGroup({ windowId: 1, title: "Odd", color: "magenta" });
+
+		const native = await takeNativeSnapshot(api, 1);
+		expect(native.groups[0]?.color).toBe("blue");
+		const tree = hydrateTreeFromNative("w1", native).tree;
+		expect(Object.values(tree.nodes).find(isGroup)?.color).toBe("blue");
 	});
 
 	it("ME-10: search:close finds the existing search tab after a restart", async () => {

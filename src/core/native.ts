@@ -28,6 +28,7 @@ import {
 } from "./types";
 
 export interface ReconcileOptions {
+	syncNativeGroups: boolean;
 	syncNativeTitles: boolean;
 	syncNativeCollapse: boolean;
 	keepVirtualGroups: boolean;
@@ -35,6 +36,7 @@ export interface ReconcileOptions {
 }
 
 export const DEFAULT_RECONCILE_OPTIONS: ReconcileOptions = {
+	syncNativeGroups: true,
 	syncNativeTitles: true,
 	syncNativeCollapse: true,
 	keepVirtualGroups: true,
@@ -645,7 +647,9 @@ export function reconcileTree(
 		) {
 			patch.title = nativeTitle(nativeGroup);
 		}
-		if (node.color !== nativeGroup.color) patch.color = nativeGroup.color;
+		if (options.syncNativeGroups && node.color !== nativeGroup.color) {
+			patch.color = nativeGroup.color;
+		}
 		if (
 			options.syncNativeCollapse &&
 			node.collapsed !== nativeGroup.collapsed

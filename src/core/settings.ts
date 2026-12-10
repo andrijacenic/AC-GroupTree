@@ -48,6 +48,11 @@ export function isGroupColor(value: unknown): value is GroupColor {
 	);
 }
 
+export function normalizeNativeGroupColor(value: unknown): GroupColor {
+	if (value === "grey") return "gray";
+	return isGroupColor(value) ? value : "blue";
+}
+
 export function normalizeSettings(input: unknown): Settings {
 	const defaults = cloneDefaults();
 	if (!isRecord(input)) return defaults;
