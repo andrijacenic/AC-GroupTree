@@ -71,6 +71,7 @@ export interface ControllerOptions {
 }
 
 const WINDOW_KEY = "acgrouptree.windowKey";
+const SEARCH_TAB_KEY = "acgrouptree.searchTab.v1";
 const MOVED_TAB_TTL_MS = 2 * 60 * 1000;
 const MOVED_TAB_LIMIT = 100;
 const WINDOW_MUTATION_COMMANDS = new Set([
@@ -180,6 +181,8 @@ export class ACGroupTreeController {
 	private initPromise: Promise<void> | null = null;
 	private listenersRegistered = false;
 	private searchTabId: number | null = null;
+	private searchTabWindowId: number | null = null;
+	private searchOpenPromise: Promise<void> | null = null;
 	private readonly movedTabNodes = new Map<string, MovedTab>();
 
 	constructor(options: ControllerOptions) {
@@ -202,6 +205,7 @@ export class ACGroupTreeController {
 	private async doInitialize(): Promise<void> {
 		this.registerListeners();
 		this.state = await this.loadState();
+		await this.resolveSearchTab();
 		const windows = await this.api.windows.getAll({
 			windowTypes: ["normal"],
 		});
@@ -405,11 +409,19 @@ export class ACGroupTreeController {
 						await this.openSearch();
 						return { ok: true };
 					case "search:close": {
-						const tabId = this.searchTabId;
-						this.searchTabId = null;
-						if (tabId !== null) {
+						const remembered = await this.resolveSearchTab();
+						await this.clearSearchTab();
+						if (remembered) {
 							try {
-								await this.api.tabs.remove(tabId);
+								const current =
+									await this.api.windows.getLastFocused({
+										windowTypes: ["normal"],
+									});
+								if (current.id === remembered.windowId) {
+									await this.api.tabs.remove(
+										remembered.tabId,
+									);
+								}
 							} catch {
 								// The user may have already closed the search tab.
 							}
@@ -1312,7 +1324,11 @@ export class ACGroupTreeController {
 		tabId: number,
 		info: { windowId: number },
 	): void => {
-		if (this.searchTabId === tabId) this.searchTabId = null;
+		if (this.searchTabId === tabId) {
+			this.searchTabId = null;
+			this.searchTabWindowId = null;
+			void this.clearSearchTab();
+		}
 		this.scheduleRefresh(info.windowId);
 	};
 
@@ -1368,21 +1384,137 @@ export class ACGroupTreeController {
 	};
 
 	private async openSearch(): Promise<void> {
-		if (this.searchTabId !== null) {
-			try {
-				const tab = await this.api.tabs.get(this.searchTabId);
-				await this.api.tabs.update(this.searchTabId, { active: true });
-				await this.api.windows.update(tab.windowId, { focused: true });
-				return;
-			} catch {
-				this.searchTabId = null;
+		if (this.searchOpenPromise) return this.searchOpenPromise;
+		this.searchOpenPromise = this.doOpenSearch().finally(() => {
+			this.searchOpenPromise = null;
+		});
+		return this.searchOpenPromise;
+	}
+
+	private isSearchTab(tab: { url: string }): boolean {
+		return tab.url.startsWith(this.api.runtime.getURL("search.html"));
+	}
+
+	private async readSearchTab(): Promise<{
+		tabId: number;
+		windowId: number;
+	} | null> {
+		let stored: Record<string, unknown>;
+		try {
+			stored = await this.api.storage.local.get({
+				[SEARCH_TAB_KEY]: null,
+			});
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] could not read the search tab id",
+				error,
+			);
+			return null;
+		}
+		const raw = stored[SEARCH_TAB_KEY];
+		if (!raw || typeof raw !== "object") return null;
+		const record = raw as { tabId?: unknown; windowId?: unknown };
+		if (
+			!Number.isInteger(record.tabId) ||
+			!Number.isInteger(record.windowId)
+		) {
+			await this.clearSearchTab();
+			return null;
+		}
+		return {
+			tabId: record.tabId as number,
+			windowId: record.windowId as number,
+		};
+	}
+
+	private async saveSearchTab(
+		tabId: number,
+		windowId: number,
+	): Promise<void> {
+		this.searchTabId = tabId;
+		this.searchTabWindowId = windowId;
+		try {
+			await this.api.storage.local.set({
+				[SEARCH_TAB_KEY]: { tabId, windowId },
+			});
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] could not persist the search tab id",
+				error,
+			);
+		}
+	}
+
+	private async clearSearchTab(): Promise<void> {
+		this.searchTabId = null;
+		this.searchTabWindowId = null;
+		try {
+			await this.api.storage.local.remove(SEARCH_TAB_KEY);
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] could not clear the search tab id",
+				error,
+			);
+		}
+	}
+
+	private async resolveSearchTab(): Promise<{
+		tabId: number;
+		windowId: number;
+	} | null> {
+		const candidate =
+			this.searchTabId !== null
+				? {
+						tabId: this.searchTabId,
+						windowId: this.searchTabWindowId,
+					}
+				: await this.readSearchTab();
+		if (!candidate) return null;
+		try {
+			const tab = await this.api.tabs.get(candidate.tabId);
+			if (!this.isSearchTab(tab)) {
+				await this.clearSearchTab();
+				return null;
+			}
+			this.searchTabId = tab.id;
+			this.searchTabWindowId = tab.windowId;
+			return { tabId: tab.id, windowId: tab.windowId };
+		} catch {
+			await this.clearSearchTab();
+			return null;
+		}
+	}
+
+	private async doOpenSearch(): Promise<void> {
+		const currentWindow = await this.api.windows.getLastFocused({
+			windowTypes: ["normal"],
+		});
+		const remembered = await this.resolveSearchTab();
+		if (remembered) {
+			if (remembered.windowId === currentWindow.id) {
+				try {
+					await this.api.tabs.update(remembered.tabId, {
+						active: true,
+					});
+					await this.api.windows.update(remembered.windowId, {
+						focused: true,
+					});
+					return;
+				} catch {
+					await this.clearSearchTab();
+				}
+			} else {
+				// Never reuse or close a search tab that belongs to another
+				// window; open a fresh one in the current window instead.
+				await this.clearSearchTab();
 			}
 		}
 		const created = await this.api.tabs.create({
+			windowId: currentWindow.id,
 			url: this.api.runtime.getURL("search.html"),
 			active: true,
 		});
-		this.searchTabId = created.id;
+		await this.saveSearchTab(created.id, created.windowId);
 		await this.api.windows.update(created.windowId, { focused: true });
 	}
 

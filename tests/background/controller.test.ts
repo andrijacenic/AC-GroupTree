@@ -89,6 +89,46 @@ async function initializedFixture() {
 	return fixture;
 }
 
+async function restartController(api: FakeBrowser) {
+	const controller = new ACGroupTreeController({
+		api,
+		refreshDelayMs: 1000,
+		persistDelayMs: 1000,
+	});
+	await controller.initialize();
+	controllers.push(controller);
+	return controller;
+}
+
+function makeTwoWindowSearchFixture() {
+	const api = new FakeBrowser();
+	api.addWindow({ id: 1, focused: true });
+	api.addTab({ windowId: 1, title: "One", url: "https://one.test" });
+	api.addWindow({ id: 2 });
+	api.addTab({ windowId: 2, title: "Two", url: "https://two.test" });
+	const controller = new ACGroupTreeController({
+		api,
+		refreshDelayMs: 1000,
+		persistDelayMs: 1000,
+	});
+	return { api, controller };
+}
+
+async function searchTabs(api: FakeBrowser) {
+	return (await api.tabs.query({})).filter((tab) =>
+		tab.url.endsWith("/search.html"),
+	);
+}
+
+function requestsStorageKey(keys: unknown, key: string): boolean {
+	if (typeof keys === "string") return keys === key;
+	if (Array.isArray(keys)) return keys.includes(key);
+	if (keys && typeof keys === "object") {
+		return Object.prototype.hasOwnProperty.call(keys, key);
+	}
+	return false;
+}
+
 describe("ACGroupTreeController", () => {
 	it("hydrates open windows and persists state", async () => {
 		const { api, controller } = await initializedFixture();
@@ -248,6 +288,248 @@ describe("ACGroupTreeController", () => {
 			},
 			{ timeout: 3000, interval: 50 },
 		);
+	});
+
+	it("ME-10: Esc after recreation closes the remembered search tab", async () => {
+		const { api, controller } = await initializedFixture();
+		const opened = await command(controller, "search:open");
+		expect(opened.ok).toBe(true);
+		const [searchTab] = await searchTabs(api);
+		if (!searchTab) throw new Error("missing search tab");
+
+		await controller.shutdown();
+		controllers.length = 0;
+		const next = await restartController(api);
+
+		const closed = await command(next, "search:close");
+		expect(closed.ok).toBe(true);
+		await vi.waitFor(async () => {
+			expect(await searchTabs(api)).toHaveLength(0);
+		});
+	});
+
+	it("ME-10: the shortcut after recreation reuses the remembered tab", async () => {
+		const { api, controller } = await initializedFixture();
+		expect((await command(controller, "search:open")).ok).toBe(true);
+		const [searchTab] = await searchTabs(api);
+		if (!searchTab) throw new Error("missing search tab");
+
+		await controller.shutdown();
+		controllers.length = 0;
+		await restartController(api);
+
+		api.commands.onCommand.emit("search-tabs");
+		await vi.waitFor(async () => {
+			const tabs = await searchTabs(api);
+			expect(tabs).toHaveLength(1);
+			expect(tabs[0]?.id).toBe(searchTab.id);
+			expect((await api.tabs.get(searchTab.id)).active).toBe(true);
+		});
+	});
+
+	it("ME-10: a remembered tab closed while suspended is replaced", async () => {
+		const { api, controller } = await initializedFixture();
+		expect((await command(controller, "search:open")).ok).toBe(true);
+		const [searchTab] = await searchTabs(api);
+		if (!searchTab) throw new Error("missing search tab");
+
+		await controller.shutdown();
+		controllers.length = 0;
+		await api.tabs.remove(searchTab.id);
+		await restartController(api);
+
+		api.commands.onCommand.emit("search-tabs");
+		await vi.waitFor(async () => {
+			const tabs = await searchTabs(api);
+			expect(tabs).toHaveLength(1);
+			expect(tabs[0]?.id).not.toBe(searchTab.id);
+		});
+	});
+
+	it("ME-10: a remembered tab in another window is left alone", async () => {
+		const fixture = makeTwoWindowSearchFixture();
+		await fixture.controller.initialize();
+		controllers.push(fixture.controller);
+		const { api, controller } = fixture;
+
+		await api.windows.update(2, { focused: true });
+		expect((await command(controller, "search:open")).ok).toBe(true);
+		const [remembered] = await searchTabs(api);
+		if (!remembered) throw new Error("missing search tab");
+		expect(remembered.windowId).toBe(2);
+
+		await controller.shutdown();
+		controllers.length = 0;
+		await api.windows.update(1, { focused: true });
+		const next = await restartController(api);
+
+		api.commands.onCommand.emit("search-tabs");
+		await vi.waitFor(async () => {
+			const tabs = await searchTabs(api);
+			expect(tabs).toHaveLength(2);
+			expect(tabs.some((tab) => tab.id === remembered.id)).toBe(true);
+			expect(tabs.some((tab) => tab.windowId === 1)).toBe(true);
+		});
+		expect((await api.tabs.get(remembered.id)).windowId).toBe(2);
+
+		expect((await command(next, "search:close")).ok).toBe(true);
+		await vi.waitFor(async () => {
+			const tabs = await searchTabs(api);
+			expect(tabs).toHaveLength(1);
+			expect(tabs[0]?.id).toBe(remembered.id);
+		});
+	});
+
+	it("ME-10: an unreadable search id does not break initialization", async () => {
+		const { api, controller } = makeFixture();
+		const originalGet = api.storage.local.get;
+		api.storage.local.get = async (keys) => {
+			if (requestsStorageKey(keys, "acgrouptree.searchTab.v1")) {
+				throw new Error("storage read failed");
+			}
+			return originalGet(keys);
+		};
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			await expect(controller.initialize()).resolves.toBeUndefined();
+			controllers.push(controller);
+			expect(controller.getState()).toBeDefined();
+
+			api.commands.onCommand.emit("search-tabs");
+			await vi.waitFor(async () => {
+				expect(await searchTabs(api)).toHaveLength(1);
+			});
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("ME-10: a search id write failure still reuses the in-memory tab", async () => {
+		const { api, controller } = await initializedFixture();
+		const originalSet = api.storage.local.set;
+		api.storage.local.set = async (items) => {
+			if (requestsStorageKey(items, "acgrouptree.searchTab.v1")) {
+				throw new Error("storage write failed");
+			}
+			return originalSet(items);
+		};
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			expect((await command(controller, "search:open")).ok).toBe(true);
+			expect((await command(controller, "search:open")).ok).toBe(true);
+			expect(await searchTabs(api)).toHaveLength(1);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("ME-10: a clear failure still closes the search tab", async () => {
+		const { api, controller } = await initializedFixture();
+		expect((await command(controller, "search:open")).ok).toBe(true);
+		expect(await searchTabs(api)).toHaveLength(1);
+		const originalRemove = api.storage.local.remove;
+		api.storage.local.remove = async (keys) => {
+			if (requestsStorageKey(keys, "acgrouptree.searchTab.v1")) {
+				throw new Error("storage clear failed");
+			}
+			return originalRemove(keys);
+		};
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			const closed = await command(controller, "search:close");
+			expect(closed.ok).toBe(true);
+			await vi.waitFor(async () => {
+				expect(await searchTabs(api)).toHaveLength(0);
+			});
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("ME-10: a clear failure on tab removal is not an unhandled rejection", async () => {
+		const { api, controller } = await initializedFixture();
+		expect((await command(controller, "search:open")).ok).toBe(true);
+		const [searchTab] = await searchTabs(api);
+		if (!searchTab) throw new Error("missing search tab");
+		const originalRemove = api.storage.local.remove;
+		api.storage.local.remove = async (keys) => {
+			if (requestsStorageKey(keys, "acgrouptree.searchTab.v1")) {
+				throw new Error("storage clear failed");
+			}
+			return originalRemove(keys);
+		};
+		const unhandled: unknown[] = [];
+		const onUnhandled = (reason: unknown): void => {
+			unhandled.push(reason);
+		};
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		process.on("unhandledRejection", onUnhandled);
+		try {
+			await api.tabs.remove(searchTab.id);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			expect(unhandled).toHaveLength(0);
+		} finally {
+			process.off("unhandledRejection", onUnhandled);
+			warn.mockRestore();
+		}
+	});
+
+	it("ME-10: normal close clears the persisted search tab id", async () => {
+		const { api, controller } = await initializedFixture();
+		expect((await command(controller, "search:open")).ok).toBe(true);
+		const [searchTab] = await searchTabs(api);
+		if (!searchTab) throw new Error("missing search tab");
+		const key = "acgrouptree.searchTab.v1";
+		expect((await api.storage.local.get(key))[key]).toMatchObject({
+			tabId: searchTab.id,
+			windowId: searchTab.windowId,
+		});
+
+		expect((await command(controller, "search:close")).ok).toBe(true);
+		await vi.waitFor(async () => {
+			expect(await searchTabs(api)).toHaveLength(0);
+		});
+		expect((await api.storage.local.get(key))[key]).toBeUndefined();
+
+		await controller.shutdown();
+		controllers.length = 0;
+		await restartController(api);
+		api.commands.onCommand.emit("search-tabs");
+		await vi.waitFor(async () => {
+			expect(await searchTabs(api)).toHaveLength(1);
+		});
+	});
+
+	it("ME-10: a stale non-search tab id is ignored", async () => {
+		const { api, controller } = await initializedFixture();
+		const normalTab = (await api.tabs.query({}))[0];
+		if (!normalTab) throw new Error("missing normal tab");
+		await api.storage.local.set({
+			"acgrouptree.searchTab.v1": {
+				tabId: normalTab.id,
+				windowId: normalTab.windowId,
+			},
+		});
+
+		await controller.shutdown();
+		controllers.length = 0;
+		await restartController(api);
+		api.commands.onCommand.emit("search-tabs");
+		await vi.waitFor(async () => {
+			expect(await searchTabs(api)).toHaveLength(1);
+		});
+		expect((await api.tabs.get(normalTab.id)).url).toBe(normalTab.url);
+	});
+
+	it("ME-10: concurrent opens create one search tab", async () => {
+		const { api, controller } = await initializedFixture();
+		const [first, second] = await Promise.all([
+			command(controller, "search:open"),
+			command(controller, "search:open"),
+		]);
+		expect(first.ok).toBe(true);
+		expect(second.ok).toBe(true);
+		expect(await searchTabs(api)).toHaveLength(1);
 	});
 
 	it("does not let an in-flight refresh overwrite a newer mutation", async () => {
