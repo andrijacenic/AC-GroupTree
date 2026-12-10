@@ -33,6 +33,10 @@ function resultMeta(result: SearchResult): string {
 		.join(" · ");
 }
 
+function normalizeQuery(value: string): string {
+	return value.trim() || "is:tab";
+}
+
 function ResultFavicon(props: { url: string }) {
 	const [failed, setFailed] = createSignal(false);
 	return (
@@ -60,6 +64,7 @@ function QuickSearch() {
 	const [results, setResults] = createSignal<SearchResult[]>([]);
 	const [selected, setSelected] = createSignal(0);
 	const [loading, setLoading] = createSignal(false);
+	const [settledQuery, setSettledQuery] = createSignal<string | null>(null);
 	const [error, setError] = createSignal<string | null>(null);
 	const [activating, setActivating] = createSignal(false);
 	let input: HTMLInputElement | undefined;
@@ -98,16 +103,11 @@ function QuickSearch() {
 		setQuery(value);
 		setSelected(0);
 		setError(null);
+		setResults([]);
+		setSettledQuery(null);
+		requestSequence += 1;
 		window.clearTimeout(searchTimer);
 		const trimmed = value.trim();
-		if (!trimmed) {
-			requestSequence += 1;
-			setLoading(true);
-			searchTimer = window.setTimeout(() => {
-				void runSearch("");
-			}, 70);
-			return;
-		}
 		setLoading(true);
 		searchTimer = window.setTimeout(() => {
 			void runSearch(trimmed);
@@ -117,7 +117,7 @@ function QuickSearch() {
 	async function runSearch(text: string): Promise<void> {
 		const sequence = ++requestSequence;
 		setLoading(true);
-		const query = text.trim() || "is:tab";
+		const query = normalizeQuery(text);
 		const outcome = await api.send<SearchCommandResult>("search", {
 			query,
 			scope: "all-windows",
@@ -127,15 +127,18 @@ function QuickSearch() {
 		if (!outcome.ok) {
 			setError(outcome.error);
 			setResults([]);
+			setSettledQuery(null);
 			return;
 		}
 		const data = outcome.data;
 		const matches = Array.isArray(data) ? data : (data?.results ?? []);
 		setResults(matches.filter(isTabResult));
 		setSelected(0);
+		setSettledQuery(query);
 	}
 
 	async function activate(index = selected()): Promise<void> {
+		if (loading() || settledQuery() !== normalizeQuery(query())) return;
 		const result = results()[index];
 		if (!result || result.doc.kind !== "tab" || result.doc.tabId === null) {
 			return;
