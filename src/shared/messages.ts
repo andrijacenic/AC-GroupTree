@@ -176,6 +176,7 @@ export interface SearchArgs {
 	query: string;
 	scope?: "window" | "all-windows";
 	windowKey?: WindowKey;
+	windowId?: number;
 }
 
 export interface SearchCommandResult {

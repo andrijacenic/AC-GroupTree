@@ -114,7 +114,7 @@ export async function mountSearch(options: {
 	await import("@/search");
 
 	await vi.waitFor(() => {
-		if (document.querySelector(".qs-status")) {
+		if (document.querySelector(".qs-status:not(.qs-error)")) {
 			throw new Error("search still loading");
 		}
 	});

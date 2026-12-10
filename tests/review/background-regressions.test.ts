@@ -1666,6 +1666,63 @@ describe("issue #6 background regressions", () => {
 		expect(matches).toContain(node.id);
 	});
 
+	it("H-2: search prefers the caller window over the last focused window", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		const normalTab = api.addTab({
+			windowId: 1,
+			title: "Normal",
+			url: "https://normal.example/",
+		});
+		api.addWindow({ id: 2, incognito: true });
+		const privateTab = api.addTab({
+			windowId: 2,
+			title: "Private",
+			url: "https://private.example/secret",
+		});
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+
+		await publicState(controller, 1);
+		await publicState(controller, 2);
+		const titles = (response: Awaited<ReturnType<typeof command>>) => {
+			if (!response.ok) throw new Error(response.error);
+			const data = response.data as SearchCommandResult;
+			return data.results.map((result) => result.doc.title);
+		};
+
+		const lastFocused = await command(controller, "search", {
+			query: "is:tab",
+			scope: "window",
+		});
+		expect(titles(lastFocused)).toContain(normalTab.title);
+		expect(titles(lastFocused)).not.toContain(privateTab.title);
+
+		const explicit = await command(controller, "search", {
+			query: "is:tab",
+			scope: "window",
+			windowId: 2,
+		});
+		if (!explicit.ok) throw new Error(explicit.error);
+		expect(explicit.publicState?.windowId).toBe(2);
+		expect(titles(explicit)).toContain(privateTab.title);
+		expect(titles(explicit)).not.toContain(normalTab.title);
+
+		const fromSender = await controller.handleCommand(
+			{
+				type: "acgrouptree:command",
+				command: "search",
+				args: { query: "is:tab", scope: "window" },
+			},
+			{ tab: { windowId: 2 } },
+		);
+		if (!fromSender.ok) throw new Error(fromSender.error);
+		expect(fromSender.publicState?.windowId).toBe(2);
+		expect(titles(fromSender)).toContain(privateTab.title);
+		expect(titles(fromSender)).not.toContain(normalTab.title);
+	});
+
 	it("ME-15: native drag order inside a mixed nested group is preserved", async () => {
 		const api = new FakeBrowser();
 		api.addWindow({ id: 1 });

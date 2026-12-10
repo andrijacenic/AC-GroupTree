@@ -157,6 +157,21 @@ function optionalNumber(
 		: undefined;
 }
 
+function windowIdFromSender(sender: unknown): number | undefined {
+	if (!sender || typeof sender !== "object") return undefined;
+	const tab = (sender as { tab?: unknown }).tab;
+	if (tab && typeof tab === "object") {
+		const windowId = (tab as { windowId?: unknown }).windowId;
+		if (typeof windowId === "number" && Number.isFinite(windowId)) {
+			return windowId;
+		}
+	}
+	const windowId = (sender as { windowId?: unknown }).windowId;
+	return typeof windowId === "number" && Number.isFinite(windowId)
+		? windowId
+		: undefined;
+}
+
 function optionalStringArray(
 	args: Record<string, unknown>,
 	key: string,
@@ -489,12 +504,16 @@ export class ACGroupTreeController {
 		};
 	}
 
-	async handleCommand(message: unknown): Promise<CommandResponse> {
+	async handleCommand(
+		message: unknown,
+		sender?: unknown,
+	): Promise<CommandResponse> {
 		await this.initialize();
 		if (!isCommandMessage(message)) {
 			return { ok: false, error: "Invalid AC-GroupTree command" };
 		}
 		const args = asArgs(message);
+		const senderWindowId = windowIdFromSender(sender);
 		const execute = async (): Promise<CommandResponse> => {
 			try {
 				switch (message.command) {
@@ -502,7 +521,8 @@ export class ACGroupTreeController {
 						return {
 							ok: true,
 							publicState: await this.resolvePublicState(
-								optionalNumber(args, "windowId"),
+								optionalNumber(args, "windowId") ??
+									senderWindowId,
 							),
 						};
 					case "group:create":
@@ -542,7 +562,7 @@ export class ACGroupTreeController {
 					case "settings:update":
 						return await this.commandUpdateSettings(args);
 					case "search":
-						return await this.commandSearch(args);
+						return await this.commandSearch(args, senderWindowId);
 					case "search:open":
 						await this.openSearch();
 						return { ok: true };
@@ -1095,12 +1115,23 @@ export class ACGroupTreeController {
 
 	private async commandSearch(
 		args: Record<string, unknown>,
+		senderWindowId?: number,
 	): Promise<CommandResponse> {
 		const query = requireString(args, "query");
-		const windowKey =
-			optionalString(args, "windowKey") ??
-			(await this.currentWindowKey());
-		const publicState = await this.buildPublicStateForKey(windowKey);
+		const requestedWindowKey = optionalString(args, "windowKey");
+		const requestedWindowId =
+			optionalNumber(args, "windowId") ?? senderWindowId;
+		let publicState: PublicState;
+		if (requestedWindowKey) {
+			publicState = await this.buildPublicStateForKey(requestedWindowKey);
+		} else if (requestedWindowId !== undefined) {
+			publicState = await this.resolvePublicState(requestedWindowId);
+		} else {
+			publicState = await this.buildPublicStateForKey(
+				await this.currentWindowKey(),
+			);
+		}
+		const windowKey = publicState.windowKey;
 		const scope =
 			args.scope === "all-windows" || args.scope === "window"
 				? args.scope
@@ -1923,11 +1954,11 @@ export class ACGroupTreeController {
 
 	private readonly handleMessage = (
 		message: unknown,
-		_sender: unknown,
+		sender: unknown,
 		sendResponse: (response?: unknown) => void,
 	): boolean => {
 		if (!isCommandMessage(message)) return false;
-		void this.handleCommand(message)
+		void this.handleCommand(message, sender)
 			.then(sendResponse)
 			.catch((error) => {
 				sendResponse({

@@ -85,6 +85,7 @@ function QuickSearch() {
 	const [showSearchHistory, setShowSearchHistory] = createSignal(false);
 	// Unknown privacy stays private until a confirmed own-window state says otherwise.
 	const [privateWindow, setPrivateWindow] = createSignal(true);
+	const [privacyConfirmed, setPrivacyConfirmed] = createSignal(false);
 	const [history, setHistory] = createSignal<string[]>(loadSearchHistory());
 	let input: HTMLInputElement | undefined;
 	let searchTimer: number | undefined;
@@ -100,20 +101,29 @@ function QuickSearch() {
 	}
 
 	onMount(() => {
-		void runSearch("");
 		focusInput();
 		window.addEventListener("focus", handleWindowFocus);
 		window.addEventListener("keydown", handleKeyDown);
 		window.addEventListener("compositionstart", handleCompositionStart);
 		window.addEventListener("compositionend", handleCompositionEnd);
 		stopStateSubscription = api.subscribe(handlePublicState);
-		void api.getState().then((outcome) => {
-			if (outcome.ok && outcome.publicState) {
-				applySearchTheme(outcome.publicState);
-			}
-		});
 		void api.currentWindowId().then((windowId) => {
+			if (windowId === null) return;
 			boundWindowId = windowId;
+			void runSearch(query().trim(), { preserveSelection: true });
+		});
+		void runSearch("");
+		void api.getState(boundWindowId).then((outcome) => {
+			if (!outcome.ok || !outcome.publicState) return;
+			if (
+				boundWindowId !== null &&
+				outcome.publicState.windowId !== boundWindowId
+			) {
+				return;
+			}
+			applySearchTheme(outcome.publicState);
+			applySettings(outcome.publicState);
+			applyPrivacy(outcome.publicState);
 		});
 	});
 
@@ -146,8 +156,12 @@ function QuickSearch() {
 
 	function applyPrivacy(publicState: PublicState | undefined): void {
 		if (!publicState) return;
+		if (boundWindowId === null || publicState.windowId !== boundWindowId) {
+			return;
+		}
 		const tree = publicState.state.windows[publicState.windowKey];
 		setPrivateWindow(tree?.isPrivate !== false);
+		setPrivacyConfirmed(true);
 	}
 
 	function historyVisible(): boolean {
@@ -160,7 +174,9 @@ function QuickSearch() {
 	}
 
 	function rememberQuery(): void {
-		if (privateWindow() || !showSearchHistory()) return;
+		if (!privacyConfirmed() || privateWindow() || !showSearchHistory()) {
+			return;
+		}
 		const value = query().trim();
 		if (!value) return;
 		const next = recordSearchHistory(history(), value);
@@ -200,11 +216,23 @@ function QuickSearch() {
 		const normalized = normalizeQuery(text);
 		const outcome = await api.send<SearchCommandResult>("search", {
 			query: normalized,
+			...(boundWindowId === null ? {} : { windowId: boundWindowId }),
 		});
 		if (sequence !== requestSequence) return;
 		setLoading(false);
 		if (!outcome.ok) {
 			setError(outcome.error);
+			setResults([]);
+			setSettledQuery(null);
+			refreshPending = false;
+			return;
+		}
+		if (
+			boundWindowId !== null &&
+			outcome.publicState &&
+			outcome.publicState.windowId !== boundWindowId
+		) {
+			setError("Search response came from a different window.");
 			setResults([]);
 			setSettledQuery(null);
 			refreshPending = false;
