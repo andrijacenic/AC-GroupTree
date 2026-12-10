@@ -235,6 +235,7 @@ export class ACGroupTreeController {
 	private readonly startupWindowIds = new Set<number>();
 	private searchTabId: number | null = null;
 	private searchTabWindowId: number | null = null;
+	private searchTabIsPrivate: boolean | null = null;
 	private searchOpenPromise: Promise<void> | null = null;
 	private readonly movedTabNodes = new Map<string, MovedTab>();
 	private readonly lastActiveTabByWindow = new Map<number, number>();
@@ -932,6 +933,7 @@ export class ACGroupTreeController {
 		removedTabIds: NodeId[],
 		addedTabIds: NodeId[],
 	): WindowTree {
+		if (tree.isPrivate) return tree;
 		for (const nodeId of removedTabIds) {
 			const node = previousTabs.get(nodeId);
 			if (
@@ -970,6 +972,7 @@ export class ACGroupTreeController {
 	}
 
 	private recordTombstone(node: TabNode): void {
+		if (this.state.windows[node.windowKey]?.isPrivate) return;
 		const tombstones = {
 			...this.state.tombstones,
 			[node.id]: {
@@ -2000,9 +2003,14 @@ export class ACGroupTreeController {
 	private async readSearchTab(): Promise<{
 		tabId: number;
 		windowId: number;
+		isPrivate: boolean;
 	} | null> {
 		let stored: Record<string, unknown>;
+		let sessionStored: Record<string, unknown> = {};
 		try {
+			sessionStored = await this.api.storage.session.get({
+				[SEARCH_TAB_KEY]: null,
+			});
 			stored = await this.api.storage.local.get({
 				[SEARCH_TAB_KEY]: null,
 			});
@@ -2013,9 +2021,14 @@ export class ACGroupTreeController {
 			);
 			return null;
 		}
-		const raw = stored[SEARCH_TAB_KEY];
+		const fromSession = sessionStored[SEARCH_TAB_KEY] ?? null;
+		const raw = fromSession ?? stored[SEARCH_TAB_KEY];
 		if (!raw || typeof raw !== "object") return null;
-		const record = raw as { tabId?: unknown; windowId?: unknown };
+		const record = raw as {
+			tabId?: unknown;
+			windowId?: unknown;
+			isPrivate?: unknown;
+		};
 		if (
 			!Number.isInteger(record.tabId) ||
 			!Number.isInteger(record.windowId)
@@ -2026,19 +2039,30 @@ export class ACGroupTreeController {
 		return {
 			tabId: record.tabId as number,
 			windowId: record.windowId as number,
+			isPrivate: fromSession !== null || record.isPrivate === true,
 		};
 	}
 
 	private async saveSearchTab(
 		tabId: number,
 		windowId: number,
+		isPrivate: boolean,
 	): Promise<void> {
 		this.searchTabId = tabId;
 		this.searchTabWindowId = windowId;
+		this.searchTabIsPrivate = isPrivate;
 		try {
-			await this.api.storage.local.set({
-				[SEARCH_TAB_KEY]: { tabId, windowId },
-			});
+			if (isPrivate) {
+				await this.api.storage.session.set({
+					[SEARCH_TAB_KEY]: { tabId, windowId, isPrivate },
+				});
+				await this.api.storage.local.remove(SEARCH_TAB_KEY);
+			} else {
+				await this.api.storage.local.set({
+					[SEARCH_TAB_KEY]: { tabId, windowId },
+				});
+				await this.api.storage.session.remove(SEARCH_TAB_KEY);
+			}
 		} catch (error) {
 			console.warn(
 				"[AC-GroupTree] could not persist the search tab id",
@@ -2050,8 +2074,10 @@ export class ACGroupTreeController {
 	private async clearSearchTab(): Promise<void> {
 		this.searchTabId = null;
 		this.searchTabWindowId = null;
+		this.searchTabIsPrivate = null;
 		try {
 			await this.api.storage.local.remove(SEARCH_TAB_KEY);
+			await this.api.storage.session.remove(SEARCH_TAB_KEY);
 		} catch (error) {
 			console.warn(
 				"[AC-GroupTree] could not clear the search tab id",
@@ -2069,6 +2095,7 @@ export class ACGroupTreeController {
 				? {
 						tabId: this.searchTabId,
 						windowId: this.searchTabWindowId,
+						isPrivate: this.searchTabIsPrivate === true,
 					}
 				: await this.readSearchTab();
 		if (!candidate) return null;
@@ -2078,8 +2105,14 @@ export class ACGroupTreeController {
 				await this.clearSearchTab();
 				return null;
 			}
+			const window = await this.api.windows.get(tab.windowId);
+			if (window.incognito !== candidate.isPrivate) {
+				await this.clearSearchTab();
+				return null;
+			}
 			this.searchTabId = tab.id;
 			this.searchTabWindowId = tab.windowId;
+			this.searchTabIsPrivate = window.incognito;
 			return { tabId: tab.id, windowId: tab.windowId };
 		} catch {
 			await this.clearSearchTab();
@@ -2116,7 +2149,11 @@ export class ACGroupTreeController {
 			url: this.api.runtime.getURL("search.html"),
 			active: true,
 		});
-		await this.saveSearchTab(created.id, created.windowId);
+		await this.saveSearchTab(
+			created.id,
+			created.windowId,
+			currentWindow.incognito,
+		);
 		await this.api.windows.update(created.windowId, { focused: true });
 	}
 
