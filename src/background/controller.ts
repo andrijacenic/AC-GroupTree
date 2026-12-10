@@ -227,7 +227,11 @@ export class ACGroupTreeController {
 			const result = existing
 				? reconcileTree(existing, snapshot, this.reconcileOptions())
 				: hydrateTreeFromNative(windowKey, snapshot, window.incognito);
-			let tree = this.mergeCarriedTabNodes(result.tree, carried);
+			const merged = this.mergeCarriedTabNodes(result.tree, carried);
+			let tree =
+				existing && !result.changed && merged === result.tree
+					? existing
+					: merged;
 			if (this.state.windows[windowKey] !== existing) {
 				this.pendingWindows.add(windowId);
 				return;
@@ -303,13 +307,14 @@ export class ACGroupTreeController {
 					);
 				}
 			}
-			return reconcileTree(
+			const reconciled = reconcileTree(
 				next,
 				this.withoutQuickSearchTabs(
 					await attachTabStableIds(this.api, sync.snapshot),
 				),
 				this.reconcileOptions(),
-			).tree;
+			);
+			return reconciled.changed ? reconciled.tree : next;
 		} catch (error) {
 			console.error("[AC-GroupTree] native sync failed", error);
 			return tree;

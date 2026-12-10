@@ -1,4 +1,11 @@
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import {
+	For,
+	Show,
+	createEffect,
+	createSignal,
+	onCleanup,
+	onMount,
+} from "solid-js";
 import type { GroupColor, GroupNode, TabNode, TreeNode } from "@/core/types";
 import { getHostname, tagColor } from "@/core/tags";
 import type { SidebarStore } from "../store";
@@ -51,6 +58,35 @@ export default function TreeView(props: TreeViewProps) {
 		x: number;
 		y: number;
 	} | null>(null);
+	let focusedRowId: string | null = null;
+	let renderedRowIds: string[] = [];
+
+	function handleFocusIn(event: FocusEvent): void {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const row = target.closest<HTMLElement>(".tn-row");
+		if (!row || !row.id.startsWith("tn-node-")) return;
+		focusedRowId = row.id.slice("tn-node-".length);
+	}
+
+	createEffect(() => {
+		const ids = store.rows().map((row) => row.node.id);
+		const previousIds = renderedRowIds;
+		const previousFocus = focusedRowId;
+		queueMicrotask(() => {
+			if (!previousFocus) return;
+			const active = document.activeElement;
+			if (active && active !== document.body) return;
+			const previousIndex = previousIds.indexOf(previousFocus);
+			const index = previousIndex === -1 ? 0 : previousIndex;
+			const targetId = ids[Math.min(index, ids.length - 1)];
+			if (!targetId) return;
+			document.getElementById(`tn-node-${targetId}`)?.focus();
+			focusedRowId = targetId;
+			store.select(targetId);
+		});
+		renderedRowIds = ids;
+	});
 
 	function tagColorFor(tag: string): string {
 		return store.tagRegistry()[tag]?.color ?? tagColor(tag);
@@ -260,48 +296,50 @@ export default function TreeView(props: TreeViewProps) {
 		guideColors: GroupColor[];
 		childColor: GroupColor | null;
 	}) {
-		const group = props.group;
-		const count = () => store.descendantTabCount(group.id);
+		const count = () => store.descendantTabCount(props.group.id);
 		const rowStyle = () =>
-			`--tn-depth:${props.depth};--tn-row-color:var(--tn-group-${group.color})`;
+			`--tn-depth:${props.depth};--tn-row-color:var(--tn-group-${props.group.color})`;
 
 		return (
 			<div
-				id={`tn-node-${group.id}`}
+				id={`tn-node-${props.group.id}`}
 				class="tn-row tn-group-row"
 				classList={{
-					"tn-selected": store.selectedId() === group.id,
+					"tn-selected": store.selectedId() === props.group.id,
 					"tn-drop-before":
-						overId() === group.id && dropPosition() === "before",
+						overId() === props.group.id &&
+						dropPosition() === "before",
 					"tn-drop-after":
-						overId() === group.id && dropPosition() === "after",
+						overId() === props.group.id &&
+						dropPosition() === "after",
 					"tn-drop-into":
-						overId() === group.id && dropPosition() === "into",
+						overId() === props.group.id &&
+						dropPosition() === "into",
 				}}
 				style={rowStyle()}
 				role="treeitem"
 				aria-haspopup="menu"
 				aria-level={props.depth + 1}
-				aria-selected={store.selectedId() === group.id}
-				aria-expanded={!group.collapsed}
-				tabIndex={store.selectedId() === group.id ? 0 : -1}
+				aria-selected={store.selectedId() === props.group.id}
+				aria-expanded={!props.group.collapsed}
+				tabIndex={store.selectedId() === props.group.id ? 0 : -1}
 				draggable={true}
 				onClick={(event) => {
-					store.select(group.id);
+					store.select(props.group.id);
 					if (store.settings().appearance.tabStripMode) {
-						store.toggleGroup(group);
+						store.toggleGroup(props.group);
 					}
 					event.currentTarget.focus();
 				}}
 				onDblClick={() => {
 					if (!store.settings().appearance.tabStripMode) {
-						store.toggleGroup(group);
+						store.toggleGroup(props.group);
 					}
 				}}
-				onDragStart={(event) => handleDragStart(event, group)}
-				onDragOver={(event) => handleDragOver(event, group)}
-				onDragLeave={(event) => handleDragLeave(event, group)}
-				onDrop={(event) => handleDrop(event, group)}
+				onDragStart={(event) => handleDragStart(event, props.group)}
+				onDragOver={(event) => handleDragOver(event, props.group)}
+				onDragLeave={(event) => handleDragLeave(event, props.group)}
+				onDrop={(event) => handleDrop(event, props.group)}
 				onDragEnd={(event) => {
 					event.stopPropagation();
 					resetDrag();
@@ -317,26 +355,26 @@ export default function TreeView(props: TreeViewProps) {
 					type="button"
 					class="tn-chevron"
 					aria-label={
-						group.collapsed
-							? `Expand ${group.title}`
-							: `Collapse ${group.title}`
+						props.group.collapsed
+							? `Expand ${props.group.title}`
+							: `Collapse ${props.group.title}`
 					}
-					aria-expanded={!group.collapsed}
+					aria-expanded={!props.group.collapsed}
 					onClick={(event) => {
 						event.stopPropagation();
-						store.toggleGroup(group);
+						store.toggleGroup(props.group);
 					}}
 				>
 					<ChevronIcon size={14} />
 				</button>
 				<span class="tn-group-pill">
 					<span class="tn-group-dot" aria-hidden="true" />
-					<span class="tn-group-title">{group.title}</span>
+					<span class="tn-group-title">{props.group.title}</span>
 					<span class="tn-count" aria-label={`${count()} tabs`}>
 						{count()}
 					</span>
 				</span>
-				<TagChips tags={group.tags} limit={2} />
+				<TagChips tags={props.group.tags} limit={2} />
 			</div>
 		);
 	}
@@ -348,51 +386,51 @@ export default function TreeView(props: TreeViewProps) {
 		guideColors: GroupColor[];
 		childColor: GroupColor | null;
 	}) {
-		const tab = props.tab;
-		const host = () => getHostname(tab.url) || tab.url;
-		const active = () => store.activeTabId() === tab.tabId;
+		const host = () => getHostname(props.tab.url) || props.tab.url;
+		const active = () => store.activeTabId() === props.tab.tabId;
 
 		return (
 			<div
-				id={`tn-node-${tab.id}`}
+				id={`tn-node-${props.tab.id}`}
 				class="tn-row tn-tab-row"
 				classList={{
-					"tn-selected": store.selectedId() === tab.id,
+					"tn-selected": store.selectedId() === props.tab.id,
 					"tn-active": active(),
-					"tn-pinned": tab.pinned,
-					"tn-unloaded": tab.discarded,
+					"tn-pinned": props.tab.pinned,
+					"tn-unloaded": props.tab.discarded,
 					"tn-drop-before":
-						overId() === tab.id && dropPosition() === "before",
+						overId() === props.tab.id &&
+						dropPosition() === "before",
 					"tn-drop-after":
-						overId() === tab.id && dropPosition() === "after",
+						overId() === props.tab.id && dropPosition() === "after",
 				}}
 				style={`--tn-depth:${props.depth}`}
 				role="treeitem"
 				aria-haspopup="menu"
 				aria-level={props.depth + 1}
-				aria-selected={store.selectedId() === tab.id}
+				aria-selected={store.selectedId() === props.tab.id}
 				aria-current={active() ? "page" : undefined}
-				tabIndex={store.selectedId() === tab.id ? 0 : -1}
-				title={tab.url || tab.title}
+				tabIndex={store.selectedId() === props.tab.id ? 0 : -1}
+				title={props.tab.url || props.tab.title}
 				draggable={true}
 				onClick={(event) => {
-					store.select(tab.id);
+					store.select(props.tab.id);
 					if (store.settings().appearance.tabStripMode) {
-						store.activateTab(tab.tabId);
+						store.activateTab(props.tab.tabId);
 					}
 					event.currentTarget.focus();
 				}}
-				onDblClick={() => store.activateTab(tab.tabId)}
+				onDblClick={() => store.activateTab(props.tab.tabId)}
 				onAuxClick={(event) => {
 					if (event.button !== 1) return;
 					event.preventDefault();
 					event.stopPropagation();
-					store.closeTab(tab);
+					store.closeTab(props.tab);
 				}}
-				onDragStart={(event) => handleDragStart(event, tab)}
-				onDragOver={(event) => handleDragOver(event, tab)}
-				onDragLeave={(event) => handleDragLeave(event, tab)}
-				onDrop={(event) => handleDrop(event, tab)}
+				onDragStart={(event) => handleDragStart(event, props.tab)}
+				onDragOver={(event) => handleDragOver(event, props.tab)}
+				onDragLeave={(event) => handleDragLeave(event, props.tab)}
+				onDrop={(event) => handleDrop(event, props.tab)}
 				onDragEnd={(event) => {
 					event.stopPropagation();
 					resetDrag();
@@ -406,7 +444,7 @@ export default function TreeView(props: TreeViewProps) {
 				/>
 				<Show when={store.settings().appearance.showFavicons}>
 					<Show
-						when={tab.favIconUrl}
+						when={props.tab.favIconUrl}
 						fallback={
 							<span
 								class="tn-favicon-fallback"
@@ -418,7 +456,7 @@ export default function TreeView(props: TreeViewProps) {
 					>
 						<img
 							class="tn-favicon"
-							src={tab.favIconUrl}
+							src={props.tab.favIconUrl}
 							alt=""
 							loading="lazy"
 							onError={(event) => {
@@ -429,17 +467,20 @@ export default function TreeView(props: TreeViewProps) {
 				</Show>
 				<span class="tn-title-wrap">
 					<span class="tn-row-title">
-						{tab.title || host() || "Untitled"}
+						{props.tab.title || host() || "Untitled"}
 					</span>
 					<Show
-						when={store.settings().appearance.showUrls && tab.url}
+						when={
+							store.settings().appearance.showUrls &&
+							props.tab.url
+						}
 					>
 						<span class="tn-url">{host()}</span>
 					</Show>
 				</span>
-				<TagChips tags={tab.tags} limit={2} />
+				<TagChips tags={props.tab.tags} limit={2} />
 				<span class="tn-badges">
-					<Show when={tab.pinned}>
+					<Show when={props.tab.pinned}>
 						<span
 							class="tn-badge"
 							title="Pinned"
@@ -448,7 +489,7 @@ export default function TreeView(props: TreeViewProps) {
 							<PinIcon size={12} />
 						</span>
 					</Show>
-					<Show when={tab.discarded}>
+					<Show when={props.tab.discarded}>
 						<span
 							class="tn-badge"
 							title="Unloaded"
@@ -457,12 +498,12 @@ export default function TreeView(props: TreeViewProps) {
 							<UnloadedIcon size={12} />
 						</span>
 					</Show>
-					<Show when={tab.muted}>
+					<Show when={props.tab.muted}>
 						<span class="tn-badge" title="Muted" aria-label="Muted">
 							<MutedIcon size={12} />
 						</span>
 					</Show>
-					<Show when={tab.audible && !tab.muted}>
+					<Show when={props.tab.audible && !props.tab.muted}>
 						<span
 							class="tn-badge"
 							title="Playing audio"
@@ -471,15 +512,15 @@ export default function TreeView(props: TreeViewProps) {
 							<SpeakerIcon size={12} />
 						</span>
 					</Show>
-					<Show when={!tab.pinned}>
+					<Show when={!props.tab.pinned}>
 						<button
 							type="button"
 							class="tn-close-tab"
-							aria-label={`Close ${tab.title || "tab"}`}
+							aria-label={`Close ${props.tab.title || "tab"}`}
 							title="Close tab"
 							onClick={(event) => {
 								event.stopPropagation();
-								store.closeTab(tab);
+								store.closeTab(props.tab);
 							}}
 						>
 							<CloseIcon size={11} />
@@ -497,6 +538,7 @@ export default function TreeView(props: TreeViewProps) {
 			role="tree"
 			aria-label="Tab tree"
 			tabIndex={0}
+			onFocusIn={handleFocusIn}
 			onDragOver={handleTreeDragOver}
 			onDragLeave={handleTreeDragLeave}
 			onDrop={handleTreeDrop}

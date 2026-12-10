@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, vi } from "vitest";
 import { cloneState, createInitialState } from "@/core/persistence";
-import { cloneWindowTree } from "@/core/tree";
+import { cloneWindowTree, deleteNode } from "@/core/tree";
 import type { GroupNode, TabNode } from "@/core/types";
 import App from "@/sidebar/App";
 import Inspector from "@/sidebar/components/Inspector";
@@ -248,6 +248,323 @@ describe("issue #6 sidebar regressions", () => {
 				);
 			} finally {
 				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-5: a focused row action survives an identical broadcast",
+		async () => {
+			const initial = groupFixture();
+			const { store, emitState, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() =>
+					expect(store.rows().length).toBeGreaterThan(0),
+				);
+				render(() => <TreeView store={store} />);
+				const row = document.getElementById("tn-node-t0");
+				const closeButton =
+					row?.querySelector<HTMLButtonElement>(".tn-close-tab");
+				if (!row || !closeButton) throw new Error("missing row action");
+				closeButton.focus();
+
+				emitState({ ...initial, state: cloneState(initial.state) });
+
+				await vi.waitFor(() =>
+					expect(document.activeElement).toBe(closeButton),
+				);
+				expect(document.getElementById("tn-node-t0")).toBe(row);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-5: focus survives a real update to the focused row",
+		async () => {
+			const initial = groupFixture();
+			const { store, emitState, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() =>
+					expect(store.rows().length).toBeGreaterThan(0),
+				);
+				render(() => <TreeView store={store} />);
+				const row = document.getElementById("tn-node-g1");
+				const chevron =
+					row?.querySelector<HTMLButtonElement>(".tn-chevron");
+				if (!row || !chevron) throw new Error("missing group row");
+				chevron.focus();
+
+				const nextState = cloneState(initial.state);
+				const nextTree = nextState.windows.w1;
+				const group = nextTree.nodes.g1 as GroupNode;
+				nextTree.nodes.g1 = { ...group, title: "Renamed" };
+				emitState({ ...initial, state: nextState });
+
+				await vi.waitFor(() =>
+					expect(
+						document.querySelector("#tn-node-g1 .tn-group-title")
+							?.textContent,
+					).toBe("Renamed"),
+				);
+				expect(document.getElementById("tn-node-g1")).toBe(row);
+				expect(document.activeElement).toBe(chevron);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-5: unchanged rows and their controls are reused across a broadcast",
+		async () => {
+			const initial = groupFixture();
+			const { store, emitState, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() =>
+					expect(store.rows().length).toBeGreaterThan(0),
+				);
+				render(() => <TreeView store={store} />);
+				const groupRow = document.getElementById("tn-node-g1");
+				const tabRow = document.getElementById("tn-node-t0");
+				const chevron =
+					groupRow?.querySelector<HTMLButtonElement>(".tn-chevron");
+				if (!groupRow || !tabRow || !chevron)
+					throw new Error("missing rows");
+				chevron.focus();
+
+				const nextState = cloneState(initial.state);
+				nextState.windows.w1 = withTab(nextState.windows.w1, {
+					id: "t3",
+					tabId: 3,
+					title: "Added",
+				}).tree;
+				emitState({ ...initial, state: nextState });
+
+				await vi.waitFor(() =>
+					expect(
+						document.getElementById("tn-node-t3"),
+					).not.toBeNull(),
+				);
+				expect(document.getElementById("tn-node-g1")).toBe(groupRow);
+				expect(document.getElementById("tn-node-t0")).toBe(tabRow);
+				expect(document.querySelector("#tn-node-g1 .tn-chevron")).toBe(
+					chevron,
+				);
+				expect(document.activeElement).toBe(chevron);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-5: focus moves to a neighbouring row when the focused row disappears",
+		async () => {
+			const initial = groupFixture();
+			const { store, emitState, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() =>
+					expect(store.rows().length).toBeGreaterThan(0),
+				);
+				render(() => <TreeView store={store} />);
+				const row = document.getElementById("tn-node-t0");
+				if (!row) throw new Error("missing tab row");
+				row.focus();
+
+				const nextState = cloneState(initial.state);
+				nextState.windows.w1 = deleteNode(
+					nextState.windows.w1,
+					"t0",
+					"delete",
+				);
+				emitState({ ...initial, state: nextState });
+
+				await vi.waitFor(() =>
+					expect(document.activeElement?.id).toBe("tn-node-g1"),
+				);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-5: focus moves to the following row when a middle row disappears",
+		async () => {
+			let tree = withTab(emptyTree("w1", 1), {
+				id: "t0",
+				tabId: 1,
+				title: "First",
+			}).tree;
+			tree = withTab(tree, {
+				id: "t1",
+				tabId: 2,
+				title: "Middle",
+			}).tree;
+			tree = withTab(tree, {
+				id: "t2",
+				tabId: 3,
+				title: "Last",
+			}).tree;
+			const state = createInitialState();
+			state.windows.w1 = tree;
+			const initial: PublicState = {
+				state,
+				windowKey: "w1",
+				windowId: 1,
+				activeTabId: 1,
+			};
+			const { store, emitState, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.rows().length).toBe(3));
+				render(() => <TreeView store={store} />);
+				const row = document.getElementById("tn-node-t1");
+				if (!row) throw new Error("missing middle row");
+				row.focus();
+
+				const nextState = cloneState(initial.state);
+				nextState.windows.w1 = deleteNode(
+					nextState.windows.w1,
+					"t1",
+					"delete",
+				);
+				emitState({ ...initial, state: nextState });
+
+				await vi.waitFor(() =>
+					expect(document.activeElement?.id).toBe("tn-node-t2"),
+				);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-5: focus moves to the previous row when the last row disappears",
+		async () => {
+			let tree = withTab(emptyTree("w1", 1), {
+				id: "t0",
+				tabId: 1,
+				title: "First",
+			}).tree;
+			tree = withTab(tree, {
+				id: "t1",
+				tabId: 2,
+				title: "Middle",
+			}).tree;
+			tree = withTab(tree, {
+				id: "t2",
+				tabId: 3,
+				title: "Last",
+			}).tree;
+			const state = createInitialState();
+			state.windows.w1 = tree;
+			const initial: PublicState = {
+				state,
+				windowKey: "w1",
+				windowId: 1,
+				activeTabId: 1,
+			};
+			const { store, emitState, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.rows().length).toBe(3));
+				render(() => <TreeView store={store} />);
+				const row = document.getElementById("tn-node-t2");
+				if (!row) throw new Error("missing last row");
+				row.focus();
+
+				const nextState = cloneState(initial.state);
+				nextState.windows.w1 = deleteNode(
+					nextState.windows.w1,
+					"t2",
+					"delete",
+				);
+				emitState({ ...initial, state: nextState });
+
+				await vi.waitFor(() =>
+					expect(document.activeElement?.id).toBe("tn-node-t1"),
+				);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-5: arrow keys still navigate after a state broadcast",
+		async () => {
+			const initial = groupFixture();
+			let current = initial;
+			const listeners = new Set<(message: unknown) => void>();
+			const browser = {
+				runtime: {
+					sendMessage: async () => ({
+						ok: true,
+						publicState: current,
+					}),
+					onMessage: {
+						addListener: (listener: (message: unknown) => void) => {
+							listeners.add(listener);
+						},
+						removeListener: (
+							listener: (message: unknown) => void,
+						) => {
+							listeners.delete(listener);
+						},
+					},
+				},
+				windows: {
+					getCurrent: async () => ({ id: 1 }),
+				},
+				sidebarAction: {
+					close: async () => undefined,
+				},
+			};
+			Object.assign(globalThis, { browser });
+			try {
+				render(() => <App />);
+				await vi.waitFor(() => {
+					expect(document.querySelectorAll(".tn-row")).toHaveLength(
+						2,
+					);
+				});
+				const app = document.querySelector<HTMLElement>(".tn-app");
+				if (!app) throw new Error("missing app");
+				app.focus();
+
+				fireEvent.keyDown(app, { key: "ArrowDown" });
+				await vi.waitFor(() =>
+					expect(document.activeElement?.id).toBe("tn-node-g1"),
+				);
+
+				current = { ...initial, state: cloneState(initial.state) };
+				for (const listener of listeners) {
+					listener({
+						type: "acgrouptree:state",
+						publicState: current,
+					});
+				}
+				await vi.waitFor(() =>
+					expect(document.activeElement?.id).toBe("tn-node-g1"),
+				);
+
+				fireEvent.keyDown(document.activeElement as HTMLElement, {
+					key: "ArrowDown",
+				});
+				await vi.waitFor(() =>
+					expect(document.activeElement?.id).toBe("tn-node-t0"),
+				);
+
+				fireEvent.keyDown(document.activeElement as HTMLElement, {
+					key: "ArrowUp",
+				});
+				await vi.waitFor(() =>
+					expect(document.activeElement?.id).toBe("tn-node-g1"),
+				);
+			} finally {
+				delete (globalThis as { browser?: unknown }).browser;
 			}
 		},
 	);

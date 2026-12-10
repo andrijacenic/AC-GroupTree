@@ -71,6 +71,26 @@ describe("ACGroupTreeController", () => {
 		expect(typeof stored["acgrouptree.state.v1"]).toBe("string");
 	});
 
+	it("keeps the previous tree revision when refresh has no changes", async () => {
+		const { controller } = await initializedFixture();
+		const before = await publicState(controller);
+		const beforeTree = before.state.windows[before.windowKey];
+		const beforeRevision = beforeTree.revision;
+
+		await controller.refreshWindow(1, {
+			broadcast: false,
+			persist: false,
+		});
+
+		const after = await publicState(controller);
+		expect(after.state.windows[after.windowKey].revision).toBe(
+			beforeRevision,
+		);
+		expect(after.state.windows[after.windowKey].root).toEqual(
+			beforeTree.root,
+		);
+	});
+
 	it("backs up the raw state when a saved window is dropped", async () => {
 		const valid = withGroup(emptyTree("w1", 1), {
 			id: "g1",

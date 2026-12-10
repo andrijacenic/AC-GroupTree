@@ -99,9 +99,62 @@ export function createSidebarStore(api: SidebarApi) {
 	const tagRegistry = createMemo(
 		() => publicState()?.state.tagRegistry ?? {},
 	);
-	const rows = createMemo<TreeRow[]>(() => {
+	const visibleRows = createMemo<TreeRow[]>(() => {
 		const current = tree();
 		return current ? flattenVisibleTree(current) : [];
+	});
+	const rowIndex = createMemo(() => {
+		const index = new Map<NodeId, TreeRow>();
+		for (const row of visibleRows()) index.set(row.node.id, row);
+		return index;
+	});
+	const rowCache = new Map<NodeId, TreeRow>();
+
+	function createLiveRow(id: NodeId, initial: TreeRow): TreeRow {
+		let last = initial;
+		const current = (): TreeRow => {
+			const row = rowIndex().get(id);
+			if (row) last = row;
+			return last;
+		};
+		return {
+			get node() {
+				return current().node;
+			},
+			get depth() {
+				return current().depth;
+			},
+			get pinned() {
+				return current().pinned;
+			},
+			get isLast() {
+				return current().isLast;
+			},
+			get guideColors() {
+				return current().guideColors;
+			},
+			get childColor() {
+				return current().childColor;
+			},
+		};
+	}
+
+	const rows = createMemo<TreeRow[]>(() => {
+		const index = rowIndex();
+		const result: TreeRow[] = [];
+		for (const row of index.values()) {
+			const id = row.node.id;
+			let cached = rowCache.get(id);
+			if (!cached) {
+				cached = createLiveRow(id, row);
+				rowCache.set(id, cached);
+			}
+			result.push(cached);
+		}
+		for (const id of [...rowCache.keys()]) {
+			if (!index.has(id)) rowCache.delete(id);
+		}
+		return result;
 	});
 	const selectedNode = createMemo<TreeNode | undefined>(() => {
 		const id = selectedId();
