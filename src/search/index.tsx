@@ -2,6 +2,7 @@ import {
 	For,
 	Show,
 	createEffect,
+	createMemo,
 	createSignal,
 	onCleanup,
 	onMount,
@@ -24,6 +25,7 @@ import {
 	recordSearchHistory,
 	saveSearchHistory,
 } from "./history";
+import { highlightSegments, highlightTermsForQuery } from "./highlight";
 import "../sidebar/styles/sidebar.css";
 import "./styles.css";
 
@@ -105,6 +107,9 @@ function QuickSearch() {
 	const [privateWindow, setPrivateWindow] = createSignal(true);
 	const [privacyConfirmed, setPrivacyConfirmed] = createSignal(false);
 	const [history, setHistory] = createSignal<string[]>(loadSearchHistory());
+	const highlightTerms = createMemo(() =>
+		highlightTermsForQuery(settledQuery() ?? ""),
+	);
 	let input: HTMLInputElement | undefined;
 	let searchTimer: number | undefined;
 	let requestSequence = 0;
@@ -517,7 +522,22 @@ function QuickSearch() {
 										</Show>
 										<span class="qs-row-body">
 											<span class="qs-row-title">
-												{resultLabel(result)}
+												<For
+													each={highlightSegments(
+														resultLabel(result),
+														highlightTerms(),
+													)}
+												>
+													{(segment) =>
+														segment.match ? (
+															<mark class="qs-highlight">
+																{segment.text}
+															</mark>
+														) : (
+															segment.text
+														)
+													}
+												</For>
 											</span>
 											<span class="qs-row-secondary">
 												<Show when={resultMeta(result)}>

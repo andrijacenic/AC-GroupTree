@@ -197,6 +197,12 @@
 	white-space: nowrap;
 }
 
+.qs-row-title .qs-highlight {
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--tn-focus) 26%, transparent);
+	color: inherit;
+}
+
 .qs-row-meta {
 	flex: 1;
 	min-width: 0;
