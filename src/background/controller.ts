@@ -266,14 +266,30 @@ export class ACGroupTreeController {
 			);
 			const carried = await this.applyMovedTabNodes(windowKey, snapshot);
 			const existing = this.state.windows[windowKey];
+			const previousTabs = new Map<NodeId, TabNode>();
+			if (existing) {
+				for (const node of Object.values(existing.nodes)) {
+					if (isTab(node)) previousTabs.set(node.id, node);
+				}
+			}
 			const result = existing
 				? reconcileTree(existing, snapshot, this.reconcileOptions())
 				: hydrateTreeFromNative(windowKey, snapshot, window.incognito);
 			const merged = this.mergeCarriedTabNodes(result.tree, carried);
+			const restored = this.applyTombstones(
+				windowKey,
+				merged,
+				previousTabs,
+				result.removedTabIds,
+				result.addedTabIds,
+			);
 			let tree =
-				existing && !result.changed && merged === result.tree
+				existing &&
+				!result.changed &&
+				restored === merged &&
+				merged === result.tree
 					? existing
-					: merged;
+					: restored;
 			if (this.state.windows[windowKey] !== existing) {
 				this.pendingWindows.add(windowId);
 				return;
@@ -762,8 +778,77 @@ export class ACGroupTreeController {
 			throw new CommandError(`Tab ${nodeId} not found`);
 		}
 		await this.api.tabs.remove(node.tabId);
+		this.recordTombstone(node);
 		const next = deleteNode(cloneWindowTree(tree), nodeId, "delete");
 		return this.finishMutation(windowKey, next, { tabId: node.tabId });
+	}
+
+	private applyTombstones(
+		windowKey: WindowKey,
+		tree: WindowTree,
+		previousTabs: Map<NodeId, TabNode>,
+		removedTabIds: NodeId[],
+		addedTabIds: NodeId[],
+	): WindowTree {
+		for (const nodeId of removedTabIds) {
+			const node = previousTabs.get(nodeId);
+			if (
+				node &&
+				!this.movedTabNodes.has(node.id) &&
+				!this.findTabNodeInOtherWindows(windowKey, node.id)
+			) {
+				this.recordTombstone(node);
+			}
+		}
+
+		let next = tree;
+		for (const nodeId of addedTabIds) {
+			const added = next.nodes[nodeId];
+			if (!isTab(added)) continue;
+			const node = added;
+			const tombstone = this.state.tombstones[node.id];
+			if (!tombstone) continue;
+			const group = tombstone.groupId
+				? next.nodes[tombstone.groupId]
+				: undefined;
+			if (group && isGroup(group)) {
+				next = cloneWindowTree(next);
+				moveNodeToParent(
+					next,
+					node.id,
+					group.id,
+					group.children.length,
+				);
+			}
+			const tombstones = { ...this.state.tombstones };
+			delete tombstones[node.id];
+			this.state = { ...this.state, tombstones };
+		}
+		return next;
+	}
+
+	private recordTombstone(node: TabNode): void {
+		const tombstones = {
+			...this.state.tombstones,
+			[node.id]: {
+				deletedAt: Date.now(),
+				groupId: this.findAncestorGroupId(node),
+			},
+		};
+		this.state = { ...this.state, tombstones };
+	}
+
+	private findAncestorGroupId(node: TabNode): NodeId | null {
+		const seen = new Set<NodeId>();
+		let parentId = node.parentId;
+		while (parentId && !seen.has(parentId)) {
+			seen.add(parentId);
+			const parent = this.state.windows[node.windowKey]?.nodes[parentId];
+			if (!parent) return null;
+			if (isGroup(parent)) return parent.id;
+			parentId = parent.parentId;
+		}
+		return null;
 	}
 
 	private async commandSetTabPinned(
