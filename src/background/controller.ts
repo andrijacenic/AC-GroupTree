@@ -87,6 +87,8 @@ const MOVED_TAB_LIMIT = 100;
 const AUTO_BACKUP_INTERVAL_MS = 60 * 60 * 1000;
 const AUTO_BACKUP_LIMIT = 3;
 const AUTO_BACKUP_SUFFIX = ".autoBackup.";
+const RECOVERY_BACKUP_LIMIT = 3;
+const RECOVERY_BACKUP_SUFFIX = ".backup.";
 const PERSIST_RETRY_BASE_MS = 1000;
 const PERSIST_RETRY_MAX_MS = 60 * 1000;
 const PERSIST_WARNING_THRESHOLD = 2;
@@ -267,6 +269,7 @@ export class ACGroupTreeController {
 		this.state = await this.loadState();
 		this.sessionId = await this.loadSessionId();
 		this.lastAutoBackupAt = await this.pruneAutoBackups();
+		await this.pruneRecoveryBackups();
 		await this.resolveSearchTab();
 		const windows = await this.api.windows.getAll({
 			windowTypes: ["normal"],
@@ -1294,8 +1297,10 @@ export class ACGroupTreeController {
 	private async writeRecoveryBackup(raw: unknown): Promise<void> {
 		try {
 			await this.api.storage.local.set({
-				[`${this.storageKey}.backup.${Date.now()}`]: raw,
+				[`${this.storageKey}${RECOVERY_BACKUP_SUFFIX}${Date.now()}`]:
+					raw,
 			});
+			await this.pruneRecoveryBackups();
 		} catch (error) {
 			console.warn(
 				"[AC-GroupTree] failed to write recovery backup",
@@ -1378,6 +1383,20 @@ export class ACGroupTreeController {
 		stored: Record<string, unknown>,
 	): Array<{ key: string; timestamp: number }> {
 		const prefix = `${this.storageKey}${AUTO_BACKUP_SUFFIX}`;
+		return this.timestampedKeys(stored, prefix);
+	}
+
+	private recoveryBackupKeys(
+		stored: Record<string, unknown>,
+	): Array<{ key: string; timestamp: number }> {
+		const prefix = `${this.storageKey}${RECOVERY_BACKUP_SUFFIX}`;
+		return this.timestampedKeys(stored, prefix);
+	}
+
+	private timestampedKeys(
+		stored: Record<string, unknown>,
+		prefix: string,
+	): Array<{ key: string; timestamp: number }> {
 		return Object.keys(stored)
 			.filter((key) => key.startsWith(prefix))
 			.map((key) => ({
@@ -1406,6 +1425,26 @@ export class ACGroupTreeController {
 				error,
 			);
 			return 0;
+		}
+	}
+
+	private async pruneRecoveryBackups(): Promise<void> {
+		try {
+			const stored = await this.api.storage.local.get(null);
+			const backups = this.recoveryBackupKeys(stored).sort(
+				(left, right) => right.timestamp - left.timestamp,
+			);
+			const stale = backups
+				.slice(RECOVERY_BACKUP_LIMIT)
+				.map((entry) => entry.key);
+			if (stale.length > 0) {
+				await this.api.storage.local.remove(stale);
+			}
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] recovery backup pruning failed",
+				error,
+			);
 		}
 	}
 

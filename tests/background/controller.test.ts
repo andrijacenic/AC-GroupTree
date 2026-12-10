@@ -2297,12 +2297,24 @@ describe("ACGroupTreeController", () => {
 
 const AUTO_BACKUP_INTERVAL_MS = 60 * 60 * 1000;
 const AUTO_BACKUP_PREFIX = "acgrouptree.state.v1.autoBackup.";
+const RECOVERY_BACKUP_PREFIX = "acgrouptree.state.v1.backup.";
 
 async function autoBackupKeys(api: FakeBrowser): Promise<string[]> {
 	const stored = await api.storage.local.get(null);
 	return Object.keys(stored)
 		.filter((key) => key.startsWith(AUTO_BACKUP_PREFIX))
 		.sort();
+}
+
+async function recoveryBackupKeys(api: FakeBrowser): Promise<string[]> {
+	const stored = await api.storage.local.get(null);
+	return Object.keys(stored)
+		.filter((key) => key.startsWith(RECOVERY_BACKUP_PREFIX))
+		.sort(
+			(left, right) =>
+				Number(left.slice(RECOVERY_BACKUP_PREFIX.length)) -
+				Number(right.slice(RECOVERY_BACKUP_PREFIX.length)),
+		);
 }
 
 function stateWithAutoBackup(enabled: boolean): string {
@@ -2514,6 +2526,70 @@ describe("automatic backups", () => {
 			await controller.flush();
 			expect(await autoBackupKeys(api)).toEqual(before);
 		} finally {
+			nowSpy.mockRestore();
+		}
+	});
+
+	it("prunes corrupt-state backups on startup and keeps the newest three", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		api.addTab({ windowId: 1, title: "Docs" });
+		await api.storage.local.set({
+			"acgrouptree.state.v1": serializeState(createInitialState()),
+		});
+		for (let timestamp = 1; timestamp <= 5; timestamp += 1) {
+			await api.storage.local.set({
+				[`${RECOVERY_BACKUP_PREFIX}${timestamp}`]: `{"old":${timestamp}}`,
+			});
+		}
+		const controller = new ACGroupTreeController({
+			api,
+			refreshDelayMs: 1000,
+			persistDelayMs: 1000,
+		});
+		controllers.push(controller);
+		await controller.initialize();
+
+		expect(await recoveryBackupKeys(api)).toEqual([
+			`${RECOVERY_BACKUP_PREFIX}3`,
+			`${RECOVERY_BACKUP_PREFIX}4`,
+			`${RECOVERY_BACKUP_PREFIX}5`,
+		]);
+	});
+
+	it("caps corrupt-state backups when a new one is written", async () => {
+		const nowSpy = vi.spyOn(Date, "now");
+		nowSpy.mockReturnValue(500);
+		const errorSpy = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => {});
+		try {
+			const api = new FakeBrowser();
+			api.addWindow({ id: 1, focused: true });
+			api.addTab({ windowId: 1, title: "Docs" });
+			await api.storage.local.set({
+				"acgrouptree.state.v1": "not json",
+			});
+			for (let timestamp = 1; timestamp <= 4; timestamp += 1) {
+				await api.storage.local.set({
+					[`${RECOVERY_BACKUP_PREFIX}${timestamp}`]: `{"old":${timestamp}}`,
+				});
+			}
+			const controller = new ACGroupTreeController({
+				api,
+				refreshDelayMs: 1000,
+				persistDelayMs: 1000,
+			});
+			controllers.push(controller);
+			await controller.initialize();
+
+			expect(await recoveryBackupKeys(api)).toEqual([
+				`${RECOVERY_BACKUP_PREFIX}3`,
+				`${RECOVERY_BACKUP_PREFIX}4`,
+				`${RECOVERY_BACKUP_PREFIX}500`,
+			]);
+		} finally {
+			errorSpy.mockRestore();
 			nowSpy.mockRestore();
 		}
 	});
