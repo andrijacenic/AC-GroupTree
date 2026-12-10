@@ -318,6 +318,43 @@ function collectTabPlans(groups: DemoGroupSpec[]): DemoTabPlan[] {
 	]);
 }
 
+export const DEMO_SEED_STORAGE_KEY = "acgrouptree.demo.seeded.v1";
+
+export function demoSeedEnabled(
+	env: { VITE_DEMO_SEED?: string } = import.meta.env,
+): boolean {
+	return env.VITE_DEMO_SEED === "1";
+}
+
+async function hasDemoSeedMarker(api: BrowserApi): Promise<boolean> {
+	const stored = await api.storage.local.get(DEMO_SEED_STORAGE_KEY);
+	return stored[DEMO_SEED_STORAGE_KEY] === true;
+}
+
+export async function resetDemoSeed(api: BrowserApi): Promise<void> {
+	await api.storage.local.remove(DEMO_SEED_STORAGE_KEY);
+}
+
+export async function runDemoSeed(
+	api: BrowserApi,
+	controller: ACGroupTreeController,
+): Promise<boolean> {
+	if (await hasDemoSeedMarker(api)) return false;
+	const seeded = await seedDemoWorkspace(api, controller);
+	if (!seeded) return false;
+	await api.storage.local.set({ [DEMO_SEED_STORAGE_KEY]: true });
+	return true;
+}
+
+export async function runDemoSeedIfEnabled(
+	api: BrowserApi,
+	controller: ACGroupTreeController,
+	enabled: boolean = demoSeedEnabled(),
+): Promise<boolean> {
+	if (!enabled) return false;
+	return runDemoSeed(api, controller);
+}
+
 export async function seedDemoWorkspace(
 	api: BrowserApi,
 	controller: ACGroupTreeController,
@@ -328,11 +365,9 @@ export async function seedDemoWorkspace(
 	const existingTabs = await api.tabs.query({ windowId: window.id });
 
 	const initialState = await readState(controller, window.id);
-	await clearGroups(controller, initialState);
-	await controller.refreshWindow(window.id);
-
 	const createdTabs: CreatedTab[] = [];
-	let removedExistingTabs = false;
+	const groupIds = new Map<DemoGroupSpec, NodeId>();
+	let scratchTabId: number | undefined;
 	try {
 		for (const plan of collectTabPlans(DEMO_WORKSPACE)) {
 			const tab = await api.tabs.create({
@@ -343,15 +378,12 @@ export async function seedDemoWorkspace(
 			createdTabs.push({ group: plan.group, spec: plan.spec, tab });
 		}
 
-		await api.tabs.create({
+		const scratchTab = await api.tabs.create({
 			windowId: window.id,
 			url: SCRATCH_URL,
 			active: true,
 		});
-		for (const tab of existingTabs) {
-			await api.tabs.remove(tab.id).catch(() => {});
-		}
-		removedExistingTabs = existingTabs.length > 0;
+		scratchTabId = scratchTab.id;
 
 		const expectedTabIds = createdTabs.map((created) => created.tab.id);
 		const state = await waitForTabs(controller, window.id, expectedTabIds);
@@ -361,7 +393,6 @@ export async function seedDemoWorkspace(
 			if (isTab(node)) nodeByTabId.set(node.tabId, node.id);
 		}
 
-		const groupIds = new Map<DemoGroupSpec, NodeId>();
 		await createGroups(
 			controller,
 			state.windowKey,
@@ -379,26 +410,56 @@ export async function seedDemoWorkspace(
 			createdTabs,
 			nodeByTabId,
 		);
-
-		await controller.refreshWindow(window.id);
-		return true;
 	} catch (error) {
-		if (createdTabs.length > 0) {
-			await api.tabs
-				.remove(createdTabs.map((created) => created.tab.id))
-				.catch(() => {});
-		}
-		if (removedExistingTabs) {
-			await api.tabs
-				.create({
-					windowId: window.id,
-					url: "about:blank",
-					active: true,
-				})
-				.catch(() => {});
-		}
+		await rollbackDemoSeed(
+			api,
+			controller,
+			window.id,
+			initialState.windowKey,
+			createdTabs,
+			scratchTabId,
+			groupIds,
+		);
 		throw error;
 	}
+
+	// The demo workspace is fully built. Only now replace the previous
+	// workspace so a failure above leaves existing tabs, groups, and tags
+	// untouched.
+	await clearGroups(controller, initialState);
+	if (existingTabs.length > 0) {
+		await api.tabs
+			.remove(existingTabs.map((tab) => tab.id))
+			.catch(() => {});
+	}
+	await controller.refreshWindow(window.id);
+	return true;
+}
+
+async function rollbackDemoSeed(
+	api: BrowserApi,
+	controller: ACGroupTreeController,
+	windowId: number,
+	windowKey: string,
+	createdTabs: CreatedTab[],
+	scratchTabId: number | undefined,
+	groupIds: Map<DemoGroupSpec, NodeId>,
+): Promise<void> {
+	for (const spec of DEMO_WORKSPACE) {
+		const groupId = groupIds.get(spec);
+		if (!groupId) continue;
+		await runCommand(controller, "group:delete", {
+			windowKey,
+			groupId,
+			mode: "delete",
+		}).catch(() => undefined);
+	}
+	const createdTabIds = createdTabs.map((created) => created.tab.id);
+	if (scratchTabId !== undefined) createdTabIds.push(scratchTabId);
+	if (createdTabIds.length > 0) {
+		await api.tabs.remove(createdTabIds).catch(() => {});
+	}
+	await controller.refreshWindow(windowId).catch(() => {});
 }
 
 async function clearGroups(

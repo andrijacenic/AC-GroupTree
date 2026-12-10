@@ -1,9 +1,17 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBrowser } from "@/browser/fake/FakeBrowser";
 import { ACGroupTreeController } from "@/background/controller";
-import { DEMO_WORKSPACE, seedDemoWorkspace } from "@/background/demoSeed";
+import {
+	DEMO_SEED_STORAGE_KEY,
+	DEMO_WORKSPACE,
+	demoSeedEnabled,
+	resetDemoSeed,
+	runDemoSeed,
+	runDemoSeedIfEnabled,
+	seedDemoWorkspace,
+} from "@/background/demoSeed";
 import type { DemoGroupSpec } from "@/background/demoSeed";
-import { isGroup, isTab } from "@/core/types";
+import { isGroup, isTab, type TabNode } from "@/core/types";
 import type { PublicState } from "@/shared/messages";
 
 const controllers: ACGroupTreeController[] = [];
@@ -40,6 +48,54 @@ async function readState(
 		throw new Error(response.ok ? "missing public state" : response.error);
 	}
 	return response.publicState;
+}
+
+async function markerValue(api: FakeBrowser): Promise<unknown> {
+	const stored = await api.storage.local.get(DEMO_SEED_STORAGE_KEY);
+	return stored[DEMO_SEED_STORAGE_KEY];
+}
+
+async function addPreExistingWorkspace(
+	api: FakeBrowser,
+	controller: ACGroupTreeController,
+) {
+	const loose = api.addTab({
+		windowId: 1,
+		title: "Loose",
+		url: "https://loose.example/",
+	});
+	await controller.refreshWindow(1);
+	const state = await readState(controller);
+	const tree = state.state.windows[state.windowKey];
+	const groupedTab = Object.values(tree.nodes).find(
+		(node): node is TabNode => isTab(node) && node.url === "about:blank",
+	);
+	if (!groupedTab) throw new Error("missing initial tab");
+	const groupResponse = await controller.handleCommand({
+		type: "acgrouptree:command",
+		command: "group:create",
+		args: {
+			windowKey: state.windowKey,
+			title: "Keep",
+			color: "blue",
+			tabIds: [groupedTab.id],
+		},
+	});
+	if (!groupResponse.ok) throw new Error(groupResponse.error);
+	const groupId = (groupResponse.data as { groupId?: string }).groupId;
+	if (!groupId) throw new Error("missing group id");
+	const tagResponse = await controller.handleCommand({
+		type: "acgrouptree:command",
+		command: "tag:add",
+		args: {
+			windowKey: state.windowKey,
+			nodeId: groupedTab.id,
+			tag: "keep",
+			scope: "tab",
+		},
+	});
+	if (!tagResponse.ok) throw new Error(tagResponse.error);
+	return { loose, groupedTabId: groupedTab.tabId, groupId };
 }
 
 function countDemoTabs(groups: DemoGroupSpec[]): number {
@@ -232,5 +288,112 @@ describe("seedDemoWorkspace", () => {
 				isGroup,
 			),
 		).toHaveLength(expectedGroupCount());
+	});
+
+	it("seeds only once per demo install and a second entry load is a no-op", async () => {
+		const { api, controller } = await initializedFixture();
+		expect(await markerValue(api)).toBeUndefined();
+
+		expect(await runDemoSeedIfEnabled(api, controller, true)).toBe(true);
+		expect(await markerValue(api)).toBe(true);
+		const firstIds = (await api.tabs.query({ windowId: 1 }))
+			.map((tab) => tab.id)
+			.sort((a, b) => a - b);
+
+		const extra = api.addTab({
+			windowId: 1,
+			title: "Added after seeding",
+			url: "https://extra.example/",
+		});
+		expect(await runDemoSeedIfEnabled(api, controller, true)).toBe(false);
+
+		const afterIds = (await api.tabs.query({ windowId: 1 }))
+			.map((tab) => tab.id)
+			.sort((a, b) => a - b);
+		expect(afterIds).toEqual([...firstIds, extra.id].sort((a, b) => a - b));
+	});
+
+	it("can seed again after an explicit reset", async () => {
+		const { api, controller } = await initializedFixture();
+		expect(await runDemoSeed(api, controller)).toBe(true);
+		const firstIds = new Set(
+			(await api.tabs.query({ windowId: 1 })).map((tab) => tab.id),
+		);
+
+		await resetDemoSeed(api);
+		expect(await markerValue(api)).toBeUndefined();
+		expect(await runDemoSeed(api, controller)).toBe(true);
+
+		const tabs = await api.tabs.query({ windowId: 1 });
+		expect(tabs).toHaveLength(expectedTabCount());
+		expect(tabs.some((tab) => firstIds.has(tab.id))).toBe(false);
+	});
+
+	it("never seeds when the demo build flag is off", async () => {
+		const { api, controller } = await initializedFixture();
+		const before = await api.tabs.query({ windowId: 1 });
+
+		expect(demoSeedEnabled({})).toBe(false);
+		expect(demoSeedEnabled({ VITE_DEMO_SEED: "0" })).toBe(false);
+		expect(demoSeedEnabled({ VITE_DEMO_SEED: "1" })).toBe(true);
+		expect(await runDemoSeedIfEnabled(api, controller, false)).toBe(false);
+
+		expect(await api.tabs.query({ windowId: 1 })).toEqual(before);
+		expect(await markerValue(api)).toBeUndefined();
+	});
+
+	it("rolls back only its own work when seeding fails", async () => {
+		const { api, controller } = await initializedFixture();
+		const pre = await addPreExistingWorkspace(api, controller);
+		const beforeTabs = await api.tabs.query({ windowId: 1 });
+		const beforeTabIds = beforeTabs
+			.map((tab) => tab.id)
+			.sort((a, b) => a - b);
+		const beforeState = await readState(controller);
+		const beforeTree = beforeState.state.windows[beforeState.windowKey];
+		const beforeGroupIds = Object.values(beforeTree.nodes)
+			.filter(isGroup)
+			.map((group) => group.id)
+			.sort();
+
+		const original = controller.handleCommand.bind(controller);
+		const spy = vi
+			.spyOn(controller, "handleCommand")
+			.mockImplementation(async (message) => {
+				if ((message as { command?: string }).command === "tag:add") {
+					throw new Error("injected seed failure");
+				}
+				return original(message);
+			});
+		try {
+			await expect(runDemoSeed(api, controller)).rejects.toThrow(
+				"injected seed failure",
+			);
+		} finally {
+			spy.mockRestore();
+		}
+
+		expect(await markerValue(api)).toBeUndefined();
+		const tabs = await api.tabs.query({ windowId: 1 });
+		expect(tabs.map((tab) => tab.id).sort((a, b) => a - b)).toEqual(
+			beforeTabIds,
+		);
+		expect(tabs.some((tab) => tab.url === "https://example.com/")).toBe(
+			false,
+		);
+		expect(tabs.some((tab) => tab.url.includes("github.com"))).toBe(false);
+
+		const state = await readState(controller);
+		const tree = state.state.windows[state.windowKey];
+		const groupNodes = Object.values(tree.nodes).filter(isGroup);
+		expect(groupNodes.map((group) => group.id).sort()).toEqual(
+			beforeGroupIds,
+		);
+		const groupedNode = Object.values(tree.nodes).find(
+			(node) => isTab(node) && node.tabId === pre.groupedTabId,
+		);
+		expect(groupedNode).toBeDefined();
+		expect(groupedNode?.parentId).toBe(pre.groupId);
+		expect(groupedNode?.tags).toContain("keep");
 	});
 });

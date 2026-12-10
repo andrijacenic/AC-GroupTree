@@ -1,6 +1,6 @@
 import { getBrowserApi } from "@/browser/api";
 import { ACGroupTreeController } from "./controller";
-import { seedDemoWorkspace } from "./demoSeed";
+import { runDemoSeedIfEnabled } from "./demoSeed";
 
 const api = getBrowserApi();
 const controller = new ACGroupTreeController({ api });
@@ -8,8 +8,7 @@ const controller = new ACGroupTreeController({ api });
 void controller
 	.initialize()
 	.then(() => {
-		if (import.meta.env.VITE_DEMO_SEED !== "1") return;
-		return seedDemoWorkspace(api, controller)
+		return runDemoSeedIfEnabled(api, controller)
 			.then((seeded) => {
 				if (seeded) {
 					console.info("[AC-GroupTree] demo workspace seeded");
