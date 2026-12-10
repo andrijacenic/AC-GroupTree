@@ -243,6 +243,72 @@ describe("syncWindowToNative", () => {
 		]);
 	});
 
+	it("keeps the quick search tab in place while normal tabs reorder", async () => {
+		const { api, window, tab1, tab2, tab3 } = simpleWindow();
+		const search = api.addTab({
+			windowId: window.id,
+			url: api.runtime.getURL("search.html"),
+		});
+		await api.tabs.move(search.id, { index: 1, windowId: window.id });
+		await api.tabs.move(tab3.id, { index: 0, windowId: window.id });
+		const snapshot = await takeNativeSnapshot(api, window.id);
+		const tree = hydrateTreeFromNative("w1", {
+			...snapshot,
+			tabs: snapshot.tabs.filter((tab) => tab.id !== search.id),
+		}).tree;
+
+		const before = (await api.tabs.query({ windowId: window.id }))
+			.sort((a, b) => a.index - b.index)
+			.map((tab) => tab.id);
+		expect(before).toEqual([tab3.id, tab1.id, search.id, tab2.id]);
+
+		await syncWindowToNative(api, tree, window.id, syncOptions());
+
+		const after = (await api.tabs.query({ windowId: window.id }))
+			.sort((a, b) => a.index - b.index)
+			.map((tab) => tab.id);
+		expect(after).toEqual(before);
+		expect((await api.tabs.get(search.id)).index).toBe(2);
+		expect(after.filter((tabId) => tabId === search.id)).toHaveLength(1);
+	});
+
+	it("keeps group parking and normal order with the quick search tab present", async () => {
+		const { api, window, tab1, tab2, tab3 } = simpleWindow();
+		const group = api.addGroup({ windowId: window.id, title: "Work" });
+		api.assignTabToGroup(tab1.id, group.id);
+		api.assignTabToGroup(tab2.id, group.id);
+		const search = api.addTab({
+			windowId: window.id,
+			url: api.runtime.getURL("search.html"),
+		});
+		await api.tabs.move(search.id, { index: 0, windowId: window.id });
+
+		const snapshot = await takeNativeSnapshot(api, window.id);
+		let tree = hydrateTreeFromNative("w1", {
+			...snapshot,
+			tabs: snapshot.tabs.filter((tab) => tab.id !== search.id),
+		}).tree;
+		const gamma = findTabByTabId(tree, tab3.id);
+		if (!gamma) throw new Error("missing gamma");
+		tree = moveNodeToParent(tree, gamma.id, null, 0);
+
+		await syncWindowToNative(api, tree, window.id, syncOptions());
+
+		const after = (await api.tabs.query({ windowId: window.id })).sort(
+			(a, b) => a.index - b.index,
+		);
+		expect(after.map((tab) => tab.id)).toEqual([
+			search.id,
+			tab3.id,
+			tab1.id,
+			tab2.id,
+		]);
+		expect(after[0].groupId).toBe(-1);
+		expect(after[1].groupId).toBe(-1);
+		expect(after[2].groupId).toBe(group.id);
+		expect(after[3].groupId).toBe(group.id);
+	});
+
 	it("updates native group title, color, and collapse", async () => {
 		const { api, window, tab1 } = simpleWindow();
 		const group = api.addGroup({

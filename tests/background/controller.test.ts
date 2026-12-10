@@ -290,6 +290,64 @@ describe("ACGroupTreeController", () => {
 		);
 	});
 
+	it("LO-10: keeps the quick search tab in place when normal tabs reorder", async () => {
+		const { api, controller } = await initializedFixture();
+		const opened = await command(controller, "search:open");
+		expect(opened.ok).toBe(true);
+		let searchTabId: number | undefined;
+		await vi.waitFor(async () => {
+			searchTabId = (await searchTabs(api))[0]?.id;
+			expect(searchTabId).toBeTypeOf("number");
+		});
+		if (searchTabId === undefined) throw new Error("missing search tab");
+
+		await api.tabs.move(searchTabId, { index: 1, windowId: 1 });
+		await api.tabs.move(3, { index: 0, windowId: 1 });
+		const before = (await api.tabs.query({ windowId: 1 }))
+			.sort((a, b) => a.index - b.index)
+			.map((tab) => tab.id);
+		expect((await api.tabs.get(searchTabId)).index).toBe(2);
+
+		await controller.refreshWindow(1, {
+			broadcast: false,
+			persist: false,
+		});
+
+		const after = (await api.tabs.query({ windowId: 1 }))
+			.sort((a, b) => a.index - b.index)
+			.map((tab) => tab.id);
+		expect(after).toEqual(before);
+		expect((await api.tabs.get(searchTabId)).index).toBe(2);
+		expect(await searchTabs(api)).toHaveLength(1);
+
+		const state = await publicState(controller);
+		const tree = state.state.windows[state.windowKey];
+		const treeTabIds = Object.values(tree.nodes)
+			.filter(isTab)
+			.map((node) => node.tabId);
+		expect(treeTabIds).not.toContain(searchTabId);
+	});
+
+	it("LO-10: opens and closes the search tab across a sync refresh", async () => {
+		const { api, controller } = await initializedFixture();
+		expect((await command(controller, "search:open")).ok).toBe(true);
+		await vi.waitFor(async () => {
+			expect(await searchTabs(api)).toHaveLength(1);
+		});
+
+		await controller.refreshWindow(1, {
+			broadcast: false,
+			persist: false,
+		});
+		expect(await searchTabs(api)).toHaveLength(1);
+
+		expect((await command(controller, "search:close")).ok).toBe(true);
+		await vi.waitFor(async () => {
+			expect(await searchTabs(api)).toHaveLength(0);
+		});
+		expect((await api.tabs.query({ windowId: 1 })).length).toBe(3);
+	});
+
 	it("ME-10: Esc after recreation closes the remembered search tab", async () => {
 		const { api, controller } = await initializedFixture();
 		const opened = await command(controller, "search:open");

@@ -155,8 +155,23 @@ async function reorderNativeTabs(
 	const tabsById = new Map(snapshot.tabs.map((tab) => [tab.id, tab]));
 	const orderedIds = desiredOrder.filter((tabId) => tabsById.has(tabId));
 	const tracked = new Set(orderedIds);
+	const searchUrl = api.runtime.getURL("search.html");
+	const preservedSearchTabs: number[] = [];
 	for (const tab of [...snapshot.tabs].sort((a, b) => a.index - b.index)) {
-		if (!tracked.has(tab.id)) orderedIds.push(tab.id);
+		if (tracked.has(tab.id)) continue;
+		if (tab.url.startsWith(searchUrl)) {
+			preservedSearchTabs.push(tab.id);
+			continue;
+		}
+		orderedIds.push(tab.id);
+	}
+	const preservedSearchTabIds = new Set(preservedSearchTabs);
+	for (const tab of preservedSearchTabs) {
+		const index = Math.min(
+			tabsById.get(tab)?.index ?? orderedIds.length,
+			orderedIds.length,
+		);
+		orderedIds.splice(index, 0, tab);
 	}
 
 	const groupBlocks: Array<{ groupId: number; tabIds: number[] }> = [];
@@ -233,6 +248,7 @@ async function reorderNativeTabs(
 		);
 		for (let index = 0; index < looseIds.length; index += 1) {
 			const tabId = looseIds[index];
+			if (preservedSearchTabIds.has(tabId)) continue;
 			if (currentIds[index] !== tabId) await moveTab(tabId, index);
 		}
 
