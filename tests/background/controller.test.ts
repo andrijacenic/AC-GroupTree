@@ -6,7 +6,7 @@ import { createInitialState, serializeState } from "@/core/persistence";
 import { validateTree } from "@/core/invariants";
 import { findTabByTabId, getTopLevelGroups } from "@/core/tree";
 import { isGroup, isTab } from "@/core/types";
-import type { GroupNode } from "@/core/types";
+import type { AppState, GroupNode } from "@/core/types";
 import type { PublicState, SearchCommandResult } from "@/shared/messages";
 import { emptyTree, withGroup, withTab } from "../core/helpers";
 
@@ -26,6 +26,17 @@ async function publicState(
 	controller: ACGroupTreeController,
 ): Promise<PublicState> {
 	const response = await command(controller, "state:get", { windowId: 1 });
+	if (!response.ok || !response.publicState) {
+		throw new Error(response.ok ? "missing public state" : response.error);
+	}
+	return response.publicState;
+}
+
+async function publicStateFor(
+	controller: ACGroupTreeController,
+	windowId: number,
+): Promise<PublicState> {
+	const response = await command(controller, "state:get", { windowId });
 	if (!response.ok || !response.publicState) {
 		throw new Error(response.ok ? "missing public state" : response.error);
 	}
@@ -1685,6 +1696,128 @@ describe("ACGroupTreeController", () => {
 		api.removeWindow(1);
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect(controller.getState().windows[state.windowKey]).toBeUndefined();
+	});
+
+	it("LO-9: closing one window drops its tree and tags without touching the other window", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		const one = api.addTab({
+			windowId: 1,
+			title: "One tab",
+			url: "https://one.test/",
+		});
+		api.addWindow({ id: 2 });
+		const two = api.addTab({
+			windowId: 2,
+			title: "Two tab",
+			url: "https://two.test/",
+		});
+		const controller = new ACGroupTreeController({
+			api,
+			refreshDelayMs: 1000,
+			persistDelayMs: 1000,
+		});
+		controllers.push(controller);
+		await controller.initialize();
+
+		const stateOne = await publicStateFor(controller, 1);
+		const stateTwo = await publicStateFor(controller, 2);
+		const keyOne = stateOne.windowKey;
+		const keyTwo = stateTwo.windowKey;
+		const tabOne = findTabByTabId(stateOne.state.windows[keyOne], one.id);
+		const tabTwo = findTabByTabId(stateTwo.state.windows[keyTwo], two.id);
+		if (!tabOne || !tabTwo) throw new Error("missing tab nodes");
+
+		const createdOne = await command(controller, "group:create", {
+			windowKey: keyOne,
+			tabIds: [tabOne.id],
+			title: "One group",
+		});
+		if (!createdOne.ok || !createdOne.data) {
+			throw new Error("window one group creation failed");
+		}
+		const groupOneId = (createdOne.data as { groupId: string }).groupId;
+		const createdTwo = await command(controller, "group:create", {
+			windowKey: keyTwo,
+			tabIds: [tabTwo.id],
+			title: "Two group",
+		});
+		if (!createdTwo.ok || !createdTwo.data) {
+			throw new Error("window two group creation failed");
+		}
+		const groupTwoId = (createdTwo.data as { groupId: string }).groupId;
+		for (const [windowKey, groupId, tag] of [
+			[keyOne, groupOneId, "one-tag"],
+			[keyTwo, groupTwoId, "two-tag"],
+		] as const) {
+			const tagged = await command(controller, "tag:add", {
+				windowKey,
+				nodeId: groupId,
+				tag,
+			});
+			expect(tagged.ok).toBe(true);
+		}
+		await controller.flush();
+
+		const stateKey = "acgrouptree.state.v1";
+		const before = JSON.parse(
+			String((await api.storage.local.get(stateKey))[stateKey]),
+		) as AppState;
+		expect(before.windows[keyOne].nodes[groupOneId]).toBeDefined();
+		expect(before.windows[keyTwo].nodes[groupTwoId]).toBeDefined();
+
+		api.removeWindow(1);
+		await vi.waitFor(() =>
+			expect(controller.getState().windows[keyOne]).toBeUndefined(),
+		);
+		await controller.flush();
+
+		const after = controller.getState();
+		expect(after.windows[keyOne]).toBeUndefined();
+		const otherGroup = Object.values(after.windows[keyTwo].nodes).find(
+			(node) => isGroup(node) && node.title === "Two group",
+		);
+		expect(otherGroup?.tags).toContain("two-tag");
+
+		const raw = String((await api.storage.local.get(stateKey))[stateKey]);
+		const saved = JSON.parse(raw) as AppState;
+		expect(saved.windows[keyOne]).toBeUndefined();
+		expect(saved.windows[keyTwo]).toBeDefined();
+		expect(raw).not.toContain("one.test");
+		expect(raw).not.toContain("One group");
+		expect(raw).not.toContain("One tab");
+		expect(raw).toContain("two.test");
+		for (const tree of Object.values(saved.windows)) {
+			for (const node of Object.values(tree.nodes)) {
+				expect(node.tags).not.toContain("one-tag");
+			}
+		}
+
+		const closedGet = await command(controller, "state:get", {
+			windowId: 1,
+		});
+		expect(closedGet.ok).toBe(false);
+		await controller.refreshWindow(1, { broadcast: false });
+		const surviving = await publicStateFor(controller, 2);
+		expect(surviving.state.windows[keyOne]).toBeUndefined();
+
+		await controller.shutdown();
+		const restarted = new ACGroupTreeController({
+			api,
+			refreshDelayMs: 1000,
+			persistDelayMs: 1000,
+		});
+		controllers.push(restarted);
+		await restarted.initialize();
+
+		const restored = restarted.getState();
+		expect(restored.windows[keyOne]).toBeUndefined();
+		const restoredOther = restored.windows[keyTwo];
+		expect(restoredOther).toBeDefined();
+		const restoredGroup = Object.values(restoredOther.nodes).find(
+			(node) => isGroup(node) && node.title === "Two group",
+		);
+		expect(restoredGroup?.tags).toContain("two-tag");
 	});
 
 	it("keeps private windows in memory only and out of normal-window state", async () => {

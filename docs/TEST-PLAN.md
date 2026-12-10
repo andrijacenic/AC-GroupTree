@@ -294,6 +294,10 @@ These tests use the fake browser API.
 | U-SYNC-021 | Tab detach and attach                     | Tree node moves between window trees.                       |
 | U-SYNC-022 | Sidebar closed during sync                | State still reconciles, patch dropped.                      |
 
+Window close: closing a normal or private window removes its tree, including
+group and tag bindings, from state and persisted storage; other windows are
+untouched, and a controller restart does not restore the closed window.
+
 ---
 
 ## 5. Property-based tests
