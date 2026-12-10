@@ -7,9 +7,19 @@ import {
 	tabSearchFixture,
 } from "../review/search-harness";
 
+export interface HistoryStateOptions {
+	omitWindowTree?: boolean;
+	getCurrent?: () => Promise<{ id: number }>;
+}
+
+export interface HistoryHarness extends SearchHarness {
+	setPublicState(state: PublicState): void;
+}
+
 export function historyPublicState(
 	enabled: boolean,
 	isPrivate = false,
+	options: HistoryStateOptions = {},
 ): PublicState {
 	const state = createInitialState();
 	state.settings = {
@@ -19,8 +29,8 @@ export function historyPublicState(
 			showSearchHistory: enabled,
 		},
 	};
-	if (isPrivate) {
-		state.windows.w1 = { ...emptyTree("w1", 1), isPrivate: true };
+	if (!options.omitWindowTree) {
+		state.windows.w1 = { ...emptyTree("w1", 1), isPrivate };
 	}
 	return {
 		state,
@@ -33,10 +43,12 @@ export function historyPublicState(
 export async function mountHistorySearch(
 	enabled: boolean,
 	isPrivate = false,
-): Promise<SearchHarness> {
+	options: HistoryStateOptions = {},
+): Promise<HistoryHarness> {
 	const fixture = tabSearchFixture();
-	const publicState = historyPublicState(enabled, isPrivate);
-	return mountSearch({
+	let publicState = historyPublicState(enabled, isPrivate, options);
+	const harness = await mountSearch({
+		getCurrent: options.getCurrent,
 		resultsFor: fixture.resultsFor,
 		requestSearch: (query) => ({
 			ok: true,
@@ -47,4 +59,10 @@ export async function mountHistorySearch(
 			publicState,
 		}),
 	});
+	return {
+		...harness,
+		setPublicState(next) {
+			publicState = next;
+		},
+	};
 }

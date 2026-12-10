@@ -63,6 +63,7 @@ export function tabSearchFixture(): SearchFixture {
 export async function mountSearch(options: {
 	resultsFor(query: string): SearchResult[];
 	requestSearch?(query: string, scope: unknown): Promise<unknown> | unknown;
+	getCurrent?(): Promise<{ id: number }>;
 }): Promise<SearchHarness> {
 	const sent: SentCommand[] = [];
 	const listeners = new Set<(message: unknown) => void>();
@@ -105,7 +106,7 @@ export async function mountSearch(options: {
 				},
 			},
 			windows: {
-				getCurrent: async () => ({ id: 1 }),
+				getCurrent: options.getCurrent ?? (async () => ({ id: 1 })),
 			},
 		},
 	});

@@ -83,7 +83,8 @@ function QuickSearch() {
 		"window" | "all-windows"
 	>("window");
 	const [showSearchHistory, setShowSearchHistory] = createSignal(false);
-	const [privateWindow, setPrivateWindow] = createSignal(false);
+	// Unknown privacy stays private until a confirmed own-window state says otherwise.
+	const [privateWindow, setPrivateWindow] = createSignal(true);
 	const [history, setHistory] = createSignal<string[]>(loadSearchHistory());
 	let input: HTMLInputElement | undefined;
 	let searchTimer: number | undefined;
@@ -145,10 +146,8 @@ function QuickSearch() {
 
 	function applyPrivacy(publicState: PublicState | undefined): void {
 		if (!publicState) return;
-		setPrivateWindow(
-			publicState.state.windows[publicState.windowKey]?.isPrivate ===
-				true,
-		);
+		const tree = publicState.state.windows[publicState.windowKey];
+		setPrivateWindow(tree?.isPrivate !== false);
 	}
 
 	function historyVisible(): boolean {
@@ -256,10 +255,12 @@ function QuickSearch() {
 	function handlePublicState(publicState: PublicState): void {
 		applySearchTheme(publicState);
 		applySettings(publicState);
-		if (boundWindowId !== null && publicState.windowId !== boundWindowId) {
+		if (boundWindowId === null) {
+			requestRefresh();
 			return;
 		}
-		if (boundWindowId !== null) applyPrivacy(publicState);
+		if (publicState.windowId !== boundWindowId) return;
+		applyPrivacy(publicState);
 		requestRefresh();
 	}
 

@@ -37,7 +37,9 @@ describe("quick search history in a normal window", () => {
 			expect(document.querySelector(".qs-history")).not.toBeNull(),
 		);
 
-		harness.emitState(historyPublicState(true, true));
+		const privateState = historyPublicState(true, true);
+		harness.setPublicState(privateState);
+		harness.emitState(privateState);
 		await vi.waitFor(() =>
 			expect(document.querySelector(".qs-history")).toBeNull(),
 		);
