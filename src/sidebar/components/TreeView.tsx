@@ -12,6 +12,7 @@ import type { SidebarStore } from "../store";
 import {
 	ChevronIcon,
 	CloseIcon,
+	FolderIcon,
 	MutedIcon,
 	PageIcon,
 	PinIcon,
@@ -297,6 +298,12 @@ export default function TreeView(props: TreeViewProps) {
 		childColor: GroupColor | null;
 	}) {
 		const count = () => store.descendantTabCount(props.group.id);
+		const labelStyle = () => {
+			const appearance = store.settings().appearance;
+			return appearance.mode === "custom"
+				? appearance.groupLabelStyle
+				: "pill";
+		};
 		const rowStyle = () =>
 			`--tn-depth:${props.depth};--tn-row-color:var(--tn-group-${props.group.color})`;
 
@@ -368,7 +375,16 @@ export default function TreeView(props: TreeViewProps) {
 					<ChevronIcon size={14} />
 				</button>
 				<span class="tn-group-pill">
-					<span class="tn-group-dot" aria-hidden="true" />
+					<Show
+						when={labelStyle() === "folder"}
+						fallback={
+							<span class="tn-group-dot" aria-hidden="true" />
+						}
+					>
+						<span class="tn-group-folder" aria-hidden="true">
+							<FolderIcon size={14} />
+						</span>
+					</Show>
 					<span class="tn-group-title">{props.group.title}</span>
 					<span class="tn-count" aria-label={`${count()} tabs`}>
 						{count()}

@@ -88,6 +88,13 @@ export default function App() {
 		}
 	}
 
+	function labelStyle(): "pill" | "dot" | "folder" {
+		const appearance = store.settings().appearance;
+		return appearance.mode === "custom"
+			? appearance.groupLabelStyle
+			: "pill";
+	}
+
 	return (
 		<div
 			ref={(element) => {
@@ -96,9 +103,21 @@ export default function App() {
 			class="tn-app"
 			classList={{
 				"tn-tabstrip": store.settings().appearance.tabStripMode,
+				"tn-theme-auto": store.settings().appearance.theme === "auto",
+				"tn-theme-light": store.settings().appearance.theme === "light",
+				"tn-theme-dark": store.settings().appearance.theme === "dark",
+				"tn-mode-nova": store.settings().appearance.mode === "nova",
+				"tn-mode-classic":
+					store.settings().appearance.mode === "classic",
+				"tn-mode-custom": store.settings().appearance.mode === "custom",
+				"tn-label-pill": labelStyle() === "pill",
+				"tn-label-dot": labelStyle() === "dot",
+				"tn-label-folder": labelStyle() === "folder",
 				"tn-density-compact":
+					store.settings().appearance.mode === "custom" &&
 					store.settings().appearance.density === "compact",
 				"tn-density-spacious":
+					store.settings().appearance.mode === "custom" &&
 					store.settings().appearance.density === "spacious",
 			}}
 			tabIndex={-1}
