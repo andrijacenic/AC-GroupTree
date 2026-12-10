@@ -398,6 +398,31 @@ describe("reconcileTree", () => {
 		expect(result.warnings.join(" ")).toContain("kept a virtual");
 	});
 
+	it("re-adopts an attached group when its native group ID changes", () => {
+		const initial = hydrateTreeFromNative(
+			"w1",
+			snapshot(
+				[nativeTab(1, { index: 0, groupId: 10 })],
+				[nativeGroup(10)],
+			),
+		);
+		const result = reconcileTree(
+			initial.tree,
+			snapshot(
+				[nativeTab(1, { index: 0, groupId: 20 })],
+				[nativeGroup(20)],
+			),
+		);
+		const topGroups = Object.values(result.tree.nodes).filter(
+			(node): node is GroupNode =>
+				isGroup(node) && node.parentId === null,
+		);
+		expect(topGroups).toHaveLength(1);
+		expect(topGroups[0]?.nativeGroupId).toBe(20);
+		expect(topGroups[0]?.detached).toBe(false);
+		expect(findTabByTabId(result.tree, 1)?.parentId).toBe(topGroups[0]?.id);
+	});
+
 	it("adopts a virtual group instead of creating a duplicate", () => {
 		const g = withGroup(emptyTree(), { id: "g1", title: "Work" });
 		const t = withTab(g.tree, { id: "t1", tabId: 101, parentId: "g1" });

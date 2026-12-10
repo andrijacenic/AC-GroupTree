@@ -408,12 +408,22 @@ function findMatchingGroup(
 	nativeGroup: NativeGroup,
 	nativeTabIds: Set<number>,
 	detached: boolean,
+	allowDetached?: ReadonlySet<NodeId>,
 ): GroupNode | null {
 	const nativeTitleLower = nativeTitle(nativeGroup).toLocaleLowerCase();
 	let best: GroupNode | null = null;
 	let bestScore = 0;
 	for (const group of getTopLevelGroups(tree)) {
-		if (group.detached !== detached) continue;
+		if (
+			group.detached !== detached &&
+			!(
+				detached === false &&
+				group.detached &&
+				allowDetached?.has(group.id)
+			)
+		) {
+			continue;
+		}
 		if (group.nativeGroupId !== null) continue;
 		const tabIds = new Set(
 			getDescendantTabs(tree, group.id).map((tab) => tab.tabId),
@@ -438,8 +448,15 @@ function findAdoptableGroup(
 	tree: WindowTree,
 	nativeGroup: NativeGroup,
 	nativeTabIds: Set<number>,
+	allowDetached?: ReadonlySet<NodeId>,
 ): GroupNode | null {
-	return findMatchingGroup(tree, nativeGroup, nativeTabIds, false);
+	return findMatchingGroup(
+		tree,
+		nativeGroup,
+		nativeTabIds,
+		false,
+		allowDetached,
+	);
 }
 
 function findDetachedGroup(
@@ -655,6 +672,7 @@ export function reconcileTree(
 	const addedTabNodeIds = new Set(addedTabIds);
 
 	const ignoredNativeGroupTreeIds = new Map<number, NodeId>();
+	const autoDetachedGroupIds = new Set<NodeId>();
 	for (const node of Object.values(next.nodes)) {
 		if (!isGroup(node) || node.nativeGroupId === null) continue;
 		if (node.parentId !== null) {
@@ -667,6 +685,7 @@ export function reconcileTree(
 		if (!isGroup(node) || node.nativeGroupId === null) continue;
 		if (!nativeGroupById.has(node.nativeGroupId)) {
 			const nativeId = node.nativeGroupId;
+			if (!node.detached) autoDetachedGroupIds.add(node.id);
 			if (bindNativeGroup(next, node.id, null, true)) changed = true;
 			if (!options.keepVirtualGroups) {
 				next = deleteNode(next, node.id, "reparent");
@@ -727,7 +746,7 @@ export function reconcileTree(
 				.map((tab) => tab.id),
 		);
 		const detached = findDetachedGroup(next, nativeGroup, nativeTabIds);
-		if (detached) {
+		if (detached && !autoDetachedGroupIds.has(detached.id)) {
 			ignoredNativeGroupTreeIds.set(nativeGroup.id, detached.id);
 			continue;
 		}
@@ -736,7 +755,12 @@ export function reconcileTree(
 			ignoredNativeGroupTreeIds.set(nativeGroup.id, nested.id);
 			continue;
 		}
-		const adoptable = findAdoptableGroup(next, nativeGroup, nativeTabIds);
+		const adoptable = findAdoptableGroup(
+			next,
+			nativeGroup,
+			nativeTabIds,
+			autoDetachedGroupIds,
+		);
 		if (adoptable) {
 			if (bindNativeGroup(next, adoptable.id, nativeGroup.id, false)) {
 				changed = true;
