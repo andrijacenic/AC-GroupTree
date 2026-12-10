@@ -18,22 +18,10 @@ import hideNativeTabsCss from "../../userChrome/ac-grouptree.css?raw";
 import showNativeTabsCss from "../../userChrome/ac-grouptree-show-native-tabs.css?raw";
 import "./styles.css";
 
-const api = getBrowserApi();
 const SETUP_GUIDE_URL =
 	"https://github.com/andrijacenic/AC-GroupTree/blob/main/docs/INSTALL.md#set-up-the-full-tab-strip";
 const USER_CHROME_PREF =
 	'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);';
-
-async function sendCommand(
-	command: string,
-	args: Record<string, unknown> = {},
-): Promise<CommandResponse> {
-	return (await api.runtime.sendMessage({
-		type: "acgrouptree:command",
-		command,
-		args,
-	})) as CommandResponse;
-}
 
 function cloneDefaults(): Settings {
 	return JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as Settings;
@@ -42,6 +30,17 @@ function cloneDefaults(): Settings {
 type LoadState = "loading" | "ready" | "error";
 
 function OptionsApp() {
+	const api = getBrowserApi();
+	async function sendCommand(
+		command: string,
+		args: Record<string, unknown> = {},
+	): Promise<CommandResponse> {
+		return (await api.runtime.sendMessage({
+			type: "acgrouptree:command",
+			command,
+			args,
+		})) as CommandResponse;
+	}
 	const [settings, setSettings] = createSignal<Settings | null>(null);
 	const [loadState, setLoadState] = createSignal<LoadState>("loading");
 	const [loadError, setLoadError] = createSignal("");
@@ -1047,5 +1046,13 @@ function NumberField(props: {
 	);
 }
 
-document.title = t("pageOptionsTitle");
-render(() => <OptionsApp />, document.getElementById("root") as HTMLElement);
+export function mountOptions(
+	root: HTMLElement | null = document.getElementById("root"),
+): (() => void) | undefined {
+	if (!root) return undefined;
+	document.title = t("pageOptionsTitle");
+	return render(() => <OptionsApp />, root);
+}
+
+const root = document.getElementById("root");
+if (root) mountOptions(root);

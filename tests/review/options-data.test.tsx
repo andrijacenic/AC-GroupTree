@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createInitialState } from "@/core/persistence";
+import { mountOptions } from "@/options";
 import type { PublicState } from "@/shared/messages";
 
 interface SentMessage {
@@ -48,6 +49,13 @@ function installBrowser(
 	});
 }
 
+let disposeOptions: (() => void) | undefined;
+
+afterEach(() => {
+	disposeOptions?.();
+	disposeOptions = undefined;
+});
+
 async function loadOptions(
 	handler: (message: SentMessage) => Promise<unknown> = async () => ({
 		ok: true,
@@ -55,13 +63,14 @@ async function loadOptions(
 	}),
 ): Promise<SentMessage[]> {
 	const sent: SentMessage[] = [];
-	vi.resetModules();
 	installBrowser(async (message) => {
 		sent.push(message);
 		return handler(message);
 	});
 	document.body.innerHTML = '<div id="root"></div>';
-	await import("@/options");
+	const root = document.getElementById("root");
+	if (!root) throw new Error("missing options root");
+	disposeOptions = mountOptions(root);
 	await vi.waitFor(() =>
 		expect(document.getElementById("setup")).not.toBeNull(),
 	);
