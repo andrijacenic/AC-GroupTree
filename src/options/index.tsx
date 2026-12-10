@@ -30,33 +30,48 @@ function cloneDefaults(): Settings {
 	return JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as Settings;
 }
 
+type LoadState = "loading" | "ready" | "error";
+
 function OptionsApp() {
 	const [settings, setSettings] = createSignal<Settings | null>(null);
+	const [loadState, setLoadState] = createSignal<LoadState>("loading");
+	const [loadError, setLoadError] = createSignal("");
 	const [status, setStatus] = createSignal("");
 	const [saving, setSaving] = createSignal(false);
 	const [chromeCssStatus, setChromeCssStatus] = createSignal("");
 	const [shortcuts, setShortcuts] = createSignal<BrowserCommand[]>([]);
 
-	onMount(() => {
-		void (async () => {
-			try {
-				const window = await api.windows.getLastFocused({
-					windowTypes: ["normal"],
-				});
-				const response = await sendCommand("state:get", {
-					windowId: window.id,
-				});
-				if (response.ok && response.publicState) {
-					setSettings(response.publicState.state.settings);
-				} else if (!response.ok) {
-					setStatus(response.error);
-				}
-			} catch (error) {
-				setStatus(
-					error instanceof Error ? error.message : String(error),
-				);
+	async function loadSettings(): Promise<void> {
+		setLoadState("loading");
+		setLoadError("");
+		try {
+			const window = await api.windows.getLastFocused({
+				windowTypes: ["normal"],
+			});
+			const response = await sendCommand("state:get", {
+				windowId: window.id,
+			});
+			if (response.ok && response.publicState) {
+				setSettings(response.publicState.state.settings);
+				setLoadState("ready");
+				return;
 			}
-		})();
+			setLoadError(
+				response.ok
+					? "AC-GroupTree did not return settings."
+					: response.error,
+			);
+			setLoadState("error");
+		} catch (error) {
+			setLoadError(
+				error instanceof Error ? error.message : String(error),
+			);
+			setLoadState("error");
+		}
+	}
+
+	onMount(() => {
+		void loadSettings();
 		void (async () => {
 			try {
 				setShortcuts(await api.commands.getAll());
@@ -113,6 +128,8 @@ function OptionsApp() {
 
 	function reset(): void {
 		setSettings(normalizeSettings(cloneDefaults()));
+		setLoadError("");
+		setLoadState("ready");
 		setStatus("Defaults restored. Press Save to apply.");
 	}
 
@@ -231,8 +248,26 @@ function OptionsApp() {
 			</header>
 
 			<Show
-				when={settings()}
-				fallback={<p class="loading">Loading settings...</p>}
+				when={loadState() === "ready" ? settings() : null}
+				fallback={
+					loadState() === "error" ? (
+						<div class="card">
+							<p class="status" role="alert">
+								{loadError()}
+							</p>
+							<div class="card-actions">
+								<button
+									type="button"
+									onClick={() => void loadSettings()}
+								>
+									Retry
+								</button>
+							</div>
+						</div>
+					) : (
+						<p class="loading">Loading settings...</p>
+					)
+				}
 			>
 				{(current) => (
 					<div class="sections">
