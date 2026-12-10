@@ -15,6 +15,17 @@ import type {
 	WindowTree,
 } from "@/core/types";
 
+export const TAB_IDENTITY_KEY = "acgrouptree.tab";
+
+export interface TabIdentityValue {
+	v: 1;
+	id: string;
+}
+
+export function tabIdentityValue(id: string): TabIdentityValue {
+	return { v: 1, id };
+}
+
 export interface NativeSyncOptions {
 	syncNativeTitles: boolean;
 	syncNativeCollapse: boolean;
@@ -61,6 +72,47 @@ function toNativeGroup(group: BrowserTabGroup): NativeGroup {
 		color: isGroupColor(group.color) ? group.color : "blue",
 		collapsed: group.collapsed,
 	};
+}
+
+function parseTabIdentity(value: unknown): string | null {
+	if (typeof value === "string" && value) return value;
+	if (
+		value !== null &&
+		typeof value === "object" &&
+		((value as { v?: unknown }).v === 1 ||
+			(value as { v?: unknown }).v === undefined) &&
+		typeof (value as { id?: unknown }).id === "string" &&
+		(value as { id: string }).id.length > 0
+	) {
+		return (value as { id: string }).id;
+	}
+	return null;
+}
+
+export async function getTabStableId(
+	api: BrowserApi,
+	tabId: number,
+): Promise<string | null> {
+	try {
+		return parseTabIdentity(
+			await api.sessions.getTabValue(tabId, TAB_IDENTITY_KEY),
+		);
+	} catch {
+		return null;
+	}
+}
+
+export async function attachTabStableIds(
+	api: BrowserApi,
+	snapshot: NativeSnapshot,
+): Promise<NativeSnapshot> {
+	const tabs = await Promise.all(
+		snapshot.tabs.map(async (tab): Promise<NativeTab> => {
+			const stableId = await getTabStableId(api, tab.id);
+			return stableId ? { ...tab, stableId } : tab;
+		}),
+	);
+	return { ...snapshot, tabs };
 }
 
 export async function takeNativeSnapshot(

@@ -40,6 +40,7 @@ import type {
 	GroupColor,
 	NativeSnapshot,
 	NodeId,
+	TabNode,
 	TagScope,
 	WindowKey,
 	WindowTree,
@@ -53,7 +54,14 @@ import {
 	type SearchCommandResult,
 	type StateUpdateMessage,
 } from "@/shared/messages";
-import { takeNativeSnapshot, syncWindowToNative } from "./sync";
+import {
+	attachTabStableIds,
+	getTabStableId,
+	TAB_IDENTITY_KEY,
+	tabIdentityValue,
+	takeNativeSnapshot,
+	syncWindowToNative,
+} from "./sync";
 
 export interface ControllerOptions {
 	api: BrowserApi;
@@ -63,6 +71,13 @@ export interface ControllerOptions {
 }
 
 const WINDOW_KEY = "acgrouptree.windowKey";
+const MOVED_TAB_TTL_MS = 2 * 60 * 1000;
+const MOVED_TAB_LIMIT = 100;
+
+interface MovedTab {
+	node: TabNode;
+	at: number;
+}
 
 function asArgs(message: CommandMessage): Record<string, unknown> {
 	return message.args ?? {};
@@ -150,6 +165,7 @@ export class ACGroupTreeController {
 	private initPromise: Promise<void> | null = null;
 	private listenersRegistered = false;
 	private searchTabId: number | null = null;
+	private readonly movedTabNodes = new Map<string, MovedTab>();
 
 	constructor(options: ControllerOptions) {
 		this.api = options.api;
@@ -201,13 +217,17 @@ export class ACGroupTreeController {
 			if (window.type !== "normal") return;
 			const windowKey = await this.ensureWindowKey(window);
 			const snapshot = this.withoutQuickSearchTabs(
-				await takeNativeSnapshot(this.api, windowId),
+				await attachTabStableIds(
+					this.api,
+					await takeNativeSnapshot(this.api, windowId),
+				),
 			);
+			const carried = await this.applyMovedTabNodes(windowKey, snapshot);
 			const existing = this.state.windows[windowKey];
 			const result = existing
 				? reconcileTree(existing, snapshot, this.reconcileOptions())
 				: hydrateTreeFromNative(windowKey, snapshot, window.incognito);
-			let tree = result.tree;
+			let tree = this.mergeCarriedTabNodes(result.tree, carried);
 			if (this.state.windows[windowKey] !== existing) {
 				this.pendingWindows.add(windowId);
 				return;
@@ -234,6 +254,7 @@ export class ACGroupTreeController {
 				tree = synced;
 				this.state.windows[windowKey] = tree;
 			}
+			await this.persistTabStableIds(tree, snapshot);
 			if (options.persist !== false) this.schedulePersist();
 			if (options.broadcast !== false) {
 				await this.broadcast(
@@ -284,7 +305,9 @@ export class ACGroupTreeController {
 			}
 			return reconcileTree(
 				next,
-				this.withoutQuickSearchTabs(sync.snapshot),
+				this.withoutQuickSearchTabs(
+					await attachTabStableIds(this.api, sync.snapshot),
+				),
 				this.reconcileOptions(),
 			).tree;
 		} catch (error) {
@@ -1009,6 +1032,186 @@ export class ACGroupTreeController {
 		}
 	}
 
+	private async applyMovedTabNodes(
+		windowKey: WindowKey,
+		snapshot: NativeSnapshot,
+	): Promise<Map<number, TabNode>> {
+		const carried = new Map<number, TabNode>();
+		this.pruneMovedTabs();
+		for (const nativeTab of snapshot.tabs) {
+			const stableId = nativeTab.stableId;
+			if (!stableId) continue;
+			const current = this.state.windows[windowKey];
+			const existingNode = current?.nodes[stableId];
+			if (existingNode && isTab(existingNode)) continue;
+
+			let source: TabNode | null = null;
+			const cached = this.movedTabNodes.get(stableId);
+			if (cached) {
+				source = { ...cached.node };
+				this.movedTabNodes.delete(stableId);
+			} else {
+				const found = this.findTabNodeInOtherWindows(
+					windowKey,
+					stableId,
+				);
+				if (found) {
+					if (
+						await this.sourceWindowClaimsIdentity(
+							found.key,
+							stableId,
+						)
+					) {
+						// Another open tab still owns this identity. Give the
+						// duplicate a fresh one instead of stealing the node.
+						delete nativeTab.stableId;
+						continue;
+					}
+					this.removeTabNodeFromTree(found.key, found.node.id);
+					source = { ...found.node };
+				}
+			}
+			if (!source) continue;
+
+			if (current) {
+				const target = cloneWindowTree(current);
+				const node: TabNode = {
+					...source,
+					windowKey,
+					tabId: nativeTab.id,
+					parentId: null,
+				};
+				target.nodes[node.id] = node;
+				target.root.push(node.id);
+				target.revision += 1;
+				this.state.windows[windowKey] = target;
+			} else {
+				carried.set(nativeTab.id, source);
+			}
+		}
+		return carried;
+	}
+
+	private findTabNodeInOtherWindows(
+		windowKey: WindowKey,
+		stableId: string,
+	): { key: WindowKey; node: TabNode } | null {
+		for (const [key, tree] of Object.entries(this.state.windows)) {
+			if (key === windowKey) continue;
+			const node = tree.nodes[stableId];
+			if (node && isTab(node)) return { key, node };
+		}
+		return null;
+	}
+
+	private async sourceWindowClaimsIdentity(
+		sourceKey: WindowKey,
+		stableId: string,
+	): Promise<boolean> {
+		const sourceTree = this.state.windows[sourceKey];
+		if (!sourceTree) return false;
+		try {
+			const tabs = await this.api.tabs.query({
+				windowId: sourceTree.windowId,
+			});
+			for (const tab of tabs) {
+				if ((await getTabStableId(this.api, tab.id)) === stableId) {
+					return true;
+				}
+			}
+		} catch {
+			return false;
+		}
+		return false;
+	}
+
+	private removeTabNodeFromTree(windowKey: WindowKey, nodeId: NodeId): void {
+		const tree = this.state.windows[windowKey];
+		if (!tree) return;
+		const remaining = deleteNode(cloneWindowTree(tree), nodeId, "delete");
+		this.state = {
+			...this.state,
+			windows: { ...this.state.windows, [windowKey]: remaining },
+		};
+		this.schedulePersist();
+	}
+
+	private mergeCarriedTabNodes(
+		tree: WindowTree,
+		carried: Map<number, TabNode>,
+	): WindowTree {
+		if (carried.size === 0) return tree;
+		const next = cloneWindowTree(tree);
+		for (const [nativeId, source] of carried) {
+			const node = Object.values(next.nodes).find(
+				(candidate) => isTab(candidate) && candidate.tabId === nativeId,
+			);
+			if (!node || !isTab(node)) continue;
+			next.nodes[node.id] = {
+				...node,
+				tags: [...source.tags],
+				tagScope: source.tagScope,
+				createdAt: Math.min(node.createdAt, source.createdAt),
+				updatedAt: Date.now(),
+			};
+		}
+		return next;
+	}
+
+	private async persistTabStableIds(
+		tree: WindowTree,
+		snapshot: NativeSnapshot,
+	): Promise<void> {
+		await Promise.all(
+			snapshot.tabs.map(async (nativeTab) => {
+				const node = Object.values(tree.nodes).find(
+					(candidate) =>
+						isTab(candidate) && candidate.tabId === nativeTab.id,
+				);
+				if (!node) return;
+				if (nativeTab.stableId === node.id) return;
+				try {
+					await this.api.sessions.setTabValue(
+						nativeTab.id,
+						TAB_IDENTITY_KEY,
+						tabIdentityValue(node.id),
+					);
+				} catch (error) {
+					console.warn(
+						"[AC-GroupTree] could not store tab identity",
+						error,
+					);
+				}
+			}),
+		);
+	}
+
+	private cacheMovedTab(node: TabNode): void {
+		this.pruneMovedTabs();
+		if (this.movedTabNodes.size >= MOVED_TAB_LIMIT) {
+			let oldestId: string | null = null;
+			let oldestAt = Number.POSITIVE_INFINITY;
+			for (const [id, entry] of this.movedTabNodes) {
+				if (entry.at < oldestAt) {
+					oldestAt = entry.at;
+					oldestId = id;
+				}
+			}
+			if (oldestId !== null) this.movedTabNodes.delete(oldestId);
+		}
+		this.movedTabNodes.set(node.id, {
+			node: { ...node },
+			at: Date.now(),
+		});
+	}
+
+	private pruneMovedTabs(): void {
+		const cutoff = Date.now() - MOVED_TAB_TTL_MS;
+		for (const [id, entry] of this.movedTabNodes) {
+			if (entry.at < cutoff) this.movedTabNodes.delete(id);
+		}
+	}
+
 	private removeWindow(windowId: number): void {
 		const key = this.windowKeys.get(windowId);
 		if (!key) return;
@@ -1075,9 +1278,17 @@ export class ACGroupTreeController {
 	};
 
 	private readonly handleTabDetached = (
-		_tabId: number,
+		tabId: number,
 		info: { oldWindowId: number },
 	): void => {
+		const key = this.windowKeys.get(info.oldWindowId);
+		const tree = key ? this.state.windows[key] : undefined;
+		if (tree) {
+			const node = Object.values(tree.nodes).find(
+				(candidate) => isTab(candidate) && candidate.tabId === tabId,
+			);
+			if (node && isTab(node)) this.cacheMovedTab(node);
+		}
 		this.scheduleRefresh(info.oldWindowId, 0);
 	};
 

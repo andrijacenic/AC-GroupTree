@@ -141,6 +141,7 @@ export interface AppState {
 
 export interface NativeTab {
 	id: number;
+	stableId?: string;
 	windowId: number;
 	index: number;
 	groupId: number;

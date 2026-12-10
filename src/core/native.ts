@@ -51,9 +51,13 @@ function nativeTitle(group: NativeGroup): string {
 }
 
 function createTabNode(tree: WindowTree, native: NativeTab): TabNode {
+	const stableId =
+		native.stableId && !tree.nodes[native.stableId]
+			? native.stableId
+			: newId("t");
 	return {
 		kind: "tab",
-		id: newId("t"),
+		id: stableId,
 		windowKey: tree.windowKey,
 		parentId: null,
 		tabId: native.id,
@@ -455,6 +459,81 @@ function nearestNativeGroupTab(
 	return null;
 }
 
+/**
+ * Best-effort match for a tab that has no session identity yet (for example a
+ * legacy persisted tree restored after Firefox cleared session values). The
+ * score favours an exact URL and then an exact title; a tie is treated as
+ * ambiguous and left unmatched so unrelated tabs are not merged.
+ */
+function fingerprintScore(node: TabNode, native: NativeTab): number {
+	const urlMatch = node.url !== "" && node.url === native.url;
+	const titleMatch =
+		node.title !== "" && node.title === (native.title || native.url);
+	if (!urlMatch && !titleMatch) return 0;
+	let score = 0;
+	if (urlMatch) score += 100;
+	if (titleMatch) score += 20;
+	if (node.pinned === native.pinned) score += 2;
+	return score;
+}
+
+function matchTabsToNodes(
+	tree: WindowTree,
+	sortedTabs: NativeTab[],
+): {
+	nodeIdByNativeId: Map<number, NodeId>;
+	matchedNodeIds: Set<NodeId>;
+} {
+	const nodeIdByNativeId = new Map<number, NodeId>();
+	const matchedNodeIds = new Set<NodeId>();
+	const tabNodes = Object.values(tree.nodes).filter(isTab);
+
+	const match = (nativeId: number, node: TabNode): void => {
+		nodeIdByNativeId.set(nativeId, node.id);
+		matchedNodeIds.add(node.id);
+	};
+
+	for (const nativeTab of sortedTabs) {
+		if (!nativeTab.stableId) continue;
+		const node = tree.nodes[nativeTab.stableId];
+		if (node && isTab(node) && !matchedNodeIds.has(node.id)) {
+			match(nativeTab.id, node);
+		}
+	}
+
+	const nodeByTabId = new Map<number, TabNode>();
+	for (const node of tabNodes) {
+		if (!nodeByTabId.has(node.tabId)) nodeByTabId.set(node.tabId, node);
+	}
+	for (const nativeTab of sortedTabs) {
+		if (nodeIdByNativeId.has(nativeTab.id)) continue;
+		const node = nodeByTabId.get(nativeTab.id);
+		if (node && !matchedNodeIds.has(node.id)) {
+			match(nativeTab.id, node);
+		}
+	}
+
+	for (const nativeTab of sortedTabs) {
+		if (nodeIdByNativeId.has(nativeTab.id)) continue;
+		let best: { node: TabNode; score: number } | null = null;
+		let tied = false;
+		for (const node of tabNodes) {
+			if (matchedNodeIds.has(node.id)) continue;
+			const score = fingerprintScore(node, nativeTab);
+			if (score === 0) continue;
+			if (!best || score > best.score) {
+				best = { node, score };
+				tied = false;
+			} else if (score === best.score) {
+				tied = true;
+			}
+		}
+		if (best && !tied) match(nativeTab.id, best.node);
+	}
+
+	return { nodeIdByNativeId, matchedNodeIds };
+}
+
 export function reconcileTree(
 	tree: WindowTree,
 	snapshot: NativeSnapshot,
@@ -468,23 +547,18 @@ export function reconcileTree(
 
 	const sortedTabs = [...snapshot.tabs].sort((a, b) => a.index - b.index);
 	const indexByTabId = new Map(sortedTabs.map((tab) => [tab.id, tab.index]));
-	const nativeTabById = new Map(sortedTabs.map((tab) => [tab.id, tab]));
 	const nativeGroupById = new Map(
 		snapshot.groups.map((group) => [group.id, group]),
 	);
-	const tabNodeIdByNativeId = new Map<number, NodeId>();
-	for (const node of Object.values(next.nodes)) {
-		if (isTab(node)) tabNodeIdByNativeId.set(node.tabId, node.id);
-	}
+	const { nodeIdByNativeId: tabNodeIdByNativeId, matchedNodeIds } =
+		matchTabsToNodes(next, sortedTabs);
 
 	for (const node of Object.values(next.nodes)) {
 		if (!isTab(node)) continue;
-		if (!nativeTabById.has(node.tabId)) {
-			next = deleteNode(next, node.id, "delete");
-			tabNodeIdByNativeId.delete(node.tabId);
-			removedTabIds.push(node.id);
-			changed = true;
-		}
+		if (matchedNodeIds.has(node.id)) continue;
+		next = deleteNode(next, node.id, "delete");
+		removedTabIds.push(node.id);
+		changed = true;
 	}
 
 	for (const nativeTab of sortedTabs) {
@@ -493,6 +567,7 @@ export function reconcileTree(
 		const node = next.nodes[nodeId];
 		if (!isTab(node)) continue;
 		const patch: Partial<TabNode> = {};
+		if (node.tabId !== nativeTab.id) patch.tabId = nativeTab.id;
 		if (node.title !== (nativeTab.title || nativeTab.url || "New tab")) {
 			patch.title = nativeTab.title || nativeTab.url || "New tab";
 		}
