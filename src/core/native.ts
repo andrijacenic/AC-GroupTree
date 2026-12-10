@@ -450,6 +450,31 @@ function findDetachedGroup(
 	return findMatchingGroup(tree, nativeGroup, nativeTabIds, true);
 }
 
+function findNestedOwnerGroup(
+	tree: WindowTree,
+	nativeTabIds: Set<number>,
+): GroupNode | null {
+	if (nativeTabIds.size === 0) return null;
+	let best: GroupNode | null = null;
+	let bestOverlap = 0;
+	for (const group of Object.values(tree.nodes)) {
+		if (!isGroup(group) || group.parentId === null || !group.detached)
+			continue;
+		const tabIds = new Set(
+			getDescendantTabs(tree, group.id).map((tab) => tab.tabId),
+		);
+		let overlap = 0;
+		for (const tabId of nativeTabIds) {
+			if (tabIds.has(tabId)) overlap += 1;
+		}
+		if (overlap > bestOverlap) {
+			best = group;
+			bestOverlap = overlap;
+		}
+	}
+	return best;
+}
+
 function nearestNativeGroupTab(
 	tree: WindowTree,
 	nativeTab: NativeTab,
@@ -704,6 +729,11 @@ export function reconcileTree(
 		const detached = findDetachedGroup(next, nativeGroup, nativeTabIds);
 		if (detached) {
 			ignoredNativeGroupTreeIds.set(nativeGroup.id, detached.id);
+			continue;
+		}
+		const nested = findNestedOwnerGroup(next, nativeTabIds);
+		if (nested) {
+			ignoredNativeGroupTreeIds.set(nativeGroup.id, nested.id);
 			continue;
 		}
 		const adoptable = findAdoptableGroup(next, nativeGroup, nativeTabIds);
