@@ -98,7 +98,7 @@ To produce a package without installing it:
 npm run package
 ```
 
-`web-ext` writes `artifacts/ac-grouptree-<version>.zip`. Firefox's AddonManager
+The package script writes `artifacts/ac-grouptree-<version>.zip`. Firefox's AddonManager
 flow below expects an `.xpi`, so copy and rename the package first:
 
 ```bash

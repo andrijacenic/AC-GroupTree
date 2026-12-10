@@ -66,9 +66,11 @@ npm test                 # Vitest unit, property, and component tests
 npm run test:watch       # Vitest watch mode
 npm run test:coverage    # Vitest with coverage
 npm run test:e2e         # Selenium end-to-end suite
+npm run test:e2e:restart # Browser restart and session restore
+npm run test:e2e:newtab  # Real-Firefox new-tab inheritance
 npm run build            # production build
-npm run package          # web-ext build
-npm run verify           # typecheck + format check + test + build + web-ext lint
+npm run package          # reproducible zip via scripts/package-extension.mjs
+npm run verify           # typecheck + format + tests + build + demo + lint + repro
 ```
 
 ---
@@ -1176,7 +1178,7 @@ The builder is used by unit, component, and property tests to keep setup short a
 1. Checkout
 2. Setup Node 22
 3. npm ci
-4. npm run verify (typecheck, format check, tests, build, web-ext lint)
+4. npm run verify (typecheck, format check, tests, build, demo-bundle check, web-ext lint, reproducible package check)
 ```
 
 Target duration: under 5 minutes.
@@ -1191,6 +1193,10 @@ Target duration: under 5 minutes.
 5. Install Firefox and geckodriver
 6. npm run test:e2e (headless, FIREFOX_BIN from the installed Firefox)
 7. Upload artifacts/e2e-result.json
+8. npm run test:e2e:restart
+9. Upload artifacts/restart-result.json
+10. xvfb-run npm run test:e2e:newtab with E2E_HEADLESS=0
+11. Upload artifacts/newtab-inheritance.json
 ```
 
 The end-to-end job runs only after the verify job succeeds. There is no nightly
@@ -1209,7 +1215,7 @@ workflow.
 
 ### 13.4 Artifacts
 
-- End-to-end result JSON on success or failure.
+- End-to-end, restart, and new-tab inheritance result JSON on success or failure.
 - Built `.xpi` and source archive from the release workflow.
 - `SHA256SUMS.txt` from the release workflow.
 
