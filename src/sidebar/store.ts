@@ -169,6 +169,7 @@ export function createSidebarStore(api: SidebarApi) {
   }
 
   function select(nodeId: NodeId | null): void {
+    if (nodeId === null) setDetailsOpen(false);
     setSelectedId(nodeId);
   }
 
@@ -251,12 +252,20 @@ export function createSidebarStore(api: SidebarApi) {
     return id;
   }
 
-  async function createTab(parentId: NodeId | null = null): Promise<void> {
+  async function createTab(parentId?: NodeId | null): Promise<void> {
     const key = windowKey();
     if (!key) return;
+    const current = tree();
+    const activeId = activeTabId();
+    const activeTab =
+      current && activeId !== null
+        ? findTabByTabId(current, activeId)
+        : undefined;
+    const targetParent =
+      parentId === undefined ? activeTab?.parentId ?? null : parentId;
     const result = await runCommand("tab:create", {
       windowKey: key,
-      parentId,
+      parentId: targetParent,
       active: true,
     });
     const id = result.ok ? extractNodeId(result.data) : null;

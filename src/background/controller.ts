@@ -171,8 +171,8 @@ export class ACGroupTreeController {
   }
 
   private async doInitialize(): Promise<void> {
-    this.state = await this.loadState();
     this.registerListeners();
+    this.state = await this.loadState();
     const windows = await this.api.windows.getAll({ windowTypes: ["normal"] });
     for (const window of windows) {
       await this.refreshWindow(window.id, { broadcast: false, persist: false });
