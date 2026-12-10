@@ -524,18 +524,13 @@ export function createSidebarStore(api: SidebarApi) {
 			setDetailsOpen(true);
 			setSelectedId(id);
 			setPendingRenameId(id);
-			setScrollTarget({ nodeId: id, focus: false });
+			await revealNode(id, { focus: false });
 		}
 		return id;
 	}
 
 	async function createSubgroup(parentId: NodeId): Promise<NodeId | null> {
-		const id = await createGroup(parentId);
-		if (!id) return null;
-		setDetailsOpen(true);
-		setSelectedId(id);
-		setPendingRenameId(id);
-		return id;
+		return createGroup(parentId);
 	}
 
 	async function createTab(parentId?: NodeId | null): Promise<void> {
@@ -846,6 +841,7 @@ export function createSidebarStore(api: SidebarApi) {
 		setDetailsOpen(true);
 		setSelectedId(id);
 		setPendingRenameId(id);
+		await revealNode(id, { focus: false });
 		return id;
 	}
 

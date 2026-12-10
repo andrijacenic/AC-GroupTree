@@ -17,6 +17,7 @@ export interface RecordedCommand {
 
 export interface FakeApiOptions {
 	deferCommand?: (command: string, args: Record<string, unknown>) => boolean;
+	failCommands?: string[];
 }
 
 export function createFakeApi(
@@ -31,6 +32,7 @@ export function createFakeApi(
 } {
 	let current = initialState;
 	let sidebarClosed = false;
+	let createdGroupCount = 0;
 	const listeners = new Set<(state: PublicState) => void>();
 	const sent: RecordedCommand[] = [];
 	const deferred: Array<() => void> = [];
@@ -38,6 +40,9 @@ export function createFakeApi(
 		available: true,
 		send: async (command: string, args: Record<string, unknown> = {}) => {
 			sent.push({ command, args });
+			if (options.failCommands?.includes(command)) {
+				return { ok: false, error: `Command ${command} failed` };
+			}
 			if (options.deferCommand?.(command, args)) {
 				await new Promise<void>((resolve) => deferred.push(resolve));
 			}
@@ -111,8 +116,13 @@ export function createFakeApi(
 				};
 			} else if (command === "group:create") {
 				const tree = cloneWindowTree(current.state.windows.w1);
+				const id =
+					createdGroupCount === 0
+						? "g-new"
+						: `g-new-${createdGroupCount + 1}`;
+				createdGroupCount += 1;
 				const created = createTreeGroup(tree, {
-					id: "g-new",
+					id,
 					title: "New group",
 					parentId:
 						typeof args.parentId === "string"

@@ -8,7 +8,7 @@ import Inspector from "@/sidebar/components/Inspector";
 import TreeView from "@/sidebar/components/TreeView";
 import type { PublicState } from "@/shared/messages";
 import { emptyTree, withGroup, withTab } from "../core/helpers";
-import { createTestStore } from "../ui/fake-api";
+import { createFakeApi, createTestStore } from "../ui/fake-api";
 import { knownBug } from "./known-bug";
 
 function tabFixture(): PublicState {
@@ -344,11 +344,55 @@ function installSidebarBrowser(publicState: PublicState): void {
 	});
 }
 
+function installCommandBrowser(publicState: PublicState): void {
+	const fake = createFakeApi(publicState);
+	Object.assign(globalThis, {
+		browser: {
+			runtime: {
+				sendMessage: (message: unknown) => {
+					const command = (message as { command: string }).command;
+					const args =
+						(message as { args?: Record<string, unknown> }).args ??
+						{};
+					return fake.api.send(
+						command as Parameters<typeof fake.api.send>[0],
+						args,
+					);
+				},
+				onMessage: {
+					addListener: () => undefined,
+					removeListener: () => undefined,
+				},
+			},
+			windows: {
+				getCurrent: async () => ({ id: publicState.windowId }),
+			},
+			sidebarAction: {
+				close: async () => undefined,
+			},
+		},
+	});
+}
+
 async function renderSidebar(
 	publicState: PublicState,
 	expectedRows: number,
 ): Promise<HTMLElement> {
 	installSidebarBrowser(publicState);
+	render(() => <App />);
+	await vi.waitFor(() =>
+		expect(document.querySelectorAll(".tn-row")).toHaveLength(expectedRows),
+	);
+	const app = document.querySelector<HTMLElement>(".tn-app");
+	if (!app) throw new Error("missing app");
+	return app;
+}
+
+async function renderCommandSidebar(
+	publicState: PublicState,
+	expectedRows: number,
+): Promise<HTMLElement> {
+	installCommandBrowser(publicState);
 	render(() => <App />);
 	await vi.waitFor(() =>
 		expect(document.querySelectorAll(".tn-row")).toHaveLength(expectedRows),
@@ -1678,7 +1722,168 @@ describe("issue #6 sidebar regressions", () => {
 				const tab = store.tree()?.nodes.t0 as TabNode;
 				await store.createGroupFromTab(tab);
 
-				expect(store.scrollTarget()).not.toBeNull();
+				expect(store.detailsOpen()).toBe(true);
+				expect(store.selectedId()).toBe("g-new");
+				expect(store.pendingRenameId()).toBe("g-new");
+				expect(store.scrollTarget()).toEqual({
+					nodeId: "g-new",
+					focus: false,
+				});
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-6: add to new group scrolls the new row into view and focuses its rename field",
+		async () => {
+			const scrolled: string[] = [];
+			const scrollSpy = vi
+				.spyOn(Element.prototype, "scrollIntoView")
+				.mockImplementation(function (this: Element) {
+					scrolled.push(this.id);
+				});
+			try {
+				await renderCommandSidebar(tabFixture(), 1);
+				fireEvent.contextMenu(rowFor("t0"), {
+					clientX: 20,
+					clientY: 20,
+				});
+				fireEvent.click(
+					screen.getByRole("menuitem", {
+						name: "Add to new group",
+					}),
+				);
+
+				const input = await screen.findByLabelText("Group name");
+				await vi.waitFor(() =>
+					expect(document.activeElement).toBe(input),
+				);
+				rowFor("g-new");
+				await vi.waitFor(() =>
+					expect(scrolled).toContain("tn-node-g-new"),
+				);
+			} finally {
+				scrollSpy.mockRestore();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-6: a group created at the top does not move the view",
+		async () => {
+			const calls: { id: string; options: unknown }[] = [];
+			const scrollSpy = vi
+				.spyOn(Element.prototype, "scrollIntoView")
+				.mockImplementation(function (
+					this: Element,
+					options?: boolean | ScrollIntoViewOptions,
+				) {
+					calls.push({ id: this.id, options });
+				});
+			try {
+				const app = await renderCommandSidebar(tabFixture(), 1);
+				fireEvent.click(
+					screen.getByRole("button", {
+						name: "Create a new group",
+					}),
+				);
+
+				await screen.findByLabelText("Group name");
+				await vi.waitFor(() => {
+					const call = calls.find(
+						(entry) => entry.id === "tn-node-g-new",
+					);
+					expect(call?.options).toEqual({ block: "nearest" });
+				});
+				expect(
+					app.querySelector<HTMLElement>(".tn-main")?.scrollTop,
+				).toBe(0);
+			} finally {
+				scrollSpy.mockRestore();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-6: a group created inside a collapsed parent expands its ancestry and scrolls",
+		async () => {
+			const scrolled: string[] = [];
+			const scrollSpy = vi
+				.spyOn(Element.prototype, "scrollIntoView")
+				.mockImplementation(function (this: Element) {
+					scrolled.push(this.id);
+				});
+			try {
+				await renderCommandSidebar(collapsedGroupFixture(), 2);
+				expect(document.getElementById("tn-node-t1")).toBeNull();
+				fireEvent.contextMenu(rowFor("g1"), {
+					clientX: 20,
+					clientY: 20,
+				});
+				fireEvent.click(
+					screen.getByRole("menuitem", { name: "New subgroup" }),
+				);
+
+				await vi.waitFor(() =>
+					expect(
+						document.getElementById("tn-node-g-new"),
+					).not.toBeNull(),
+				);
+				expect(document.getElementById("tn-node-t1")).not.toBeNull();
+				await vi.waitFor(() =>
+					expect(scrolled).toContain("tn-node-g-new"),
+				);
+			} finally {
+				scrollSpy.mockRestore();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-6: a failed group create does not scroll or focus",
+		async () => {
+			const { store, cleanup } = createTestStore(tabFixture(), {
+				failCommands: ["group:create"],
+			});
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.clearScrollTarget();
+				const tab = store.tree()?.nodes.t0 as TabNode;
+
+				const id = await store.createGroupFromTab(tab);
+
+				expect(id).toBeNull();
+				expect(store.scrollTarget()).toBeNull();
+				expect(store.pendingRenameId()).toBeNull();
+				expect(store.selectedId()).toBeNull();
+				expect(store.detailsOpen()).toBe(false);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-6: a second create scrolls and focuses the second group",
+		async () => {
+			const { store, cleanup } = createTestStore(tabFixture());
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				const tab = store.tree()?.nodes.t0 as TabNode;
+
+				const first = await store.createGroupFromTab(tab);
+				const second = await store.createGroupFromTab(tab);
+
+				expect(first).toBe("g-new");
+				expect(second).toBe("g-new-2");
+				expect(store.selectedId()).toBe("g-new-2");
+				expect(store.pendingRenameId()).toBe("g-new-2");
+				expect(store.scrollTarget()).toEqual({
+					nodeId: "g-new-2",
+					focus: false,
+				});
 			} finally {
 				cleanup();
 			}
