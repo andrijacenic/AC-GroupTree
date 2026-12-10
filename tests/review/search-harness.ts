@@ -2,6 +2,7 @@ import { vi } from "vitest";
 import { createInitialState } from "@/core/persistence";
 import { searchState } from "@/core/search";
 import type { SearchResult } from "@/core/types";
+import type { PublicState } from "@/shared/messages";
 import { emptyTree, withTab } from "../core/helpers";
 
 export interface SentCommand {
@@ -14,6 +15,7 @@ export interface SearchHarness {
 	input: HTMLInputElement;
 	setQuery(value: string): void;
 	press(key: string, init?: KeyboardEventInit): void;
+	emitState(publicState: PublicState): void;
 	rowTitles(): string[];
 	waitForRows(count: number): Promise<void>;
 }
@@ -63,6 +65,7 @@ export async function mountSearch(options: {
 	requestSearch?(query: string, scope: unknown): Promise<unknown> | unknown;
 }): Promise<SearchHarness> {
 	const sent: SentCommand[] = [];
+	const listeners = new Set<(message: unknown) => void>();
 	Object.assign(globalThis, {
 		browser: {
 			runtime: {
@@ -93,8 +96,12 @@ export async function mountSearch(options: {
 					return { ok: true };
 				},
 				onMessage: {
-					addListener: () => undefined,
-					removeListener: () => undefined,
+					addListener: (listener: (message: unknown) => void) => {
+						listeners.add(listener);
+					},
+					removeListener: (listener: (message: unknown) => void) => {
+						listeners.delete(listener);
+					},
 				},
 			},
 			windows: {
@@ -124,6 +131,11 @@ export async function mountSearch(options: {
 			window.dispatchEvent(
 				new KeyboardEvent("keydown", { key, ...init }),
 			);
+		},
+		emitState(publicState: PublicState) {
+			for (const listener of listeners) {
+				listener({ type: "acgrouptree:state", publicState });
+			}
 		},
 		rowTitles() {
 			return [...document.querySelectorAll(".qs-row-title")].map(

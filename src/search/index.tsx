@@ -11,7 +11,7 @@ import { tagColor } from "@/core/tags";
 import type { SearchResult } from "@/core/types";
 import { createApi } from "@/sidebar/api";
 import { CloseIcon, PageIcon, SearchIcon } from "@/sidebar/components/Icons";
-import type { SearchCommandResult } from "@/shared/messages";
+import type { PublicState, SearchCommandResult } from "@/shared/messages";
 import "../sidebar/styles/sidebar.css";
 import "./styles.css";
 
@@ -70,6 +70,9 @@ function QuickSearch() {
 	let input: HTMLInputElement | undefined;
 	let searchTimer: number | undefined;
 	let requestSequence = 0;
+	let refreshPending = false;
+	let boundWindowId: number | null = null;
+	let stopStateSubscription: (() => void) | null = null;
 
 	function focusInput(): void {
 		input?.focus();
@@ -79,14 +82,19 @@ function QuickSearch() {
 	onMount(() => {
 		void runSearch("");
 		focusInput();
-		window.addEventListener("focus", focusInput);
+		window.addEventListener("focus", handleWindowFocus);
 		window.addEventListener("keydown", handleKeyDown);
+		stopStateSubscription = api.subscribe(handlePublicState);
+		void api.currentWindowId().then((windowId) => {
+			boundWindowId = windowId;
+		});
 	});
 
 	onCleanup(() => {
 		window.clearTimeout(searchTimer);
-		window.removeEventListener("focus", focusInput);
+		window.removeEventListener("focus", handleWindowFocus);
 		window.removeEventListener("keydown", handleKeyDown);
+		stopStateSubscription?.();
 	});
 
 	createEffect(() => {
@@ -105,21 +113,27 @@ function QuickSearch() {
 		setError(null);
 		setResults([]);
 		setSettledQuery(null);
+		refreshPending = false;
 		requestSequence += 1;
 		window.clearTimeout(searchTimer);
 		const trimmed = value.trim();
 		setLoading(true);
 		searchTimer = window.setTimeout(() => {
+			searchTimer = undefined;
 			void runSearch(trimmed);
 		}, 70);
 	}
 
-	async function runSearch(text: string): Promise<void> {
+	async function runSearch(
+		text: string,
+		options: { preserveSelection?: boolean } = {},
+	): Promise<void> {
+		const preserveSelection = options.preserveSelection ?? false;
 		const sequence = ++requestSequence;
 		setLoading(true);
-		const query = normalizeQuery(text);
+		const normalized = normalizeQuery(text);
 		const outcome = await api.send<SearchCommandResult>("search", {
-			query,
+			query: normalized,
 			scope: "all-windows",
 		});
 		if (sequence !== requestSequence) return;
@@ -128,13 +142,45 @@ function QuickSearch() {
 			setError(outcome.error);
 			setResults([]);
 			setSettledQuery(null);
+			refreshPending = false;
 			return;
 		}
 		const data = outcome.data;
 		const matches = Array.isArray(data) ? data : (data?.results ?? []);
 		setResults(matches.filter(isTabResult));
-		setSelected(0);
-		setSettledQuery(query);
+		if (preserveSelection) {
+			setSelected((current) =>
+				Math.min(current, Math.max(0, matches.length - 1)),
+			);
+		} else {
+			setSelected(0);
+		}
+		setSettledQuery(normalized);
+		if (refreshPending) {
+			refreshPending = false;
+			void runSearch(query().trim(), { preserveSelection: true });
+		}
+	}
+
+	function requestRefresh(): void {
+		if (searchTimer !== undefined) return;
+		if (loading()) {
+			refreshPending = true;
+			return;
+		}
+		void runSearch(query().trim(), { preserveSelection: true });
+	}
+
+	function handleWindowFocus(): void {
+		focusInput();
+		requestRefresh();
+	}
+
+	function handlePublicState(publicState: PublicState): void {
+		if (boundWindowId !== null && publicState.windowId !== boundWindowId) {
+			return;
+		}
+		requestRefresh();
 	}
 
 	async function activate(index = selected()): Promise<void> {
