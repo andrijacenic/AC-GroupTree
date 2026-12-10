@@ -8,7 +8,7 @@ import {
 	type TabNode,
 	type WindowTree,
 } from "./types";
-import { getGroupPath } from "./tree";
+import { countDescendantTabs, getGroupPath } from "./tree";
 import { getEffectiveTagsForNode, getHostname } from "./tags";
 import {
 	getFreeText,
@@ -71,6 +71,7 @@ function buildDocForNode(
 			unloaded: false,
 			tabId: null,
 			favIconUrl: "",
+			descendantCount: countDescendantTabs(tree, node.id),
 			updatedAt: node.updatedAt,
 		};
 	}

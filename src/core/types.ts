@@ -234,6 +234,7 @@ export interface SearchDoc {
 	unloaded: boolean;
 	tabId: number | null;
 	favIconUrl: string;
+	descendantCount?: number;
 	updatedAt: number;
 }
 

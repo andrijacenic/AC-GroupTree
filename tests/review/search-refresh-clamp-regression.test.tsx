@@ -23,8 +23,8 @@ function countKind(results: SearchResult[], kind: "tab" | "group"): number {
 	return results.filter((result) => result.doc.kind === kind).length;
 }
 
-describe("L-7 selection clamp against filtered tabs", () => {
-	it("clamps to tab rows when group matches keep the raw count high", async () => {
+describe("L-7 selection clamp against rendered results", () => {
+	it("keeps the selection on a rendered row when group matches stay", async () => {
 		let tree = withGroup(emptyTree("w1", 1), {
 			id: "g1",
 			title: "Alpha Group",
@@ -53,7 +53,7 @@ describe("L-7 selection clamp against filtered tabs", () => {
 		expect(countKind(matches, "group")).toBe(2);
 
 		const harness = await mountSearch({ resultsFor: () => matches });
-		await harness.waitForRows(2);
+		await harness.waitForRows(4);
 		harness.press("ArrowDown");
 		expect(selectedIndex()).toBe("1");
 
@@ -67,7 +67,7 @@ describe("L-7 selection clamp against filtered tabs", () => {
 		expect(countKind(matches, "group")).toBe(2);
 
 		harness.emitState(nextState);
-		await harness.waitForRows(1);
-		expect(selectedIndex()).toBe("0");
+		await harness.waitForRows(3);
+		expect(selectedIndex()).toBe("1");
 	});
 });

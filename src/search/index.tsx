@@ -10,7 +10,12 @@ import { render } from "solid-js/web";
 import { tagColor } from "@/core/tags";
 import type { SearchResult } from "@/core/types";
 import { createApi } from "@/sidebar/api";
-import { CloseIcon, PageIcon, SearchIcon } from "@/sidebar/components/Icons";
+import {
+	CloseIcon,
+	FolderIcon,
+	PageIcon,
+	SearchIcon,
+} from "@/sidebar/components/Icons";
 import { applyDocumentTheme, clearDocumentTheme } from "@/sidebar/theme";
 import type { PublicState, SearchCommandResult } from "@/shared/messages";
 import {
@@ -24,8 +29,18 @@ import "./styles.css";
 
 const api = createApi();
 
-function isTabResult(result: SearchResult): boolean {
+function isRenderedResult(result: SearchResult): boolean {
+	if (result.doc.kind === "group") return true;
 	return result.doc.kind === "tab" && result.doc.tabId !== null;
+}
+
+function optionId(result: SearchResult): string {
+	return `qs-option-${result.doc.kind}-${result.doc.id}`;
+}
+
+function groupCountLabel(result: SearchResult): string {
+	const count = result.doc.descendantCount ?? 0;
+	return `${count} tab${count === 1 ? "" : "s"}`;
 }
 
 function resultLabel(result: SearchResult): string {
@@ -97,6 +112,26 @@ function QuickSearch() {
 	let boundWindowId: number | null = null;
 	let stopStateSubscription: (() => void) | null = null;
 	let composing = false;
+
+	const selectedResult = (): SearchResult | undefined =>
+		results()[selected()];
+
+	function selectedOptionId(): string | undefined {
+		const result = selectedResult();
+		return result ? optionId(result) : undefined;
+	}
+
+	function liveMessage(): string {
+		if (loading()) return "Searching";
+		if (error()) return error() ?? "";
+		if (results().length === 0) {
+			return query().trim()
+				? `No results match “${query().trim()}”`
+				: "No open tabs";
+		}
+		const count = results().length;
+		return `${count} result${count === 1 ? "" : "s"}`;
+	}
 
 	function focusInput(): void {
 		input?.focus();
@@ -246,12 +281,12 @@ function QuickSearch() {
 		const data = outcome.data;
 		if (!Array.isArray(data) && data?.scope) setActiveScope(data.scope);
 		const matches = Array.isArray(data) ? data : (data?.results ?? []);
+		const rendered = matches.filter(isRenderedResult);
 		setError(null);
-		const tabs = matches.filter(isTabResult);
-		setResults(tabs);
+		setResults(rendered);
 		if (preserveSelection) {
 			setSelected((current) =>
-				Math.min(current, Math.max(0, tabs.length - 1)),
+				Math.min(current, Math.max(0, rendered.length - 1)),
 			);
 		} else {
 			setSelected(0);
@@ -362,6 +397,11 @@ function QuickSearch() {
 					}}
 					type="search"
 					class="qs-input"
+					role="combobox"
+					aria-expanded="true"
+					aria-autocomplete="list"
+					aria-controls="qs-results"
+					aria-activedescendant={selectedOptionId()}
 					placeholder={scopeLabel(activeScope())}
 					aria-label={scopeLabel(activeScope())}
 					autocomplete="off"
@@ -404,7 +444,21 @@ function QuickSearch() {
 				</section>
 			</Show>
 
-			<div class="qs-results" role="listbox" aria-label="Tab results">
+			<div
+				class="qs-live"
+				role="status"
+				aria-live="polite"
+				aria-atomic="true"
+			>
+				{liveMessage()}
+			</div>
+
+			<div
+				id="qs-results"
+				class="qs-results"
+				role="listbox"
+				aria-label="Search results"
+			>
 				<Show
 					when={!loading()}
 					fallback={<div class="qs-status">Searching…</div>}
@@ -420,7 +474,7 @@ function QuickSearch() {
 							fallback={
 								<div class="qs-empty">
 									{query().trim()
-										? `No tabs match “${query().trim()}”`
+										? `No results match “${query().trim()}”`
 										: "No open tabs"}
 								</div>
 							}
@@ -429,8 +483,11 @@ function QuickSearch() {
 								{(result, index) => (
 									<button
 										type="button"
+										id={optionId(result)}
 										class="qs-row"
 										classList={{
+											"qs-row-group":
+												result.doc.kind === "group",
 											"qs-selected":
 												index() === selected(),
 										}}
@@ -442,10 +499,22 @@ function QuickSearch() {
 										}
 										onClick={() => void activate(index())}
 									>
-										<ResultFavicon
-											url={result.doc.favIconUrl}
-											showFavicons={showFavicons()}
-										/>
+										<Show
+											when={result.doc.kind === "group"}
+											fallback={
+												<ResultFavicon
+													url={result.doc.favIconUrl}
+													showFavicons={showFavicons()}
+												/>
+											}
+										>
+											<span
+												class="qs-favicon-fallback qs-group-icon"
+												aria-hidden="true"
+											>
+												<FolderIcon size={15} />
+											</span>
+										</Show>
 										<span class="qs-row-body">
 											<span class="qs-row-title">
 												{resultLabel(result)}
@@ -492,6 +561,18 @@ function QuickSearch() {
 														</Show>
 													</span>
 												</Show>
+												<Show
+													when={
+														result.doc.kind ===
+														"group"
+													}
+												>
+													<span class="tn-count qs-row-count">
+														{groupCountLabel(
+															result,
+														)}
+													</span>
+												</Show>
 											</span>
 										</span>
 									</button>
@@ -505,7 +586,8 @@ function QuickSearch() {
 			<footer class="qs-footer">
 				<span>↑↓ navigate · Enter open · Esc close</span>
 				<span>
-					{results().length} tab{results().length === 1 ? "" : "s"}
+					{results().length} result
+					{results().length === 1 ? "" : "s"}
 				</span>
 			</footer>
 		</main>
