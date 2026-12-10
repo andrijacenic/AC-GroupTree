@@ -258,6 +258,15 @@ function matchesExclusions(doc: SearchDoc, parsed: ParsedQuery): boolean {
 	return true;
 }
 
+function matchesPhrases(doc: SearchDoc, parsed: ParsedQuery): boolean {
+	return parsed.phrases.every((phrase) => {
+		return (
+			doc.title.toLocaleLowerCase().includes(phrase) ||
+			doc.url.toLocaleLowerCase().includes(phrase)
+		);
+	});
+}
+
 function scoreDoc(
 	doc: SearchDoc,
 	baseScore: number,
@@ -308,6 +317,7 @@ export function searchIndex(
 		const doc = handle.byId.get(String(match.id));
 		if (!doc) continue;
 		if (!matchesFilters(doc, parsed)) continue;
+		if (!matchesPhrases(doc, parsed)) continue;
 		if (!matchesExclusions(doc, parsed)) continue;
 		const score = scoreDoc(doc, match.score, parsed, options);
 		results.push({ doc, score });
