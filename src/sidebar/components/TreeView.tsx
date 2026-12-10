@@ -5,6 +5,7 @@ import {
 	createSignal,
 	onCleanup,
 	onMount,
+	untrack,
 } from "solid-js";
 import type { GroupColor, GroupNode, TabNode, TreeNode } from "@/core/types";
 import { getHostname, tagColor } from "@/core/tags";
@@ -70,21 +71,41 @@ export default function TreeView(props: TreeViewProps) {
 		focusedRowId = row.id.slice("tn-node-".length);
 	}
 
+	function handleFocusOut(event: FocusEvent): void {
+		const related = event.relatedTarget;
+		const tree = event.currentTarget;
+		if (related instanceof Node && tree instanceof Node) {
+			if (tree.contains(related)) return;
+		}
+		const target = event.target;
+		// Keep the id when the focused element is being removed so the
+		// recovery effect can move focus to a neighbouring row.
+		if (target instanceof Node && !target.isConnected) return;
+		focusedRowId = null;
+	}
+
 	createEffect(() => {
 		const ids = store.rows().map((row) => row.node.id);
 		const previousIds = renderedRowIds;
 		const previousFocus = focusedRowId;
+		const selectionBefore = untrack(() => store.selectedId());
 		queueMicrotask(() => {
-			if (!previousFocus) return;
+			if (!previousFocus || ids.includes(previousFocus)) return;
 			const active = document.activeElement;
 			if (active && active !== document.body) return;
+			const selectionAfter = untrack(() => store.selectedId());
+			if (selectionAfter !== null && selectionAfter !== previousFocus) {
+				return;
+			}
 			const previousIndex = previousIds.indexOf(previousFocus);
 			const index = previousIndex === -1 ? 0 : previousIndex;
 			const targetId = ids[Math.min(index, ids.length - 1)];
 			if (!targetId) return;
 			document.getElementById(`tn-node-${targetId}`)?.focus();
 			focusedRowId = targetId;
-			store.select(targetId);
+			if (selectionBefore === previousFocus) {
+				store.select(targetId);
+			}
 		});
 		renderedRowIds = ids;
 	});
@@ -555,6 +576,7 @@ export default function TreeView(props: TreeViewProps) {
 			aria-label="Tab tree"
 			tabIndex={0}
 			onFocusIn={handleFocusIn}
+			onFocusOut={handleFocusOut}
 			onDragOver={handleTreeDragOver}
 			onDragLeave={handleTreeDragLeave}
 			onDrop={handleTreeDrop}
