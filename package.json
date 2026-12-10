@@ -27,6 +27,7 @@
 		"test:coverage": "vitest run --coverage",
 		"test:e2e": "node tests/e2e/run.mjs",
 		"test:e2e:restart": "node tests/e2e/restart.mjs",
+		"test:e2e:newtab": "node tests/e2e/newtab-inheritance.mjs",
 		"format": "prettier --write . --ignore-unknown",
 		"format:check": "prettier --check . --ignore-unknown",
 		"prepare": "git config core.hooksPath .githooks || true",

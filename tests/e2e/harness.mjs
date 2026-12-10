@@ -110,7 +110,6 @@ export async function launchFirefox({ restoreSession = false } = {}) {
 	const startupPage = restoreSession ? 3 : 0;
 	const options = new firefox.Options()
 		.setBinary(FIREFOX)
-		.addArguments("-headless")
 		.addArguments("-profile", PROFILE)
 		.setPreference("browser.shell.checkDefaultBrowser", false)
 		.setPreference("browser.startup.page", startupPage)
@@ -127,6 +126,10 @@ export async function launchFirefox({ restoreSession = false } = {}) {
 			true,
 		)
 		.setPreference("browser.nova.enabled", true);
+
+	if (process.env.E2E_HEADLESS !== "0") {
+		options.addArguments("-headless");
+	}
 
 	return new Builder()
 		.forBrowser("firefox")
