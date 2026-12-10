@@ -1034,6 +1034,62 @@ describe("issue #6 sidebar regressions", () => {
 	});
 
 	knownBug(
+		"M-5: a new active tab does not discard a focused rename draft",
+		async () => {
+			const initial = groupFixture();
+			const { store, sent, emitState, cleanup } =
+				createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.editGroup("g1");
+				render(() => <Inspector store={store} />);
+				const input = screen.getByLabelText(
+					"Group name",
+				) as HTMLInputElement;
+				input.focus();
+				fireEvent.input(input, {
+					target: { value: "My new group" },
+				});
+
+				const nextState = cloneState(initial.state);
+				const added = withTab(nextState.windows.w1, {
+					id: "t-new",
+					tabId: 3,
+					title: "New tab",
+					url: "https://new.example",
+				});
+				nextState.windows.w1 = added.tree;
+				emitState({
+					...initial,
+					state: nextState,
+					activeTabId: added.tab.tabId,
+				});
+
+				await vi.waitFor(() =>
+					expect(store.tree()?.nodes["t-new"]).toBeDefined(),
+				);
+				expect(store.selectedId()).toBe("g1");
+				expect(input.value).toBe("My new group");
+				expect(document.activeElement).toBe(input);
+				expect(
+					sent.some((entry) => entry.command === "group:rename"),
+				).toBe(false);
+
+				fireEvent.blur(input);
+				await vi.waitFor(() => {
+					const renames = sent.filter(
+						(entry) => entry.command === "group:rename",
+					);
+					expect(renames).toHaveLength(1);
+					expect(renames[0]?.args.title).toBe("My new group");
+				});
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
 		"HI-6: a rename draft survives an unrelated-tree broadcast",
 		async () => {
 			const initial = groupFixture();

@@ -302,6 +302,17 @@ export function createSidebarStore(api: SidebarApi) {
 		});
 	}
 
+	function inspectorOwnsEditableFocus(): boolean {
+		const active = document.activeElement;
+		if (!(active instanceof HTMLElement)) return false;
+		if (!active.closest(".tn-inspector")) return false;
+		return (
+			active.tagName === "INPUT" ||
+			active.tagName === "TEXTAREA" ||
+			active.isContentEditable
+		);
+	}
+
 	function applyPublicState(next: PublicState): boolean {
 		if (next.windowId !== boundWindowId) return false;
 		const previousTree = latestAuthoritative
@@ -334,7 +345,11 @@ export function createSidebarStore(api: SidebarApi) {
 			nextTree && next.activeTabId !== null
 				? findTabByTabId(nextTree, next.activeTabId)
 				: undefined;
-		if (activeTab && pendingNewTabIds.delete(activeTab.id)) {
+		if (
+			activeTab &&
+			pendingNewTabIds.delete(activeTab.id) &&
+			!inspectorOwnsEditableFocus()
+		) {
 			setSelectedId(activeTab.id);
 		}
 		return true;
