@@ -736,63 +736,144 @@ export function findTabByUrl(
 	);
 }
 
+type TabRuntimePatch = Partial<
+	Pick<
+		TabNode,
+		| "url"
+		| "title"
+		| "favIconUrl"
+		| "pinned"
+		| "splitViewId"
+		| "cookieStoreId"
+		| "discarded"
+		| "audible"
+		| "muted"
+		| "tabId"
+	>
+>;
+
 export function updateTabRuntime(
 	tree: WindowTree,
 	tabId: number,
-	patch: Partial<
-		Pick<
-			TabNode,
-			| "url"
-			| "title"
-			| "favIconUrl"
-			| "pinned"
-			| "splitViewId"
-			| "cookieStoreId"
-			| "discarded"
-			| "audible"
-			| "muted"
-			| "tabId"
-		>
-	>,
+	patch: TabRuntimePatch,
 ): WindowTree {
 	const node = findTabByTabId(tree, tabId);
 	if (!node) return tree;
+	return applyTabRuntimePatch(tree, node, patch);
+}
+
+export function updateTabRuntimeById(
+	tree: WindowTree,
+	nodeId: NodeId,
+	patch: TabRuntimePatch,
+): WindowTree {
+	const node = requireNode(tree, nodeId);
+	if (!isTab(node)) return tree;
+	return applyTabRuntimePatch(tree, node, patch);
+}
+
+function applyTabRuntimePatch(
+	tree: WindowTree,
+	node: TabNode,
+	patch: TabRuntimePatch,
+): WindowTree {
+	if (node.windowKey !== tree.windowKey) {
+		throw new InvalidTargetError(
+			`Tab ${node.id} belongs to another window`,
+		);
+	}
+	const oldSplitViewId = node.splitViewId;
 	const next = cloneWindowTree(tree);
 	touchNode(
 		next,
 		node.id,
 		(current) => ({ ...current, ...patch }) as TreeNode,
 	);
-	return next;
-}
 
-export function updateTabRuntimeById(
-	tree: WindowTree,
-	nodeId: NodeId,
-	patch: Partial<
-		Pick<
-			TabNode,
-			| "url"
-			| "title"
-			| "favIconUrl"
-			| "pinned"
-			| "splitViewId"
-			| "cookieStoreId"
-			| "discarded"
-			| "audible"
-			| "muted"
-			| "tabId"
-		>
-	>,
-): WindowTree {
-	const node = requireNode(tree, nodeId);
-	if (!isTab(node)) return tree;
-	const next = cloneWindowTree(tree);
-	touchNode(
-		next,
-		nodeId,
-		(current) => ({ ...current, ...patch }) as TreeNode,
+	const splitChanged = Object.hasOwn(patch, "splitViewId");
+	let tab = next.nodes[node.id] as TabNode;
+
+	if (tab.pinned) {
+		if (splitChanged && patch.splitViewId !== null) {
+			throw new InvalidTargetError(
+				"Pinned tabs cannot be in a split view",
+			);
+		}
+		if (oldSplitViewId !== null) {
+			clearSplitViewPartners(next, [node]);
+		}
+		tab = next.nodes[node.id] as TabNode;
+		if (tab.parentId !== null) {
+			moveNodeToParent(next, node.id, null, next.root.length);
+		}
+		return next;
+	}
+
+	if (!splitChanged) return next;
+
+	if (tab.splitViewId !== null && tab.splitViewId < 0) {
+		touchNode(
+			next,
+			node.id,
+			(current) =>
+				({
+					...current,
+					splitViewId: null,
+				}) as TabNode,
+		);
+	}
+	tab = next.nodes[node.id] as TabNode;
+
+	if (tab.splitViewId === null) {
+		if (oldSplitViewId !== null) {
+			clearSplitViewPartners(next, [node]);
+		}
+		return next;
+	}
+
+	if (tab.splitViewId === tab.tabId) {
+		throw new InvalidTargetError(
+			"A split view cannot pair a tab with itself",
+		);
+	}
+	if (oldSplitViewId !== null && oldSplitViewId !== tab.splitViewId) {
+		clearSplitViewPartners(next, [node]);
+	}
+
+	const partners = Object.values(next.nodes).filter(
+		(candidate): candidate is TabNode =>
+			isTab(candidate) &&
+			candidate.id !== node.id &&
+			candidate.splitViewId === tab.splitViewId,
 	);
+	if (partners.length !== 1) {
+		throw new InvalidTargetError(
+			`Split view ${tab.splitViewId} needs exactly one partner tab`,
+		);
+	}
+	const partner = partners[0];
+	if (partner.pinned) {
+		throw new InvalidTargetError(
+			`Split view partner ${partner.id} is pinned`,
+		);
+	}
+	if (partner.windowKey !== tab.windowKey) {
+		throw new InvalidTargetError(
+			`Split view partner ${partner.id} belongs to another window`,
+		);
+	}
+	if (partner.parentId !== tab.parentId) {
+		throw new InvalidTargetError(
+			`Split view partner ${partner.id} is in a different parent`,
+		);
+	}
+	const tabIndex = indexOfNode(next, tab.id);
+	const partnerIndex = indexOfNode(next, partner.id);
+	if (Math.abs(tabIndex - partnerIndex) !== 1) {
+		throw new InvalidTargetError(
+			`Split view partner ${partner.id} is not adjacent`,
+		);
+	}
 	return next;
 }
 
