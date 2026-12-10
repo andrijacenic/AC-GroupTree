@@ -50,6 +50,32 @@ function groupFixture(): PublicState {
 	};
 }
 
+function pickerFixture(): PublicState {
+	let tree = withTab(emptyTree("w1", 1), {
+		id: "t0",
+		tabId: 1,
+		title: "Tab",
+		url: "https://example.com/tab",
+	}).tree;
+	tree = withGroup(tree, { id: "g1", title: "Alpha" }).tree;
+	tree = withGroup(tree, { id: "g2", title: "Beta" }).tree;
+	tree = withGroup(tree, { id: "g3", title: "Gamma" }).tree;
+	const state = createInitialState();
+	state.windows.w1 = tree;
+	return {
+		state,
+		windowKey: "w1",
+		windowId: 1,
+		activeTabId: 1,
+	};
+}
+
+function openGroupPickerAt(row: HTMLElement): HTMLElement {
+	fireEvent.contextMenu(row, { clientX: 20, clientY: 20 });
+	fireEvent.click(screen.getByRole("menuitem", { name: "Add to group" }));
+	return screen.getByRole("dialog", { name: "Add tab to group" });
+}
+
 function foreignNormalFixture(): PublicState {
 	const state = createInitialState();
 	state.windows.w2 = withTab(emptyTree("w2", 2), {
@@ -1321,6 +1347,192 @@ describe("issue #6 sidebar regressions", () => {
 				await vi.waitFor(() =>
 					expect(document.activeElement).toBe(row),
 				);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug("ME-3: opening the picker focuses its search input", async () => {
+		const initial = pickerFixture();
+		const { store, cleanup } = createTestStore(initial);
+		try {
+			await vi.waitFor(() => expect(store.rows().length).toBe(4));
+			render(() => <TreeView store={store} />);
+			const row = document.getElementById("tn-node-t0");
+			if (!row) throw new Error("missing tab row");
+
+			openGroupPickerAt(row);
+
+			const input = screen.getByRole("searchbox", {
+				name: "Find a group",
+			});
+			await vi.waitFor(() => expect(document.activeElement).toBe(input));
+		} finally {
+			cleanup();
+		}
+	});
+
+	knownBug(
+		"ME-3: Tab from the last picker control wraps to the first",
+		async () => {
+			const initial = pickerFixture();
+			const { store, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.rows().length).toBe(4));
+				render(() => <TreeView store={store} />);
+				const row = document.getElementById("tn-node-t0");
+				if (!row) throw new Error("missing tab row");
+
+				const dialog = openGroupPickerAt(row);
+				const input = screen.getByRole("searchbox", {
+					name: "Find a group",
+				});
+				const choices = [
+					...dialog.querySelectorAll<HTMLButtonElement>(
+						".tn-picker-group",
+					),
+				];
+				const last = choices[choices.length - 1];
+				if (!last) throw new Error("missing group choices");
+				last.focus();
+				expect(document.activeElement).toBe(last);
+
+				fireEvent.keyDown(dialog, { key: "Tab" });
+
+				expect(document.activeElement).toBe(input);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-3: Shift+Tab from the first picker control wraps to the last",
+		async () => {
+			const initial = pickerFixture();
+			const { store, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.rows().length).toBe(4));
+				render(() => <TreeView store={store} />);
+				const row = document.getElementById("tn-node-t0");
+				if (!row) throw new Error("missing tab row");
+
+				const dialog = openGroupPickerAt(row);
+				const input = screen.getByRole("searchbox", {
+					name: "Find a group",
+				});
+				input.focus();
+
+				fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+
+				const choices = [
+					...dialog.querySelectorAll<HTMLButtonElement>(
+						".tn-picker-group",
+					),
+				];
+				expect(document.activeElement).toBe(
+					choices[choices.length - 1],
+				);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-3: selecting a group moves the tab, closes, and restores focus",
+		async () => {
+			const initial = pickerFixture();
+			const { store, sent, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.rows().length).toBe(4));
+				render(() => <TreeView store={store} />);
+				const row = document.getElementById("tn-node-t0");
+				if (!row) throw new Error("missing tab row");
+
+				const dialog = openGroupPickerAt(row);
+				const choice =
+					dialog.querySelector<HTMLButtonElement>(".tn-picker-group");
+				if (!choice) throw new Error("missing group choice");
+
+				fireEvent.click(choice);
+
+				expect(screen.queryByRole("dialog")).toBeNull();
+				expect(document.activeElement).toBe(row);
+				const move = sent.find(
+					(entry) => entry.command === "node:moveToParent",
+				);
+				expect(move?.args).toMatchObject({
+					windowKey: "w1",
+					nodeId: "t0",
+				});
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-3: an empty picker keeps focus inside the dialog",
+		async () => {
+			const initial = tabFixture();
+			const { store, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.rows().length).toBe(1));
+				render(() => <TreeView store={store} />);
+				const row = document.getElementById("tn-node-t0");
+				if (!row) throw new Error("missing tab row");
+
+				const dialog = openGroupPickerAt(row);
+				const input = screen.getByRole("searchbox", {
+					name: "Find a group",
+				});
+				input.focus();
+
+				fireEvent.keyDown(dialog, { key: "Tab" });
+				expect(document.activeElement).toBe(input);
+				fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+				expect(document.activeElement).toBe(input);
+				expect(screen.getByRole("dialog")).toBe(dialog);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-3: hidden and disabled entries are skipped by the focus trap",
+		async () => {
+			const initial = pickerFixture();
+			const { store, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.rows().length).toBe(4));
+				render(() => <TreeView store={store} />);
+				const row = document.getElementById("tn-node-t0");
+				if (!row) throw new Error("missing tab row");
+
+				const dialog = openGroupPickerAt(row);
+				const input = screen.getByRole("searchbox", {
+					name: "Find a group",
+				});
+				const choices = [
+					...dialog.querySelectorAll<HTMLButtonElement>(
+						".tn-picker-group",
+					),
+				];
+				const first = choices[0];
+				const second = choices[1];
+				const third = choices[2];
+				if (!first || !second || !third)
+					throw new Error("missing group choices");
+				second.disabled = true;
+				third.hidden = true;
+				first.focus();
+
+				fireEvent.keyDown(dialog, { key: "Tab" });
+
+				expect(document.activeElement).toBe(input);
 			} finally {
 				cleanup();
 			}

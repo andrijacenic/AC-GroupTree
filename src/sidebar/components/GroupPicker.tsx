@@ -27,7 +27,9 @@ interface GroupChoice {
 export default function GroupPicker(props: GroupPickerProps) {
 	const [query, setQuery] = createSignal("");
 	const [activeIndex, setActiveIndex] = createSignal(0);
+	const nodeId = props.tab.id;
 	let searchInput: HTMLInputElement | undefined;
+	let dialog: HTMLDivElement | undefined;
 
 	const choices = createMemo<GroupChoice[]>(() => {
 		const tree = props.store.tree();
@@ -66,14 +68,54 @@ export default function GroupPicker(props: GroupPickerProps) {
 		const choice = filtered()[index];
 		if (!choice) return;
 		const tab = props.tab;
-		props.onClose();
+		close();
 		void props.store.moveTabToGroup(tab, choice.group.id);
+	}
+
+	function close(): void {
+		props.onClose();
+		document.getElementById(`tn-node-${nodeId}`)?.focus();
+	}
+
+	function focusableElements(): HTMLElement[] {
+		if (!dialog) return [];
+		return [
+			...dialog.querySelectorAll<HTMLElement>(
+				'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+			),
+		].filter(
+			(element) =>
+				!element.hidden &&
+				!element.closest("[hidden]") &&
+				element.getAttribute("aria-hidden") !== "true",
+		);
 	}
 
 	function handleKeyDown(event: KeyboardEvent): void {
 		if (event.key === "Escape") {
 			event.preventDefault();
-			props.onClose();
+			close();
+			return;
+		}
+		if (event.key === "Tab") {
+			const elements = focusableElements();
+			if (elements.length === 0) return;
+			const first = elements[0];
+			const last = elements[elements.length - 1];
+			const active = document.activeElement;
+			const index =
+				active instanceof HTMLElement ? elements.indexOf(active) : -1;
+			if (event.shiftKey) {
+				if (index <= 0) {
+					event.preventDefault();
+					last?.focus();
+				}
+				return;
+			}
+			if (index === -1 || index === elements.length - 1) {
+				event.preventDefault();
+				first?.focus();
+			}
 			return;
 		}
 		if (event.key === "ArrowDown") {
@@ -98,13 +140,16 @@ export default function GroupPicker(props: GroupPickerProps) {
 		<Portal>
 			<div
 				class="tn-picker-backdrop"
-				onClick={props.onClose}
+				onClick={close}
 				onContextMenu={(event) => {
 					event.preventDefault();
-					props.onClose();
+					close();
 				}}
 			/>
 			<div
+				ref={(element) => {
+					dialog = element;
+				}}
 				class="tn-group-picker"
 				role="dialog"
 				aria-modal="true"
