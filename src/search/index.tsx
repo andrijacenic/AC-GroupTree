@@ -13,6 +13,11 @@ import { createApi } from "@/sidebar/api";
 import { CloseIcon, PageIcon, SearchIcon } from "@/sidebar/components/Icons";
 import { applyDocumentTheme, clearDocumentTheme } from "@/sidebar/theme";
 import type { PublicState, SearchCommandResult } from "@/shared/messages";
+import {
+	loadSearchHistory,
+	recordSearchHistory,
+	saveSearchHistory,
+} from "./history";
 import "../sidebar/styles/sidebar.css";
 import "./styles.css";
 
@@ -77,6 +82,8 @@ function QuickSearch() {
 	const [activeScope, setActiveScope] = createSignal<
 		"window" | "all-windows"
 	>("window");
+	const [showSearchHistory, setShowSearchHistory] = createSignal(false);
+	const [history, setHistory] = createSignal<string[]>(loadSearchHistory());
 	let input: HTMLInputElement | undefined;
 	let searchTimer: number | undefined;
 	let requestSequence = 0;
@@ -128,6 +135,33 @@ function QuickSearch() {
 		});
 	});
 
+	function applySettings(publicState: PublicState | undefined): void {
+		if (!publicState) return;
+		setShowSearchHistory(
+			publicState.state.settings.search.showSearchHistory,
+		);
+	}
+
+	function historyVisible(): boolean {
+		return (
+			showSearchHistory() && query().trim() === "" && history().length > 0
+		);
+	}
+
+	function rememberQuery(): void {
+		if (!showSearchHistory()) return;
+		const value = query().trim();
+		if (!value) return;
+		const next = recordSearchHistory(history(), value);
+		setHistory(next);
+		saveSearchHistory(next);
+	}
+
+	function selectHistoryEntry(value: string): void {
+		scheduleSearch(value);
+		focusInput();
+	}
+
 	function scheduleSearch(value: string): void {
 		setQuery(value);
 		setSelected(0);
@@ -165,6 +199,7 @@ function QuickSearch() {
 			refreshPending = false;
 			return;
 		}
+		applySettings(outcome.publicState);
 		const data = outcome.data;
 		if (!Array.isArray(data) && data?.scope) setActiveScope(data.scope);
 		const matches = Array.isArray(data) ? data : (data?.results ?? []);
@@ -207,6 +242,7 @@ function QuickSearch() {
 
 	function handlePublicState(publicState: PublicState): void {
 		applySearchTheme(publicState);
+		applySettings(publicState);
 		if (boundWindowId !== null && publicState.windowId !== boundWindowId) {
 			return;
 		}
@@ -233,6 +269,7 @@ function QuickSearch() {
 			setError(outcome.error);
 			return;
 		}
+		rememberQuery();
 		await closeSearch();
 	}
 
@@ -303,6 +340,23 @@ function QuickSearch() {
 					</button>
 				</Show>
 			</div>
+
+			<Show when={historyVisible()}>
+				<section class="qs-history" aria-label="Recent searches">
+					<h2 class="qs-history-title">Recent searches</h2>
+					<For each={history()}>
+						{(entry) => (
+							<button
+								type="button"
+								class="qs-history-item"
+								onClick={() => selectHistoryEntry(entry)}
+							>
+								{entry}
+							</button>
+						)}
+					</For>
+				</section>
+			</Show>
 
 			<div class="qs-results" role="listbox" aria-label="Tab results">
 				<Show

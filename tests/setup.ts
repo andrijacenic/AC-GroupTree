@@ -1,6 +1,16 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@solidjs/testing-library";
+import { Storage } from "happy-dom";
 import { afterEach } from "vitest";
+
+// The happy-dom environment does not expose localStorage in this setup, but
+// the extension pages use it. Provide a real in-memory Storage instance.
+if (typeof window !== "undefined" && !window.localStorage) {
+	Object.defineProperty(window, "localStorage", {
+		configurable: true,
+		value: new Storage(),
+	});
+}
 
 // happy-dom inserts form proxies into the parent instead of the form instance,
 // so the built-in nextSibling getter cannot find itself in the parent's children.
