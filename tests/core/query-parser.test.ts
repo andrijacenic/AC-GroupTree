@@ -81,4 +81,49 @@ describe("parseQuery", () => {
 			"firefox @read site:mozilla.org is:pinned",
 		);
 	});
+
+	it("summarizes exclusion-only queries", () => {
+		expect(querySummary(parseQuery("-@done"))).toBe("-@done");
+	});
+
+	it("summarizes every excluded term category in a stable order", () => {
+		const parsed = parseQuery(
+			"-site:old.test -@done -is:group -cooking -url:example.com -group:research -is:pinned",
+		);
+		expect(querySummary(parsed)).toBe(
+			"-cooking -@done -group:research -url:example.com -site:old.test -is:group -is:pinned",
+		);
+	});
+
+	it("summarizes included terms before exclusions", () => {
+		const parsed = parseQuery(
+			"-@done -cooking firefox @read site:mozilla.org",
+		);
+		expect(querySummary(parsed)).toBe(
+			"firefox @read site:mozilla.org -cooking -@done",
+		);
+	});
+
+	it("summarizes quoted excluded text", () => {
+		expect(querySummary(parseQuery('-"read later" firefox'))).toBe(
+			"firefox -read later",
+		);
+	});
+
+	it("summarizes an empty or whitespace-only query as empty", () => {
+		expect(querySummary(parseQuery(""))).toBe("");
+		expect(querySummary(parseQuery("   "))).toBe("");
+	});
+
+	it("normalizes whitespace in summaries", () => {
+		expect(querySummary(parseQuery("  firefox   -@done  "))).toBe(
+			"firefox -@done",
+		);
+	});
+
+	it("keeps exclusion summary order stable regardless of input order", () => {
+		expect(querySummary(parseQuery("-site:old.test -@done -@new"))).toBe(
+			"-@done -@new -site:old.test",
+		);
+	});
 });

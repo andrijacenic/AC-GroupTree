@@ -191,5 +191,20 @@ export function querySummary(parsed: ParsedQuery): string {
 		parts.push(...parsed.sites.map((s) => `site:${s}`));
 	if (parsed.types.length) parts.push(...parsed.types.map((t) => `is:${t}`));
 	if (parsed.flags.length) parts.push(...parsed.flags.map((f) => `is:${f}`));
+	const excluded = parsed.exclude;
+	if (excluded.text.length)
+		parts.push(...excluded.text.map((text) => `-${text}`));
+	if (excluded.tags.length)
+		parts.push(...excluded.tags.map((tag) => `-@${tag}`));
+	if (excluded.groups.length)
+		parts.push(...excluded.groups.map((group) => `-group:${group}`));
+	if (excluded.urls.length)
+		parts.push(...excluded.urls.map((url) => `-url:${url}`));
+	if (excluded.sites.length)
+		parts.push(...excluded.sites.map((site) => `-site:${site}`));
+	if (excluded.types.length)
+		parts.push(...excluded.types.map((type) => `-is:${type}`));
+	if (excluded.flags.length)
+		parts.push(...excluded.flags.map((flag) => `-is:${flag}`));
 	return parts.join(" ");
 }
