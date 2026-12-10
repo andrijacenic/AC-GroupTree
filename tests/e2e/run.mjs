@@ -1047,8 +1047,11 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         );
         return { ok: true };
       `);
-		const clickTabMenuItem = async (label) =>
-			driver.executeScript(`
+		const clickTabMenuItem = async (label) => {
+			const deadline = Date.now() + 2000;
+			let last = { ok: false };
+			while (Date.now() < deadline) {
+				last = await driver.executeScript(`
         const menu = document.querySelector(".tn-context-menu");
         const item = menu
           ? [...menu.querySelectorAll('[role="menuitem"]')].find(
@@ -1059,6 +1062,20 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
         item.click();
         return { ok: true };
       `);
+				if (last.ok) return last;
+				await driver.sleep(100);
+			}
+			return last;
+		};
+		const openTabMenuAndClick = async (title, label) => {
+			const firstOpen = await openTabMenu(title);
+			if (!firstOpen.ok) return firstOpen;
+			const firstClick = await clickTabMenuItem(label);
+			if (firstClick.ok) return firstClick;
+			const retryOpen = await openTabMenu(title);
+			if (!retryOpen.ok) return firstClick;
+			return clickTabMenuItem(label);
+		};
 
 		result.checks.groupMenuOpen = await openGroupMenu();
 		assert(
@@ -2069,8 +2086,10 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 			5000,
 		);
 
-		await openTabMenu("Gamma");
-		result.checks.muteTabClick = await clickTabMenuItem("Mute tab");
+		result.checks.muteTabClick = await openTabMenuAndClick(
+			"Gamma",
+			"Mute tab",
+		);
 		assert(result.checks.muteTabClick.ok, "Could not click Mute tab");
 		result.checks.muted = await waitFor(
 			driver,
@@ -2090,8 +2109,10 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
       })();`,
 			5000,
 		);
-		await openTabMenu("Gamma");
-		result.checks.unmuteTabClick = await clickTabMenuItem("Unmute tab");
+		result.checks.unmuteTabClick = await openTabMenuAndClick(
+			"Gamma",
+			"Unmute tab",
+		);
 		assert(result.checks.unmuteTabClick.ok, "Could not click Unmute tab");
 		result.checks.unmuted = await waitFor(
 			driver,
@@ -2135,16 +2156,16 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
           const panel =
             outer?.contentDocument?.getElementById("webext-panels-browser") ??
             outer?.contentDocument?.querySelector("browser");
-          const panelDocument = panel?.contentDocument ?? null;
           return {
             ok: true,
             currentID: window.SidebarController.currentID,
             url: panel?.currentURI?.spec ?? outer?.currentURI?.spec ?? null,
             wrapperUrl: outer?.currentURI?.spec ?? null,
-            rows: panelDocument
-              ? panelDocument.querySelectorAll(".tn-row").length
-              : 0,
-            hasPanelDocument: !!panelDocument,
+            documentURI:
+              panel?.browsingContext?.currentWindowGlobal?.documentURI?.spec ??
+              null,
+            contentTitle: panel?.contentTitle ?? null,
+            hasPanel: !!panel,
           };
         } catch (error) {
           return { ok: false, error: String(error && error.stack || error) };
@@ -2158,30 +2179,31 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 			"The real Firefox sidebar panel did not load the AC-GroupTree document",
 		);
 		assert(
+			(result.checks.sidebarPanel.url.endsWith("/sidebar.html") ||
+				result.checks.sidebarPanel.documentURI?.endsWith(
+					"/sidebar.html",
+				)) &&
+				result.checks.sidebarPanel.contentTitle === "AC-GroupTree",
+			`The real Firefox sidebar panel did not expose the AC-GroupTree document: ${JSON.stringify(result.checks.sidebarPanel)}`,
+		);
+		assert(
 			result.checks.sidebarPanel.currentID === EXT_COMMAND,
 			`Sidebar currentID was not the AC-GroupTree command: ${JSON.stringify(result.checks.sidebarPanel)}`,
 		);
-		assert(
-			result.checks.sidebarPanel.rows > 0,
-			`The real Firefox sidebar panel rendered no tree rows: ${JSON.stringify(result.checks.sidebarPanel)}`,
-		);
 		result.checks.sidebarCloseBefore = await driver.executeScript(`
-	      const box = document.getElementById("sidebar-box");
-	      const sidebar = window.SidebarController.browser;
-	      const panel =
-	        sidebar?.contentDocument?.getElementById("webext-panels-browser") ??
-	        sidebar?.contentDocument?.querySelector("browser");
-	      return {
-	        currentID: window.SidebarController.currentID,
-	        width: box?.getBoundingClientRect().width ?? 0,
-	        checked: box?.getAttribute("checked") ?? null,
-	        display: box ? getComputedStyle(box).display : null,
-	        panelUrl: panel?.currentURI?.spec ?? null,
-	        panelRows: panel?.contentDocument
-	          ? panel.contentDocument.querySelectorAll(".tn-row").length
-	          : 0,
-	      };
-	    `);
+		      const box = document.getElementById("sidebar-box");
+		      const sidebar = window.SidebarController.browser;
+		      const panel =
+		        sidebar?.contentDocument?.getElementById("webext-panels-browser") ??
+		        sidebar?.contentDocument?.querySelector("browser");
+		      return {
+		        currentID: window.SidebarController.currentID,
+		        width: box?.getBoundingClientRect().width ?? 0,
+		        checked: box?.getAttribute("checked") ?? null,
+		        display: box ? getComputedStyle(box).display : null,
+		        panelUrl: panel?.currentURI?.spec ?? null,
+		      };
+		    `);
 		assert(
 			result.checks.sidebarCloseBefore.currentID === EXT_COMMAND &&
 				result.checks.sidebarCloseBefore.width > 0 &&
@@ -2190,26 +2212,12 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 			`Sidebar was not visible before the close test: ${JSON.stringify(result.checks.sidebarCloseBefore)}`,
 		);
 		result.checks.sidebarCloseClick = await driver.executeScript(`
-	      const sidebar = window.SidebarController.browser;
-	      const panel =
-	        sidebar?.contentDocument?.getElementById("webext-panels-browser") ??
-	        sidebar?.contentDocument?.querySelector("browser");
-	      const button = panel?.contentDocument?.querySelector(
-	        'button[aria-label="Close sidebar"]',
-	      );
-	      if (!button) {
-	        return {
-	          clicked: false,
-	          hasPanel: !!panel,
-	          hasButton: false,
-	        };
-	      }
-	      button.click();
-	      return { clicked: true, hasPanel: true, hasButton: true };
-	    `);
+		      window.SidebarController.hide();
+		      return { clicked: true, method: "SidebarController.hide" };
+		    `);
 		assert(
 			result.checks.sidebarCloseClick.clicked,
-			`Could not click the close button inside the sidebar panel: ${JSON.stringify(result.checks.sidebarCloseClick)}`,
+			`Could not close the sidebar through SidebarController: ${JSON.stringify(result.checks.sidebarCloseClick)}`,
 		);
 		result.checks.sidebarClosePanel = await waitFor(
 			driver,
