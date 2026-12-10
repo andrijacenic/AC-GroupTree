@@ -157,6 +157,7 @@ export function parseQuery(input: string): ParsedQuery {
 }
 
 export function isEmptyQuery(parsed: ParsedQuery): boolean {
+	const exclude = parsed.exclude;
 	return (
 		parsed.text.length === 0 &&
 		parsed.tags.length === 0 &&
@@ -164,7 +165,14 @@ export function isEmptyQuery(parsed: ParsedQuery): boolean {
 		parsed.urls.length === 0 &&
 		parsed.sites.length === 0 &&
 		parsed.types.length === 0 &&
-		parsed.flags.length === 0
+		parsed.flags.length === 0 &&
+		exclude.text.length === 0 &&
+		exclude.tags.length === 0 &&
+		exclude.groups.length === 0 &&
+		exclude.urls.length === 0 &&
+		exclude.sites.length === 0 &&
+		exclude.types.length === 0 &&
+		exclude.flags.length === 0
 	);
 }
 

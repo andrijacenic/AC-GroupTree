@@ -6,7 +6,7 @@ import {
 	deserializeState,
 	serializeState,
 } from "@/core/persistence";
-import { parseQuery, querySummary } from "@/core/query-parser";
+import { isEmptyQuery, parseQuery, querySummary } from "@/core/query-parser";
 import { searchState } from "@/core/search";
 import {
 	deleteNode,
@@ -922,6 +922,185 @@ describe("issue #6 core regressions", () => {
 			expect(results.map((result) => result.doc.id)).toEqual(["t2"]);
 		},
 	);
+
+	knownBug("LO-2: an exclusion-only site query returns other sites", () => {
+		let tree = withTab(emptyTree("w1", 1), {
+			id: "t1",
+			tabId: 1,
+			title: "Example",
+			url: "https://example.com/page",
+		}).tree;
+		tree = withTab(tree, {
+			id: "t2",
+			tabId: 2,
+			title: "Other",
+			url: "https://other.test/page",
+		}).tree;
+		const state = createInitialState();
+		state.windows.w1 = tree;
+
+		const results = searchState(state, "-site:example.com", {
+			windowKey: "w1",
+			scope: "window",
+		});
+
+		expect(results.map((result) => result.doc.id)).toEqual(["t2"]);
+	});
+
+	knownBug(
+		"LO-2: multiple exclusions remove the union of matching tabs",
+		() => {
+			let tree = withTab(emptyTree("w1", 1), {
+				id: "t1",
+				tabId: 1,
+				title: "Example done",
+				url: "https://example.com/done",
+				tags: ["done"],
+			}).tree;
+			tree = withTab(tree, {
+				id: "t2",
+				tabId: 2,
+				title: "Other done",
+				url: "https://other.test/done",
+				tags: ["done"],
+			}).tree;
+			tree = withTab(tree, {
+				id: "t3",
+				tabId: 3,
+				title: "Other open",
+				url: "https://other.test/open",
+				tags: ["open"],
+			}).tree;
+			const state = createInitialState();
+			state.windows.w1 = tree;
+
+			const results = searchState(state, "-@done -site:example.com", {
+				windowKey: "w1",
+				scope: "window",
+			});
+
+			expect(results.map((result) => result.doc.id)).toEqual(["t3"]);
+		},
+	);
+
+	knownBug("LO-2: an exclusion that matches every tab returns empty", () => {
+		let tree = withTab(emptyTree("w1", 1), {
+			id: "t1",
+			tabId: 1,
+			title: "One",
+		}).tree;
+		tree = withTab(tree, {
+			id: "t2",
+			tabId: 2,
+			title: "Two",
+		}).tree;
+		const state = createInitialState();
+		state.windows.w1 = tree;
+
+		expect(
+			searchState(state, "-is:tab", {
+				windowKey: "w1",
+				scope: "window",
+			}),
+		).toEqual([]);
+	});
+
+	knownBug("LO-2: an inclusive query with exclusions still filters", () => {
+		let tree = withTab(emptyTree("w1", 1), {
+			id: "t1",
+			tabId: 1,
+			title: "Firefox done",
+			tags: ["done"],
+		}).tree;
+		tree = withTab(tree, {
+			id: "t2",
+			tabId: 2,
+			title: "Firefox open",
+			tags: ["open"],
+		}).tree;
+		tree = withTab(tree, {
+			id: "t3",
+			tabId: 3,
+			title: "Cooking open",
+			tags: ["open"],
+		}).tree;
+		const state = createInitialState();
+		state.windows.w1 = tree;
+
+		const results = searchState(state, "firefox -@done", {
+			windowKey: "w1",
+			scope: "window",
+		});
+
+		expect(results.map((result) => result.doc.id)).toEqual(["t2"]);
+	});
+
+	knownBug("LO-2: exclusion-only queries respect window scope", () => {
+		let first = withTab(emptyTree("w1", 1), {
+			id: "t1",
+			tabId: 1,
+			title: "Done",
+			tags: ["done"],
+		}).tree;
+		first = withTab(first, {
+			id: "t2",
+			tabId: 2,
+			title: "Open",
+			tags: ["open"],
+		}).tree;
+		const second = withTab(emptyTree("w2", 2), {
+			id: "t3",
+			tabId: 3,
+			title: "Other open",
+			tags: ["open"],
+		}).tree;
+		const state = createInitialState();
+		state.windows.w1 = first;
+		state.windows.w2 = second;
+
+		const scoped = searchState(state, "-@done", {
+			windowKey: "w1",
+			scope: "window",
+		});
+		const all = searchState(state, "-@done", {
+			windowKey: "w1",
+			scope: "all-windows",
+		});
+
+		expect(scoped.map((result) => result.doc.id)).toEqual(["t2"]);
+		expect(all.map((result) => result.doc.id).sort()).toEqual(["t2", "t3"]);
+	});
+
+	knownBug("LO-2: empty and whitespace-only queries stay empty", () => {
+		let tree = withTab(emptyTree("w1", 1), {
+			id: "t1",
+			tabId: 1,
+			title: "One",
+		}).tree;
+		tree = withTab(tree, {
+			id: "t2",
+			tabId: 2,
+			title: "Two",
+		}).tree;
+		const state = createInitialState();
+		state.windows.w1 = tree;
+
+		expect(isEmptyQuery(parseQuery(""))).toBe(true);
+		expect(isEmptyQuery(parseQuery("   "))).toBe(true);
+		expect(isEmptyQuery(parseQuery("-@done"))).toBe(false);
+		expect(
+			searchState(state, "", {
+				windowKey: "w1",
+				scope: "window",
+			}),
+		).toEqual([]);
+		expect(
+			searchState(state, "   ", {
+				windowKey: "w1",
+				scope: "window",
+			}),
+		).toEqual([]);
+	});
 
 	knownBug("LO-7: querySummary includes excluded terms", () => {
 		const summary = querySummary(parseQuery("-@done firefox"));
