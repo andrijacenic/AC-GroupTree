@@ -95,11 +95,6 @@ const RECOVERY_BACKUP_SUFFIX = ".backup.";
 const PERSIST_RETRY_BASE_MS = 1000;
 const PERSIST_RETRY_MAX_MS = 60 * 1000;
 const PERSIST_WARNING_THRESHOLD = 2;
-const BROWSER_NEW_TAB_URLS = new Set([
-	"about:newtab",
-	"about:home",
-	"about:privatebrowsing",
-]);
 const WINDOW_MUTATION_COMMANDS = new Set([
 	"group:create",
 	"group:rename",
@@ -122,7 +117,7 @@ interface MovedTab {
 
 interface PendingNewTabOpener {
 	openerTabId: number;
-	requiresBrowserNewTab: boolean;
+	waitForUrl: boolean;
 }
 
 function asArgs(message: CommandMessage): Record<string, unknown> {
@@ -239,6 +234,7 @@ export class ACGroupTreeController {
 	private searchOpenPromise: Promise<void> | null = null;
 	private readonly movedTabNodes = new Map<string, MovedTab>();
 	private readonly lastActiveTabByWindow = new Map<number, number>();
+	private focusedWindowId = -1;
 	private readonly pendingNewTabOpeners = new Map<
 		number,
 		PendingNewTabOpener
@@ -285,6 +281,8 @@ export class ACGroupTreeController {
 		const windows = await this.api.windows.getAll({
 			windowTypes: ["normal"],
 		});
+		const focusedWindow = windows.find((window) => window.focused);
+		this.focusedWindowId = focusedWindow ? focusedWindow.id : -1;
 		for (const window of windows) {
 			await this.ensureWindowKey(window);
 			await this.refreshWindow(window.id, {
@@ -484,13 +482,9 @@ export class ACGroupTreeController {
 				this.pendingNewTabOpeners.delete(newTabId);
 				continue;
 			}
-			if (hint.requiresBrowserNewTab) {
+			if (hint.waitForUrl) {
 				const url = newTab.url.trim();
 				if (url === "" || url === "about:blank") continue;
-				if (!BROWSER_NEW_TAB_URLS.has(url)) {
-					this.pendingNewTabOpeners.delete(newTabId);
-					continue;
-				}
 			}
 			const opener = findTabByTabId(next, hint.openerTabId);
 			if (!opener || opener.pinned || opener.parentId === null) {
@@ -1865,10 +1859,12 @@ export class ACGroupTreeController {
 
 	private readonly handleWindowRemoved = (windowId: number): void => {
 		this.startupWindowIds.delete(windowId);
+		if (this.focusedWindowId === windowId) this.focusedWindowId = -1;
 		this.removeWindow(windowId);
 	};
 
 	private readonly handleWindowFocus = (windowId: number): void => {
+		this.focusedWindowId = windowId;
 		if (windowId >= 0) this.scheduleRefresh(windowId, 0);
 	};
 
@@ -1880,18 +1876,22 @@ export class ACGroupTreeController {
 		if (!this.isSearchTab(tab)) {
 			// Ctrl+T has no openerTabId, so use the tab that was active
 			// before the new tab took over. External links also have no
-			// opener, but only browser new-tab pages may inherit a group.
+			// opener, but they are created while the browser is not focused.
 			const fallback = this.lastActiveTabByWindow.get(tab.windowId);
 			let opener: PendingNewTabOpener | undefined;
 			if (tab.openerTabId !== undefined) {
 				opener = {
 					openerTabId: tab.openerTabId,
-					requiresBrowserNewTab: false,
+					waitForUrl: false,
 				};
-			} else if (tab.active && fallback !== undefined) {
+			} else if (
+				tab.active &&
+				fallback !== undefined &&
+				this.focusedWindowId === tab.windowId
+			) {
 				opener = {
 					openerTabId: fallback,
-					requiresBrowserNewTab: true,
+					waitForUrl: true,
 				};
 			}
 			if (opener && opener.openerTabId !== tab.id) {
