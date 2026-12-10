@@ -262,16 +262,390 @@ describe("issue #6 sidebar regressions", () => {
 			const input = screen.getByLabelText(
 				"Group name",
 			) as HTMLInputElement;
+			input.focus();
 			fireEvent.input(input, { target: { value: "Draft name" } });
 			expect(input.value).toBe("Draft name");
 
 			emitState({ ...initial, state: cloneState(initial.state) });
 
 			await vi.waitFor(() => expect(input.value).toBe("Draft name"));
+			expect(document.activeElement).toBe(input);
+			expect(store.selectedId()).toBe("g1");
 		} finally {
 			cleanup();
 		}
 	});
+
+	knownBug(
+		"HI-6: a rename draft survives an unrelated-tree broadcast",
+		async () => {
+			const initial = groupFixture();
+			const { store, emitState, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.editGroup("g1");
+				render(() => <Inspector store={store} />);
+				const input = screen.getByLabelText(
+					"Group name",
+				) as HTMLInputElement;
+				fireEvent.input(input, {
+					target: { value: "Draft name" },
+				});
+
+				const next = cloneState(initial.state);
+				next.windows.w2 = withTab(emptyTree("w2", 2), {
+					id: "t2",
+					tabId: 2,
+					title: "Other window",
+				}).tree;
+				emitState({
+					...initial,
+					state: next,
+					windowId: initial.windowId,
+				});
+
+				await vi.waitFor(() => expect(input.value).toBe("Draft name"));
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug("HI-6: blur saves the exact rename draft", async () => {
+		const initial = groupFixture();
+		const { store, sent, cleanup } = createTestStore(initial);
+		try {
+			await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+			store.editGroup("g1");
+			render(() => <Inspector store={store} />);
+			const input = screen.getByLabelText("Group name");
+			fireEvent.input(input, {
+				target: { value: "Draft name" },
+			});
+			fireEvent.blur(input);
+
+			const renames = sent.filter(
+				(entry) => entry.command === "group:rename",
+			);
+			expect(renames).toHaveLength(1);
+			expect(renames[0]?.args).toMatchObject({
+				windowKey: "w1",
+				groupId: "g1",
+				title: "Draft name",
+			});
+		} finally {
+			cleanup();
+		}
+	});
+
+	knownBug(
+		"HI-6: Enter saves the draft and does not bubble to global handling",
+		async () => {
+			const initial = groupFixture();
+			const { store, sent, cleanup } = createTestStore(initial);
+			const parentKeyDown = vi.fn();
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.editGroup("g1");
+				render(() => (
+					<div onKeyDown={parentKeyDown}>
+						<Inspector store={store} />
+					</div>
+				));
+				const input = screen.getByLabelText("Group name");
+				fireEvent.input(input, {
+					target: { value: "Draft name" },
+				});
+				fireEvent.keyDown(input, { key: "Enter" });
+
+				expect(parentKeyDown).not.toHaveBeenCalled();
+				expect(
+					sent.some(
+						(entry) =>
+							entry.command === "group:rename" &&
+							entry.args.groupId === "g1" &&
+							entry.args.title === "Draft name",
+					),
+				).toBe(true);
+				expect(store.selectedId()).toBe("g1");
+				expect(store.detailsOpen()).toBe(true);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-6: Escape cancels the draft and keeps the inspector open",
+		async () => {
+			const initial = groupFixture();
+			const { store, sent, cleanup } = createTestStore(initial);
+			const parentKeyDown = vi.fn();
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.editGroup("g1");
+				render(() => (
+					<div onKeyDown={parentKeyDown}>
+						<Inspector store={store} />
+					</div>
+				));
+				const input = screen.getByLabelText(
+					"Group name",
+				) as HTMLInputElement;
+				fireEvent.input(input, {
+					target: { value: "Draft name" },
+				});
+				fireEvent.keyDown(input, { key: "Escape" });
+
+				expect(parentKeyDown).not.toHaveBeenCalled();
+				expect(input.value).toBe("Work");
+				expect(store.selectedId()).toBe("g1");
+				expect(store.detailsOpen()).toBe(true);
+				expect(
+					sent.some((entry) => entry.command === "group:rename"),
+				).toBe(false);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-6: switching groups resets the draft to the new group title",
+		async () => {
+			let tree = withGroup(emptyTree("w1", 1), {
+				id: "g1",
+				title: "Work",
+			}).tree;
+			tree = withGroup(tree, {
+				id: "g2",
+				title: "Personal",
+			}).tree;
+			const state = createInitialState();
+			state.windows.w1 = tree;
+			const initial: PublicState = {
+				state,
+				windowKey: "w1",
+				windowId: 1,
+				activeTabId: null,
+			};
+			const { store, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.editGroup("g1");
+				render(() => <Inspector store={store} />);
+				const input = screen.getByLabelText(
+					"Group name",
+				) as HTMLInputElement;
+				fireEvent.input(input, {
+					target: { value: "Draft name" },
+				});
+
+				store.select("g2");
+
+				await vi.waitFor(() => expect(input.value).toBe("Personal"));
+
+				store.select("g1");
+
+				await vi.waitFor(() => expect(input.value).toBe("Work"));
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-6: whitespace-only and unchanged drafts do not send a rename",
+		async () => {
+			const initial = groupFixture();
+			const { store, sent, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.editGroup("g1");
+				render(() => <Inspector store={store} />);
+				const input = screen.getByLabelText(
+					"Group name",
+				) as HTMLInputElement;
+				fireEvent.input(input, { target: { value: "   " } });
+				fireEvent.blur(input);
+				expect(input.value).toBe("Work");
+
+				fireEvent.input(input, { target: { value: "Work" } });
+				fireEvent.blur(input);
+				expect(
+					sent.some((entry) => entry.command === "group:rename"),
+				).toBe(false);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-6: an external title change updates an idle rename input",
+		async () => {
+			const initial = groupFixture();
+			const { store, sent, emitState, cleanup } =
+				createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.editGroup("g1");
+				render(() => <Inspector store={store} />);
+				const input = screen.getByLabelText(
+					"Group name",
+				) as HTMLInputElement;
+				expect(input.value).toBe("Work");
+
+				const next = cloneState(initial.state);
+				const nextTree = cloneWindowTree(next.windows.w1);
+				const group = nextTree.nodes.g1 as GroupNode;
+				nextTree.nodes.g1 = { ...group, title: "External" };
+				next.windows.w1 = nextTree;
+				emitState({ ...initial, state: next });
+
+				await vi.waitFor(() => expect(input.value).toBe("External"));
+				fireEvent.blur(input);
+				expect(
+					sent.some((entry) => entry.command === "group:rename"),
+				).toBe(false);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-6: an external title change keeps an active rename draft",
+		async () => {
+			const initial = groupFixture();
+			const { store, sent, emitState, cleanup } =
+				createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.editGroup("g1");
+				render(() => <Inspector store={store} />);
+				const input = screen.getByLabelText(
+					"Group name",
+				) as HTMLInputElement;
+				fireEvent.input(input, {
+					target: { value: "Draft name" },
+				});
+
+				const next = cloneState(initial.state);
+				const nextTree = cloneWindowTree(next.windows.w1);
+				const group = nextTree.nodes.g1 as GroupNode;
+				nextTree.nodes.g1 = { ...group, title: "External" };
+				next.windows.w1 = nextTree;
+				emitState({ ...initial, state: next });
+
+				await vi.waitFor(() =>
+					expect(store.selectedNode()?.title).toBe("External"),
+				);
+				expect(input.value).toBe("Draft name");
+				fireEvent.blur(input);
+				const renames = sent.filter(
+					(entry) => entry.command === "group:rename",
+				);
+				expect(renames).toHaveLength(1);
+				expect(renames[0]?.args.title).toBe("Draft name");
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"HI-6: Escape in the tag input does not close the inspector",
+		async () => {
+			const initial = groupFixture();
+			Object.assign(globalThis, {
+				browser: {
+					runtime: {
+						sendMessage: async () => ({
+							ok: true,
+							publicState: initial,
+						}),
+						onMessage: {
+							addListener: () => undefined,
+							removeListener: () => undefined,
+						},
+					},
+					windows: {
+						getCurrent: async () => ({ id: 1 }),
+					},
+					sidebarAction: {
+						close: async () => undefined,
+					},
+				},
+			});
+
+			render(() => <App />);
+			await vi.waitFor(() => {
+				expect(
+					document.querySelectorAll(".tn-row").length,
+				).toBeGreaterThan(0);
+			});
+			const row = document.getElementById("tn-node-g1");
+			if (!row) throw new Error("missing group row");
+			fireEvent.click(row);
+			fireEvent.click(screen.getByLabelText("Toggle tab details"));
+			const tagInput = screen.getByLabelText("Add a tag");
+			tagInput.focus();
+			fireEvent.keyDown(tagInput, { key: "Escape" });
+
+			expect(screen.queryByLabelText("Group name")).not.toBeNull();
+			expect(screen.queryByLabelText("Add a tag")).not.toBeNull();
+			expect(document.getElementById("tn-node-g1")?.className).toContain(
+				"tn-selected",
+			);
+		},
+	);
+
+	knownBug(
+		"HI-6: Escape in the rename input does not close the inspector",
+		async () => {
+			const initial = groupFixture();
+			Object.assign(globalThis, {
+				browser: {
+					runtime: {
+						sendMessage: async () => ({
+							ok: true,
+							publicState: initial,
+						}),
+						onMessage: {
+							addListener: () => undefined,
+							removeListener: () => undefined,
+						},
+					},
+					windows: {
+						getCurrent: async () => ({ id: 1 }),
+					},
+					sidebarAction: {
+						close: async () => undefined,
+					},
+				},
+			});
+
+			render(() => <App />);
+			await vi.waitFor(() => {
+				expect(
+					document.querySelectorAll(".tn-row").length,
+				).toBeGreaterThan(0);
+			});
+			const row = document.getElementById("tn-node-g1");
+			if (!row) throw new Error("missing group row");
+			fireEvent.click(row);
+			fireEvent.click(screen.getByLabelText("Toggle tab details"));
+			const input = screen.getByLabelText(
+				"Group name",
+			) as HTMLInputElement;
+			fireEvent.input(input, { target: { value: "Draft name" } });
+			fireEvent.keyDown(input, { key: "Escape" });
+
+			expect(screen.queryByLabelText("Group name")).not.toBeNull();
+			expect(input.value).toBe("Work");
+		},
+	);
 
 	knownBug(
 		"ME-2: two quick toggles send different target values",

@@ -44,11 +44,11 @@ export default function App() {
 
 	function handleKeyDown(event: KeyboardEvent): void {
 		const interactiveTarget = isInteractiveTarget(event.target);
+		if (interactiveTarget) return;
 		if (event.key === "Escape") {
 			store.select(null);
 			return;
 		}
-		if (interactiveTarget) return;
 		if (event.key === "ArrowDown") {
 			event.preventDefault();
 			store.selectRelative(1);

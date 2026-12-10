@@ -6,7 +6,13 @@ import {
 	createSignal,
 	on,
 } from "solid-js";
-import type { GroupNode, TabNode, TagScope, TreeNode } from "@/core/types";
+import type {
+	GroupNode,
+	NodeId,
+	TabNode,
+	TagScope,
+	TreeNode,
+} from "@/core/types";
 import { GROUP_COLORS } from "@/core/types";
 import { getHostname, tagColor } from "@/core/tags";
 import type { SidebarStore } from "../store";
@@ -33,6 +39,17 @@ interface InspectorProps {
 export default function Inspector(props: InspectorProps) {
 	const store = props.store;
 	const node = () => store.selectedNode();
+	const [renameDraft, setRenameDraft] = createSignal<{
+		groupId: NodeId;
+		value: string;
+	} | null>(null);
+	let lastSelectedId = node()?.id;
+	createEffect(() => {
+		const id = node()?.id;
+		if (id === lastSelectedId) return;
+		lastSelectedId = id;
+		setRenameDraft(null);
+	});
 
 	function tagColorFor(tag: string): string {
 		return store.tagRegistry()[tag]?.color ?? tagColor(tag);
@@ -40,6 +57,71 @@ export default function Inspector(props: InspectorProps) {
 
 	function GroupDetails(props: { group: GroupNode }) {
 		let titleInput: HTMLInputElement | undefined;
+		let committedTitle: string | null = null;
+
+		function draftFor(group: GroupNode): string {
+			const draft = renameDraft();
+			return draft?.groupId === group.id ? draft.value : group.title;
+		}
+
+		function setInputValue(title: string): void {
+			if (titleInput && titleInput.value !== title) {
+				titleInput.value = title;
+			}
+		}
+
+		function syncTitle(title: string): void {
+			setRenameDraft({ groupId: props.group.id, value: title });
+			setInputValue(title);
+		}
+
+		function clearDraft(): void {
+			setRenameDraft(null);
+			setInputValue(props.group.title);
+		}
+
+		function commitDraft(): void {
+			const title = (titleInput?.value ?? draftFor(props.group)).trim();
+			if (!title) {
+				clearDraft();
+				return;
+			}
+			if (title === props.group.title) {
+				clearDraft();
+				return;
+			}
+			if (title === committedTitle) {
+				syncTitle(title);
+				return;
+			}
+			committedTitle = title;
+			store.renameGroup(props.group.id, title);
+			syncTitle(title);
+		}
+
+		function cancelDraft(): void {
+			committedTitle = null;
+			clearDraft();
+		}
+
+		let lastGroupId = props.group.id;
+		createEffect(() => {
+			if (props.group.id === lastGroupId) return;
+			lastGroupId = props.group.id;
+			committedTitle = null;
+			clearDraft();
+		});
+
+		createEffect(() => {
+			const title = props.group.title;
+			const draft = renameDraft();
+			if (draft?.groupId === props.group.id && draft.value !== title) {
+				setInputValue(draft.value);
+				return;
+			}
+			if (draft?.groupId === props.group.id) setRenameDraft(null);
+			setInputValue(title);
+		});
 
 		createEffect(() => {
 			if (store.pendingRenameId() !== props.group.id) return;
@@ -60,22 +142,39 @@ export default function Inspector(props: InspectorProps) {
 					class="tn-rename-form"
 					onSubmit={(event) => {
 						event.preventDefault();
-						const data = new FormData(event.currentTarget);
-						store.renameGroup(
-							props.group.id,
-							String(data.get("title") ?? ""),
-						);
+						commitDraft();
 					}}
 				>
 					<input
 						ref={(element) => {
 							titleInput = element;
+							element.value = draftFor(props.group);
 						}}
 						class="tn-input"
 						name="title"
-						value={props.group.title}
 						aria-label="Group name"
 						maxLength={120}
+						onInput={(event) => {
+							committedTitle = null;
+							setRenameDraft({
+								groupId: props.group.id,
+								value: event.currentTarget.value,
+							});
+						}}
+						onBlur={() => commitDraft()}
+						onKeyDown={(event) => {
+							if (event.key === "Enter") {
+								event.preventDefault();
+								event.stopPropagation();
+								commitDraft();
+								return;
+							}
+							if (event.key === "Escape") {
+								event.preventDefault();
+								event.stopPropagation();
+								cancelDraft();
+							}
+						}}
 					/>
 					<button
 						type="submit"
