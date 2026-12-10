@@ -496,6 +496,7 @@ export default function TreeView(props: TreeViewProps) {
 							src={props.tab.favIconUrl}
 							alt=""
 							loading="lazy"
+							referrerpolicy="no-referrer"
 							onError={(event) => {
 								event.currentTarget.style.visibility = "hidden";
 							}}

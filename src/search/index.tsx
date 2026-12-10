@@ -49,11 +49,11 @@ function scopeLabel(scope: "window" | "all-windows"): string {
 		: "Search open tabs across windows";
 }
 
-function ResultFavicon(props: { url: string }) {
+function ResultFavicon(props: { url: string; showFavicons: boolean }) {
 	const [failed, setFailed] = createSignal(false);
 	return (
 		<Show
-			when={props.url && !failed()}
+			when={props.showFavicons && props.url && !failed()}
 			fallback={
 				<span class="qs-favicon-fallback" aria-hidden="true">
 					<PageIcon size={15} />
@@ -65,6 +65,7 @@ function ResultFavicon(props: { url: string }) {
 				src={props.url}
 				alt=""
 				loading="lazy"
+				referrerpolicy="no-referrer"
 				onError={() => setFailed(true)}
 			/>
 		</Show>
@@ -83,6 +84,7 @@ function QuickSearch() {
 		"window" | "all-windows"
 	>("window");
 	const [showSearchHistory, setShowSearchHistory] = createSignal(false);
+	const [showFavicons, setShowFavicons] = createSignal(true);
 	// Unknown privacy stays private until a confirmed own-window state says otherwise.
 	const [privateWindow, setPrivateWindow] = createSignal(true);
 	const [privacyConfirmed, setPrivacyConfirmed] = createSignal(false);
@@ -146,6 +148,7 @@ function QuickSearch() {
 		setShowSearchHistory(
 			publicState.state.settings.search.showSearchHistory,
 		);
+		setShowFavicons(publicState.state.settings.appearance.showFavicons);
 	}
 
 	function applyPrivacy(publicState: PublicState | undefined): void {
@@ -435,6 +438,7 @@ function QuickSearch() {
 									>
 										<ResultFavicon
 											url={result.doc.favIconUrl}
+											showFavicons={showFavicons()}
 										/>
 										<span class="qs-row-body">
 											<span class="qs-row-title">

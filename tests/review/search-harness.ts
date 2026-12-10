@@ -31,6 +31,7 @@ export function tabSearchFixture(): SearchFixture {
 		tabId: 1,
 		title: "Alpha",
 		url: "https://alpha.example/",
+		favIconUrl: "https://alpha.example/favicon.ico",
 	}).tree;
 	tree = withTab(tree, {
 		id: "t2",
