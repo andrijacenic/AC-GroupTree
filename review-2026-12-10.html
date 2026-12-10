@@ -80,7 +80,7 @@
 				<h1>AC-GroupTree whole-repository review</h1>
 				<p>
 					<span class="pill">commit f1323df</span
-					><span class="pill">39 findings</span>
+					><span class="pill">39 main + 13 appendix</span>
 				</p>
 				<p>
 					Read-only whole-repository audit after the issue #6 and
@@ -189,6 +189,11 @@
 						</tbody>
 					</table>
 				</div>
+				<p>
+					A separate appendix below adds 13 second-pass platform
+					findings: 2 high, 5 medium, and 6 low. They are not included
+					in this 39-count summary.
+				</p>
 				<p>
 					The highest-risk areas are still state durability, native
 					synchronization, and private-window isolation:
@@ -2214,7 +2219,8 @@ nativeGroupMap: {"1": ..., "2": ..., "3": ...}</code></pre>
 					<code>target=_blank</code> links are meant to inherit, this
 					is intended. If external destinations must always stay at
 					the root, compare origins or apply the URL guard to
-					opener-hinted tabs. This is not counted in the 39 findings.
+					opener-hinted tabs. This is not counted in the 39 main
+					findings or the 13 appendix findings.
 				</p>
 				<h2 id="areas-checked-with-no-new-finding">
 					Areas checked with no new finding
@@ -2256,6 +2262,596 @@ nativeGroupMap: {"1": ..., "2": ..., "3": ...}</code></pre>
 						is T-9.
 					</li>
 				</ul>
+				<hr />
+				<h2 id="appendix-second-pass-platform-audit">
+					Appendix: second-pass platform audit
+				</h2>
+				<p>
+					<strong>Scope:</strong> <code>src/search</code>,
+					<code>src/options</code>, <code>src/shared</code>, manifest,
+					permissions, CSP, Vite and Vitest configuration,
+					<code>scripts/</code>, CI, release packaging, and the data
+					handling in those paths.
+				</p>
+				<p>
+					<strong>Method:</strong> read-only review plus temporary
+					harness tests that were removed afterward. Baseline
+					re-verified at <code>f1323df</code>: typecheck clean, 553
+					tests in 65 files pass, <code>web-ext lint</code> reports
+					zero errors and warnings, and
+					<code>npm audit --omit=dev</code> is clean.
+				</p>
+				<p>
+					These findings are additive and are not included in the
+					39-count summary above. P-1 expands L-7. P-11 extends M-11.
+				</p>
+				<div class="table-wrap">
+					<table>
+						<thead>
+							<tr>
+								<th>ID</th>
+								<th>Severity</th>
+								<th>Finding</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td>P-1</td>
+								<td>High</td>
+								<td>
+									Quick search silently drops every group
+									result
+								</td>
+							</tr>
+							<tr>
+								<td>P-2</td>
+								<td>Medium</td>
+								<td>
+									Quick search never highlights the matched
+									text
+								</td>
+							</tr>
+							<tr>
+								<td>P-3</td>
+								<td>Medium</td>
+								<td>Quick search has no all-windows control</td>
+							</tr>
+							<tr>
+								<td>P-4</td>
+								<td>High</td>
+								<td>
+									Options has no data import, export, or
+									clear-all
+								</td>
+							</tr>
+							<tr>
+								<td>P-5</td>
+								<td>Medium</td>
+								<td>
+									<code>unlimitedStorage</code> is missing and
+									corrupt-state backups grow forever
+								</td>
+							</tr>
+							<tr>
+								<td>P-6</td>
+								<td>Medium</td>
+								<td>
+									Quoted phrase queries are not matched as
+									phrases
+								</td>
+							</tr>
+							<tr>
+								<td>P-7</td>
+								<td>Medium</td>
+								<td>
+									The search index is rebuilt on every query
+								</td>
+							</tr>
+							<tr>
+								<td>P-8</td>
+								<td>Low</td>
+								<td>
+									Demo seed data ships in the production
+									bundle
+								</td>
+							</tr>
+							<tr>
+								<td>P-9</td>
+								<td>Low</td>
+								<td>
+									UI strings are not externalized for
+									translation
+								</td>
+							</tr>
+							<tr>
+								<td>P-10</td>
+								<td>Low</td>
+								<td>
+									Quick search listbox has no
+									active-descendant wiring
+								</td>
+							</tr>
+							<tr>
+								<td>P-11</td>
+								<td>Low</td>
+								<td>
+									Search ignores the
+									<code>showFavicons</code> setting
+								</td>
+							</tr>
+							<tr>
+								<td>P-12</td>
+								<td>Low</td>
+								<td>
+									The release zip includes production source
+									maps
+								</td>
+							</tr>
+							<tr>
+								<td>P-13</td>
+								<td>Low</td>
+								<td>
+									"Reset defaults" can overwrite settings
+									after a load failure
+								</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+				<h3 id="p-1-quick-search-silently-drops-every-group-result">
+					P-1. Quick search silently drops every group result
+				</h3>
+				<p class="sev sev-high"><span>Severity</span> <b>High</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:26-28</code>
+					(<code>isTabResult</code>),
+					<code>src/search/index.tsx:218</code>
+					(<code>setResults(matches.filter(isTabResult))</code>),
+					<code>src/core/search.ts:43-90</code> (group docs are
+					built), <code>src/core/search.ts:323-330</code> (<code
+						>searchState</code
+					>
+					returns them)
+				</p>
+				<p>
+					<strong>Impact:</strong> The background returns group
+					documents for <code>is:group</code> and for title, tag, and
+					group-path matches. The search page filters them all out, so
+					a group query renders "No tabs match". Spec FR-S1, section
+					9.10.4 (a matching group is shown with a descendant count),
+					section 11.5 (group rows use a folder icon), and U-SRCH-010
+					are unimplemented. L-7 is the selection-clamp symptom of
+					this larger omission.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Reproduced with a temporary
+					harness test: a valid group <code>SearchResult</code> was
+					returned by the fake background, the page rendered zero
+					<code>.qs-row</code> elements and showed "No tabs match".
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Render group results as
+					their own row kind with a descendant count, keep the
+					selection clamp based on the rendered list, and test
+					<code>is:group</code> through the search UI.
+				</p>
+				<h3 id="p-2-quick-search-never-highlights-the-matched-text">
+					P-2. Quick search never highlights the matched text
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:30-32</code>
+					(<code>resultLabel</code>),
+					<code>src/search/index.tsx:418-421</code> (plain title span)
+				</p>
+				<p>
+					<strong>Impact:</strong> Spec FR-S7 and section 11.5 require
+					the matched substring to be wrapped in
+					<code>&lt;mark&gt;</code>. Result rows render the title as
+					one plain string, so users cannot see why a fuzzy or tag
+					match was returned. This also weakens keyboard scanning of
+					long result lists.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace, no
+					<code>&lt;mark&gt;</code> element is produced anywhere in
+					<code>src/search</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Compute the matched ranges
+					from the parsed query and render them as
+					<code>&lt;mark&gt;</code> segments, or expose match data
+					from the background result.
+				</p>
+				<h3 id="p-3-quick-search-has-no-all-windows-control">
+					P-3. Quick search has no all-windows control
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:82-84</code> (read-only scope
+					signal), <code>src/search/index.tsx:334-335</code> (scope
+					only used for the placeholder),
+					<code>src/core/types.ts:270-275</code> (default
+					<code>scope: "window"</code>),
+					<code>src/options/index.tsx</code> (scope select lives only
+					in options)
+				</p>
+				<p>
+					<strong>Impact:</strong> Spec D5 and section 10.9 say quick
+					search covers every open tab across all windows, and FR-S6
+					repeats it. The search page never sends a scope, so the
+					background always uses <code>settings.search.scope</code>,
+					whose default is the current window. A user must leave quick
+					search and change options to search other windows. Results
+					also show no window label, so identical tabs from different
+					windows are indistinguishable.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace plus
+					<code>tests/review/search-scope-window.test.tsx</code>,
+					which asserts that the page never sends a
+					<code>scope</code> argument. That test codifies the
+					settings-only design, so this is a product decision that
+					conflicts with the spec.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add a scope toggle in the
+					search header and send <code>scope</code> with each query,
+					or change the default to <code>all-windows</code> and show a
+					window label in each row.
+				</p>
+				<h3 id="p-4-options-has-no-data-import-export-or-clear-all">
+					P-4. Options has no data import, export, or clear-all
+				</h3>
+				<p class="sev sev-high"><span>Severity</span> <b>High</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/options/index.tsx:44-137</code> (load, save, reset
+					only), <code>src/shared/messages.ts:13-36</code> (no data
+					command), no export or import code in <code>src/</code>
+				</p>
+				<p>
+					<strong>Impact:</strong> FR-D4, FR-D5, FR-D8, FR-SET4,
+					U-PERS-007 through U-PERS-010, and the v1 definition of done
+					all require JSON export, merge and replace import, and a
+					confirmed clear-all. Only "Keep local automatic backups" and
+					tombstone days are exposed. The automatic backups have no
+					restore UI. Combined with C-1 and H-3, a user whose saved
+					state is rejected or fails to persist has no in-product
+					recovery path, even though the review recommends export as
+					the mitigation.
+				</p>
+				<p>
+					<strong>Evidence:</strong> The command union has 23 commands
+					and none reads or writes a backup or export file.
+					<code>grep</code> for export or import in
+					<code>src/</code> returns only ES module syntax.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add
+					<code>data:export</code>, <code>data:import</code>,
+					<code>data:clear</code>, and
+					<code>data:listBackups</code> commands with schema
+					validation, size limits, a confirmation step, and a warning
+					that the file contains URLs and titles.
+				</p>
+				<h3
+					id="p-5-unlimitedstorage-is-missing-and-corrupt-state-backups-grow-forever"
+				>
+					P-5. <code>unlimitedStorage</code> is missing and
+					corrupt-state backups grow forever
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>public/manifest.json:16</code> (permissions),
+					<code>src/background/controller.ts:1170-1187</code>
+					(unbounded <code>.backup.&lt;timestamp&gt;</code> keys),
+					<code>src/background/controller.ts:85</code> (three
+					automatic backups),
+					<code>docs/TEST-PLAN.md:1107</code> (SEC-010 expects
+					<code>unlimitedStorage</code>)
+				</p>
+				<p>
+					<strong>Impact:</strong> The spec manifest and SEC-010 both
+					require <code>unlimitedStorage</code>. The extension keeps
+					the primary state, up to three full auto backups, and one
+					unbounded <code>.backup.&lt;timestamp&gt;</code> copy for
+					every corrupt or rejected load. Nothing prunes those
+					corrupt-state copies. Storage pressure is therefore both
+					more likely and harder to recover from, and the write
+					failure itself is unhandled (H-3).
+				</p>
+				<p>
+					<strong>Evidence:</strong> Manifest inspection and code
+					trace. <code>pruneAutoBackups</code> only matches the
+					<code>.autoBackup.</code> prefix.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add
+					<code>unlimitedStorage</code> to the manifest, cap and prune
+					the <code>.backup.</code> keys, and surface a quota error
+					with an export action (U-PERS-012).
+				</p>
+				<h3 id="p-6-quoted-phrase-queries-are-not-matched-as-phrases">
+					P-6. Quoted phrase queries are not matched as phrases
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/core/query-parser.ts:78-88</code> (<code
+						>tokenize</code
+					>
+					keeps quotes),
+					<code>src/core/query-parser.ts:110-114</code>
+					(<code>unquote</code>),
+					<code>src/core/search.ts:216-230</code> (<code
+						>getFreeText</code
+					>
+					joins words, MiniSearch uses
+					<code>combineWith: "AND"</code>)
+				</p>
+				<p>
+					<strong>Impact:</strong> Spec section 9.10.2 says a quoted
+					phrase matches as a phrase. <code>"alpha beta"</code> is
+					converted to the free text <code>alpha beta</code> and
+					searched with AND, so a document containing
+					<code>alpha long beta</code> also matches.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Reproduced with a temporary test:
+					two documents, <code>alpha beta guide</code> and
+					<code>alpha long beta</code>, both matched
+					<code>"alpha beta"</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Keep phrase terms distinct
+					and post-filter candidates by a contiguous title or URL
+					substring, or use MiniSearch's phrase support.
+				</p>
+				<h3 id="p-7-the-search-index-is-rebuilt-on-every-query">
+					P-7. The search index is rebuilt on every query
+				</h3>
+				<p class="sev sev-medium">
+					<span>Severity</span> <b>Medium</b>
+				</p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/controller.ts:1077-1104</code> (<code
+						>commandSearch</code
+					>
+					calls <code>searchState</code>),
+					<code>src/core/search.ts:323-330</code> (<code
+						>searchState</code
+					>
+					builds a new index),
+					<code>src/core/search.ts:135-176</code>
+					(<code>createSearchIndex</code>)
+				</p>
+				<p>
+					<strong>Impact:</strong> Spec section 9.10.5 requires an
+					index built at startup and updated incrementally, and FR-S10
+					and NFR-2 budget under 50ms after the index is built. Every
+					keystroke (70ms debounce) now rebuilds a MiniSearch index
+					for every tab in scope on the background thread.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Temporary benchmark at 5,000 tabs
+					with no groups: 38.4, 40.7, 41.2, 42.5, and 45.6ms per
+					query. That is already near the 50ms budget before groups,
+					tags, or slower hardware.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Cache one index per revision
+					in the controller and invalidate it on state changes, or
+					maintain the index incrementally.
+				</p>
+				<h3 id="p-8-demo-seed-data-ships-in-the-production-bundle">
+					P-8. Demo seed data ships in the production bundle
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/background/index.ts:8-17</code> (unconditional
+					call), <code>src/background/demoSeed.ts</code> (30 example
+					tabs and groups), <code>dist/background.js</code> (contains
+					<code>app.slack.com</code>,
+					<code>github.com/torvalds</code>, and the seed marker)
+				</p>
+				<p>
+					<strong>Impact:</strong> <code>VITE_DEMO_SEED</code> gates
+					the behavior at runtime, but the module and its URL list are
+					still in the production bundle. SEC-004 expects the test
+					harness not to be present in the production manifest or
+					bundle. The risk is small while the flag is false, but a
+					demo build closes every existing tab in the last focused
+					window on first run, so shipping the code path invites an
+					accidental activation.
+				</p>
+				<p>
+					<strong>Evidence:</strong> <code>grep</code> of the
+					production <code>dist/background.js</code> finds all demo
+					URLs and <code>acgrouptree.demo.seeded.v1</code>.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Guard the import with a
+					compile-time branch so Rollup removes it, or keep the demo
+					seed in a separate demo entry that the production manifest
+					never loads.
+				</p>
+				<h3 id="p-9-ui-strings-are-not-externalized-for-translation">
+					P-9. UI strings are not externalized for translation
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>public/manifest.json</code> (no
+					<code>default_locale</code>),
+					<code>_locales/en/</code> (empty), <code>src/sidebar</code>,
+					<code>src/search</code>, <code>src/options</code> (hardcoded
+					strings)
+				</p>
+				<p>
+					<strong>Impact:</strong> NFR-9 requires UI strings to be
+					externalized for future translation. There is no
+					<code>browser.i18n</code> use and no message catalog, so
+					localization requires editing every component.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Empty
+					<code>_locales/en</code> directory and no
+					<code>default_locale</code> key.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Add
+					<code>default_locale</code> plus
+					<code>_locales/en/messages.json</code>, and move user-facing
+					strings to <code>browser.i18n.getMessage</code>.
+				</p>
+				<h3
+					id="p-10-quick-search-listbox-has-no-active-descendant-wiring"
+				>
+					P-10. Quick search listbox has no active-descendant wiring
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:376</code> (listbox),
+					<code>src/search/index.tsx:400-410</code> (option buttons),
+					<code>src/search/index.tsx:287-330</code> (arrow keys only
+					change <code>selected</code>)
+				</p>
+				<p>
+					<strong>Impact:</strong> Focus stays in the input,
+					<code>aria-selected</code> changes, but there is no
+					<code>aria-activedescendant</code>, no option
+					<code>id</code>, and no <code>aria-controls</code>. A screen
+					reader is not told which result is selected. The result
+					count and "No tabs match" text are not in a live region.
+					This weakens FR-U10 and FR-U11, though the test plan scopes
+					screen-reader QA out for the personal build.
+				</p>
+				<p><strong>Evidence:</strong> DOM inspection after render.</p>
+				<p>
+					<strong>Suggested fix:</strong> Add stable option ids,
+					<code>aria-activedescendant</code> on the input,
+					<code>aria-controls</code>, and a polite live region for the
+					count.
+				</p>
+				<h3 id="p-11-search-ignores-the-showfavicons-setting">
+					P-11. Search ignores the <code>showFavicons</code> setting
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/search/index.tsx:52-75</code> (<code
+						>ResultFavicon</code
+					>
+					always renders),
+					<code>src/search/index.tsx:169-175</code> (<code
+						>applySettings</code
+					>
+					only reads <code>showSearchHistory</code>)
+				</p>
+				<p>
+					<strong>Impact:</strong> M-11 documents that favicons make
+					remote requests. Users who disable
+					<code>appearance.showFavicons</code> to avoid that still
+					trigger the requests on every search result. The only
+					privacy control for the feature does not cover the page that
+					shows the most results.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace. Sidebar rows honor
+					the setting, search rows do not.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Pass
+					<code>showFavicons</code> into
+					<code>ResultFavicon</code> and fall back to
+					<code>PageIcon</code>, and add
+					<code>referrerpolicy="no-referrer"</code> as M-11
+					recommends.
+				</p>
+				<h3 id="p-12-the-release-zip-includes-production-source-maps">
+					P-12. The release zip includes production source maps
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>vite.config.ts:15</code> (<code>sourcemap: true</code
+					>), <code>package.json:24</code> (<code
+						>web-ext build --source-dir dist</code
+					>), <code>dist/*.js.map</code> and
+					<code>dist/chunks/*.map</code>
+				</p>
+				<p>
+					<strong>Impact:</strong> The packaged extension includes
+					five <code>.js.map</code> files with
+					<code>sourcesContent</code>, covering the extension source
+					and <code>node_modules/minisearch</code>. The maps add about
+					700KB uncompressed to the build and expose the full source
+					inside the add-on zip. The repository is public and the
+					source archive is published, so this is bloat and release
+					hygiene rather than a secret leak.
+				</p>
+				<p>
+					<strong>Evidence:</strong>
+					<code>unzip -l artifacts/ac-grouptree-1.0.2.zip</code> lists
+					every map.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Emit source maps only for
+					development, or exclude <code>**/*.map</code> from the
+					<code>web-ext build</code> input.
+				</p>
+				<h3
+					id="p-13-reset-defaults-can-overwrite-settings-after-a-load-failure"
+				>
+					P-13. "Reset defaults" can overwrite settings after a load
+					failure
+				</h3>
+				<p class="sev sev-low"><span>Severity</span> <b>Low</b></p>
+				<p>
+					<strong>Files:</strong>
+					<code>src/options/index.tsx:129-135</code> (<code
+						>reset</code
+					>
+					sets settings and <code>loadState: "ready"</code>),
+					<code>src/options/index.tsx:232-240</code> (header buttons
+					always rendered),
+					<code>src/options/index.tsx:105-121</code>
+					(<code>save</code>)
+				</p>
+				<p>
+					<strong>Impact:</strong> When <code>state:get</code> fails,
+					the page shows the error and Retry, but "Reset defaults" is
+					still enabled. Clicking it manufactures a full default
+					settings object and enables Save, so a transient background
+					failure can end with valid stored settings replaced by
+					defaults without the user ever seeing their current values.
+				</p>
+				<p>
+					<strong>Evidence:</strong> Code trace. The reset path does
+					not check <code>loadState</code> or whether settings were
+					loaded.
+				</p>
+				<p>
+					<strong>Suggested fix:</strong> Disable "Reset defaults" and
+					Save until a successful load, or require a separate
+					confirmation that names the loss.
+				</p>
 			</main>
 			<div class="footer">
 				Prepared 2026-12-10 against
