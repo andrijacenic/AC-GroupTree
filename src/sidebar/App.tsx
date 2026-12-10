@@ -140,6 +140,14 @@ export default function App() {
 				</div>
 			</Show>
 
+			<Show when={store.persistenceWarning()}>
+				<div class="tn-toast" role="alert">
+					<span class="tn-toast-message">
+						{store.persistenceWarning()}
+					</span>
+				</div>
+			</Show>
+
 			<main class="tn-main">
 				<Show
 					when={store.tree()}

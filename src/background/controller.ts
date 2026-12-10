@@ -75,6 +75,8 @@ export interface ControllerOptions {
 	storageKey?: string;
 	refreshDelayMs?: number;
 	persistDelayMs?: number;
+	persistRetryBaseMs?: number;
+	persistRetryMaxMs?: number;
 }
 
 const WINDOW_KEY = "acgrouptree.windowKey";
@@ -84,6 +86,9 @@ const MOVED_TAB_LIMIT = 100;
 const AUTO_BACKUP_INTERVAL_MS = 60 * 60 * 1000;
 const AUTO_BACKUP_LIMIT = 3;
 const AUTO_BACKUP_SUFFIX = ".autoBackup.";
+const PERSIST_RETRY_BASE_MS = 1000;
+const PERSIST_RETRY_MAX_MS = 60 * 1000;
+const PERSIST_WARNING_THRESHOLD = 2;
 const BROWSER_NEW_TAB_URLS = new Set([
 	"about:newtab",
 	"about:home",
@@ -187,6 +192,8 @@ export class ACGroupTreeController {
 	private readonly storageKey: string;
 	private readonly refreshDelayMs: number;
 	private readonly persistDelayMs: number;
+	private readonly persistRetryBaseMs: number;
+	private readonly persistRetryMaxMs: number;
 	private state: AppState = createInitialState();
 	private readonly windowKeys = new Map<number, WindowKey>();
 	private readonly refreshTimers = new Map<
@@ -197,6 +204,10 @@ export class ACGroupTreeController {
 	private readonly pendingWindows = new Set<number>();
 	private readonly windowMutationQueues = new Map<WindowKey, Promise<void>>();
 	private persistTimer: ReturnType<typeof setTimeout> | null = null;
+	private persistInFlight: Promise<void> | null = null;
+	private stateDirty = false;
+	private persistFailureCount = 0;
+	private persistWarning: string | null = null;
 	private initialized = false;
 	private initPromise: Promise<void> | null = null;
 	private listenersRegistered = false;
@@ -218,6 +229,10 @@ export class ACGroupTreeController {
 		this.storageKey = options.storageKey ?? "acgrouptree.state.v1";
 		this.refreshDelayMs = options.refreshDelayMs ?? 180;
 		this.persistDelayMs = options.persistDelayMs ?? 250;
+		this.persistRetryBaseMs =
+			options.persistRetryBaseMs ?? PERSIST_RETRY_BASE_MS;
+		this.persistRetryMaxMs =
+			options.persistRetryMaxMs ?? PERSIST_RETRY_MAX_MS;
 	}
 
 	async initialize(): Promise<void> {
@@ -1173,30 +1188,97 @@ export class ACGroupTreeController {
 				},
 			});
 			if (droppedWindows) {
-				await this.api.storage.local.set({
-					[`${this.storageKey}.backup.${Date.now()}`]: raw,
-				});
+				await this.writeRecoveryBackup(raw);
 			}
 			return state;
 		} catch (error) {
 			console.error("[AC-GroupTree] saved state is invalid", error);
-			await this.api.storage.local.set({
-				[`${this.storageKey}.backup.${Date.now()}`]: raw,
-			});
+			await this.writeRecoveryBackup(raw);
 			return createInitialState();
 		}
 	}
 
-	private async persistNow(): Promise<void> {
+	private async writeRecoveryBackup(raw: unknown): Promise<void> {
+		try {
+			await this.api.storage.local.set({
+				[`${this.storageKey}.backup.${Date.now()}`]: raw,
+			});
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] failed to write recovery backup",
+				error,
+			);
+		}
+	}
+
+	private persistNow(): Promise<void> {
 		if (this.persistTimer) {
 			clearTimeout(this.persistTimer);
 			this.persistTimer = null;
 		}
-		const serialized = serializeState(this.state);
-		await this.api.storage.local.set({
-			[this.storageKey]: serialized,
+		const run = (this.persistInFlight ?? Promise.resolve()).then(
+			() => this.writePersistedState(),
+			() => this.writePersistedState(),
+		);
+		const tracked = run.then(
+			() => undefined,
+			() => undefined,
+		);
+		this.persistInFlight = tracked;
+		void tracked.finally(() => {
+			if (this.persistInFlight === tracked) this.persistInFlight = null;
 		});
+		return run;
+	}
+
+	private async writePersistedState(): Promise<void> {
+		const revision = this.state.revision;
+		const serialized = serializeState(this.state);
+		try {
+			await this.api.storage.local.set({
+				[this.storageKey]: serialized,
+			});
+		} catch (error) {
+			this.handlePersistFailure(error);
+			throw error;
+		}
+		this.stateDirty = revision !== this.state.revision;
+		this.persistFailureCount = 0;
+		if (this.persistWarning) {
+			this.persistWarning = null;
+			await this.broadcastPersistWarning();
+		}
+		if (this.stateDirty) this.schedulePersist();
 		await this.writeAutoBackup(serialized);
+	}
+
+	private handlePersistFailure(error: unknown): void {
+		this.stateDirty = true;
+		this.persistFailureCount += 1;
+		const message = error instanceof Error ? error.message : String(error);
+		console.error("[AC-GroupTree] failed to persist state", error);
+		if (
+			this.persistFailureCount >= PERSIST_WARNING_THRESHOLD &&
+			!this.persistWarning
+		) {
+			this.persistWarning = `Changes are not being saved (${message}). Retrying automatically.`;
+			void this.broadcastPersistWarning();
+		}
+		this.schedulePersist(
+			Math.min(
+				this.persistRetryBaseMs *
+					2 ** Math.max(0, this.persistFailureCount - 1),
+				this.persistRetryMaxMs,
+			),
+		);
+	}
+
+	private async broadcastPersistWarning(): Promise<void> {
+		for (const [windowKey, tree] of Object.entries(this.state.windows)) {
+			await this.broadcast(
+				await this.buildPublicState(windowKey, tree.windowId),
+			);
+		}
 	}
 
 	private autoBackupKeys(
@@ -1249,12 +1331,13 @@ export class ACGroupTreeController {
 		}
 	}
 
-	private schedulePersist(): void {
+	private schedulePersist(delayMs = this.persistDelayMs): void {
 		if (this.persistTimer) clearTimeout(this.persistTimer);
 		this.persistTimer = setTimeout(() => {
 			this.persistTimer = null;
-			void this.persistNow();
-		}, this.persistDelayMs);
+			void this.persistNow().catch(() => undefined);
+		}, delayMs);
+		this.stateDirty = true;
 	}
 
 	private scheduleRefresh(
@@ -1341,6 +1424,7 @@ export class ACGroupTreeController {
 			windowKey,
 			windowId,
 			activeTabId: activeTabs[0]?.id ?? null,
+			persistenceWarning: this.persistWarning,
 		};
 	}
 

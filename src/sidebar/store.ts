@@ -146,6 +146,9 @@ export function createSidebarStore(api: SidebarApi) {
 	const activeTabId = createMemo<number | null>(
 		() => publicState()?.activeTabId ?? null,
 	);
+	const persistenceWarning = createMemo<string | null>(
+		() => publicState()?.persistenceWarning ?? null,
+	);
 	const settings = createMemo<Settings>(
 		() => publicState()?.state.settings ?? DEFAULT_SETTINGS,
 	);
@@ -968,6 +971,7 @@ export function createSidebarStore(api: SidebarApi) {
 		windowKey,
 		windowId,
 		activeTabId,
+		persistenceWarning,
 		settings,
 		tagRegistry,
 		rows,

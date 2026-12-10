@@ -46,6 +46,7 @@ export interface PublicState {
 	windowKey: WindowKey;
 	windowId: number;
 	activeTabId: number | null;
+	persistenceWarning?: string | null;
 }
 
 export type CommandResponse =
