@@ -1851,3 +1851,227 @@ describe("ACGroupTreeController", () => {
 		expect(data.results).toEqual([]);
 	});
 });
+
+const AUTO_BACKUP_INTERVAL_MS = 60 * 60 * 1000;
+const AUTO_BACKUP_PREFIX = "acgrouptree.state.v1.autoBackup.";
+
+async function autoBackupKeys(api: FakeBrowser): Promise<string[]> {
+	const stored = await api.storage.local.get(null);
+	return Object.keys(stored)
+		.filter((key) => key.startsWith(AUTO_BACKUP_PREFIX))
+		.sort();
+}
+
+function stateWithAutoBackup(enabled: boolean): string {
+	const state = createInitialState();
+	state.settings.data.autoBackup = enabled;
+	return serializeState(state);
+}
+
+function backupFixture(): {
+	api: FakeBrowser;
+	controller: ACGroupTreeController;
+} {
+	const api = new FakeBrowser();
+	api.addWindow({ id: 1, focused: true });
+	api.addTab({ windowId: 1, title: "Docs", url: "https://example.com/docs" });
+	const controller = new ACGroupTreeController({
+		api,
+		refreshDelayMs: 1000,
+		persistDelayMs: 1000,
+	});
+	controllers.push(controller);
+	return { api, controller };
+}
+
+describe("automatic backups", () => {
+	it("writes one backup and throttles further writes", async () => {
+		const nowSpy = vi.spyOn(Date, "now");
+		let now = 10_000_000;
+		nowSpy.mockImplementation(() => now);
+		try {
+			const { api, controller } = backupFixture();
+			await controller.initialize();
+
+			let keys = await autoBackupKeys(api);
+			expect(keys).toEqual([`${AUTO_BACKUP_PREFIX}${now}`]);
+			const stored = await api.storage.local.get(null);
+			expect(stored[keys[0]]).toBe(stored["acgrouptree.state.v1"]);
+
+			now += AUTO_BACKUP_INTERVAL_MS - 1;
+			await controller.flush();
+			keys = await autoBackupKeys(api);
+			expect(keys).toHaveLength(1);
+
+			now += 2;
+			await controller.flush();
+			keys = await autoBackupKeys(api);
+			expect(keys).toHaveLength(2);
+		} finally {
+			nowSpy.mockRestore();
+		}
+	});
+
+	it("keeps only the three newest backups", async () => {
+		const nowSpy = vi.spyOn(Date, "now");
+		let now = 20_000_000;
+		nowSpy.mockImplementation(() => now);
+		try {
+			const { api, controller } = backupFixture();
+			await controller.initialize();
+			const first = `${AUTO_BACKUP_PREFIX}${now}`;
+
+			for (let index = 0; index < 4; index += 1) {
+				now += AUTO_BACKUP_INTERVAL_MS + 1;
+				await controller.flush();
+			}
+
+			const keys = await autoBackupKeys(api);
+			expect(keys).toHaveLength(3);
+			expect(keys).not.toContain(first);
+			expect(
+				keys.map((key) => Number(key.slice(AUTO_BACKUP_PREFIX.length))),
+			).toEqual([
+				now - 2 * (AUTO_BACKUP_INTERVAL_MS + 1),
+				now - (AUTO_BACKUP_INTERVAL_MS + 1),
+				now,
+			]);
+		} finally {
+			nowSpy.mockRestore();
+		}
+	});
+
+	it("prunes stale backups on startup when enabled", async () => {
+		const nowSpy = vi.spyOn(Date, "now");
+		const now = 6_000;
+		nowSpy.mockReturnValue(now);
+		try {
+			const api = new FakeBrowser();
+			api.addWindow({ id: 1, focused: true });
+			api.addTab({ windowId: 1, title: "Docs" });
+			await api.storage.local.set({
+				"acgrouptree.state.v1": stateWithAutoBackup(true),
+			});
+			for (let timestamp = 1; timestamp <= 5; timestamp += 1) {
+				await api.storage.local.set({
+					[`${AUTO_BACKUP_PREFIX}${timestamp}`]: `{"old":${timestamp}}`,
+				});
+			}
+			const controller = new ACGroupTreeController({
+				api,
+				refreshDelayMs: 1000,
+				persistDelayMs: 1000,
+			});
+			controllers.push(controller);
+			await controller.initialize();
+
+			expect(await autoBackupKeys(api)).toEqual([
+				`${AUTO_BACKUP_PREFIX}3`,
+				`${AUTO_BACKUP_PREFIX}4`,
+				`${AUTO_BACKUP_PREFIX}5`,
+			]);
+		} finally {
+			nowSpy.mockRestore();
+		}
+	});
+
+	it("keeps bounded existing backups on startup when disabled and writes none", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		api.addTab({ windowId: 1, title: "Docs" });
+		await api.storage.local.set({
+			"acgrouptree.state.v1": stateWithAutoBackup(false),
+		});
+		for (let timestamp = 1; timestamp <= 5; timestamp += 1) {
+			await api.storage.local.set({
+				[`${AUTO_BACKUP_PREFIX}${timestamp}`]: `{"old":${timestamp}}`,
+			});
+		}
+		const controller = new ACGroupTreeController({
+			api,
+			refreshDelayMs: 1000,
+			persistDelayMs: 1000,
+		});
+		controllers.push(controller);
+		await controller.initialize();
+		await controller.flush();
+
+		expect(await autoBackupKeys(api)).toEqual([
+			`${AUTO_BACKUP_PREFIX}3`,
+			`${AUTO_BACKUP_PREFIX}4`,
+			`${AUTO_BACKUP_PREFIX}5`,
+		]);
+	});
+
+	it("tolerates backup write failures without breaking persist or commands", async () => {
+		const { api, controller } = backupFixture();
+		const originalSet = api.storage.local.set.bind(api.storage.local);
+		api.storage.local.set = async (items) => {
+			if (
+				Object.keys(items).some((key) => key.includes(".autoBackup."))
+			) {
+				throw new Error("backup storage is full");
+			}
+			return originalSet(items);
+		};
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			await controller.initialize();
+			await controller.flush();
+
+			const state = await publicState(controller);
+			const tab = Object.values(
+				state.state.windows[state.windowKey].nodes,
+			).find(isTab);
+			if (!tab) throw new Error("missing tab");
+			const created = await command(controller, "group:create", {
+				windowKey: state.windowKey,
+				title: "Work",
+				tabIds: [tab.id],
+			});
+
+			expect(created.ok).toBe(true);
+			expect(await autoBackupKeys(api)).toEqual([]);
+			const stored = await api.storage.local.get("acgrouptree.state.v1");
+			expect(stored["acgrouptree.state.v1"]).toBeDefined();
+			expect(warn).toHaveBeenCalledWith(
+				expect.stringContaining("automatic backup failed"),
+				expect.any(Error),
+			);
+		} finally {
+			api.storage.local.set = originalSet;
+			warn.mockRestore();
+		}
+	});
+
+	it("stops writing new backups when the setting is turned off", async () => {
+		const nowSpy = vi.spyOn(Date, "now");
+		let now = 30_000_000;
+		nowSpy.mockImplementation(() => now);
+		try {
+			const { api, controller } = backupFixture();
+			await controller.initialize();
+			now += AUTO_BACKUP_INTERVAL_MS + 1;
+			await controller.flush();
+			const before = await autoBackupKeys(api);
+			expect(before).toHaveLength(2);
+
+			const state = await publicState(controller);
+			const settings = structuredClone(state.state.settings);
+			settings.data.autoBackup = false;
+			expect(
+				(
+					await command(controller, "settings:update", {
+						settings,
+					})
+				).ok,
+			).toBe(true);
+
+			now += AUTO_BACKUP_INTERVAL_MS + 1;
+			await controller.flush();
+			expect(await autoBackupKeys(api)).toEqual(before);
+		} finally {
+			nowSpy.mockRestore();
+		}
+	});
+});

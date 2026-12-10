@@ -74,6 +74,9 @@ const WINDOW_KEY = "acgrouptree.windowKey";
 const SEARCH_TAB_KEY = "acgrouptree.searchTab.v1";
 const MOVED_TAB_TTL_MS = 2 * 60 * 1000;
 const MOVED_TAB_LIMIT = 100;
+const AUTO_BACKUP_INTERVAL_MS = 60 * 60 * 1000;
+const AUTO_BACKUP_LIMIT = 3;
+const AUTO_BACKUP_SUFFIX = ".autoBackup.";
 const WINDOW_MUTATION_COMMANDS = new Set([
 	"group:create",
 	"group:rename",
@@ -185,6 +188,7 @@ export class ACGroupTreeController {
 	private searchTabWindowId: number | null = null;
 	private searchOpenPromise: Promise<void> | null = null;
 	private readonly movedTabNodes = new Map<string, MovedTab>();
+	private lastAutoBackupAt = 0;
 
 	constructor(options: ControllerOptions) {
 		this.api = options.api;
@@ -206,6 +210,7 @@ export class ACGroupTreeController {
 	private async doInitialize(): Promise<void> {
 		this.registerListeners();
 		this.state = await this.loadState();
+		this.lastAutoBackupAt = await this.pruneAutoBackups();
 		await this.resolveSearchTab();
 		const windows = await this.api.windows.getAll({
 			windowTypes: ["normal"],
@@ -1110,9 +1115,61 @@ export class ACGroupTreeController {
 			clearTimeout(this.persistTimer);
 			this.persistTimer = null;
 		}
+		const serialized = serializeState(this.state);
 		await this.api.storage.local.set({
-			[this.storageKey]: serializeState(this.state),
+			[this.storageKey]: serialized,
 		});
+		await this.writeAutoBackup(serialized);
+	}
+
+	private autoBackupKeys(
+		stored: Record<string, unknown>,
+	): Array<{ key: string; timestamp: number }> {
+		const prefix = `${this.storageKey}${AUTO_BACKUP_SUFFIX}`;
+		return Object.keys(stored)
+			.filter((key) => key.startsWith(prefix))
+			.map((key) => ({
+				key,
+				timestamp: Number(key.slice(prefix.length)),
+			}))
+			.filter((entry) => Number.isFinite(entry.timestamp));
+	}
+
+	private async pruneAutoBackups(): Promise<number> {
+		try {
+			const stored = await this.api.storage.local.get(null);
+			const backups = this.autoBackupKeys(stored).sort(
+				(left, right) => right.timestamp - left.timestamp,
+			);
+			const stale = backups
+				.slice(AUTO_BACKUP_LIMIT)
+				.map((entry) => entry.key);
+			if (stale.length > 0) {
+				await this.api.storage.local.remove(stale);
+			}
+			return backups[0]?.timestamp ?? 0;
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] automatic backup pruning failed",
+				error,
+			);
+			return 0;
+		}
+	}
+
+	private async writeAutoBackup(serialized: string): Promise<void> {
+		if (!this.state.settings.data.autoBackup) return;
+		const now = Date.now();
+		if (now - this.lastAutoBackupAt < AUTO_BACKUP_INTERVAL_MS) return;
+		try {
+			await this.api.storage.local.set({
+				[`${this.storageKey}${AUTO_BACKUP_SUFFIX}${now}`]: serialized,
+			});
+			this.lastAutoBackupAt = now;
+			await this.pruneAutoBackups();
+		} catch (error) {
+			console.warn("[AC-GroupTree] automatic backup failed", error);
+		}
 	}
 
 	private schedulePersist(): void {
