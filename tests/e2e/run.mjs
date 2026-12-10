@@ -2239,6 +2239,52 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 				result.checks.sidebarClosePanel.display === "none",
 			`Close button did not close the sidebar: ${JSON.stringify(result.checks.sidebarClosePanel)}`,
 		);
+		result.checks.sidebarCloseRestored = await driver.executeScript(`
+	      const box = document.getElementById("sidebar-box");
+	      const container = document.getElementById("sidebar-container");
+	      const strip = document.getElementById("vertical-tabs");
+	      const nativeHeader = document.getElementById("sidebar-header");
+	      const nativePanelHeader = document.getElementById(
+	        "sidebar-panel-header",
+	      );
+	      return {
+	        verticalVisible: strip?.hasAttribute("visible") ?? false,
+	        verticalDisplay: strip ? getComputedStyle(strip).display : null,
+	        containerDisplay: container
+	          ? getComputedStyle(container).display
+	          : null,
+	        nativeHeaderDisplay: nativeHeader
+	          ? getComputedStyle(nativeHeader).display
+	          : "missing",
+	        nativePanelHeaderDisplay: nativePanelHeader
+	          ? getComputedStyle(nativePanelHeader).display
+	          : "missing",
+	        boxHidden: box?.hidden ?? null,
+	        boxWidth: box?.getBoundingClientRect().width ?? 0,
+	        boxDisplay: box ? getComputedStyle(box).display : null,
+	        boxChecked: box?.getAttribute("checked") ?? null,
+	      };
+	    `);
+		checkpoint(
+			result,
+			"sidebar-close-restored",
+			result.checks.sidebarCloseRestored,
+		);
+		const restored = result.checks.sidebarCloseRestored;
+		const preOpen = result.checks.verticalStart;
+		assert(
+			restored.verticalVisible &&
+				restored.verticalDisplay !== "none" &&
+				restored.containerDisplay === preOpen.containerDisplay &&
+				restored.containerDisplay !== "none" &&
+				restored.nativeHeaderDisplay !== "missing" &&
+				restored.nativePanelHeaderDisplay !== "none" &&
+				restored.nativePanelHeaderDisplay !== "missing" &&
+				restored.boxHidden === true &&
+				restored.boxWidth === 0 &&
+				restored.boxDisplay === "none",
+			`Native vertical tabs were not restored after closing the extension sidebar: ${JSON.stringify(restored)}`,
+		);
 		result.checks.verticalTabsOpen = await driver.executeScript(`
       return (async () => {
         await window.SidebarController.show(${JSON.stringify(EXT_COMMAND)});
