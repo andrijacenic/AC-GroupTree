@@ -186,6 +186,11 @@ function assertCanInsert(
 	parentId: NodeId | null,
 ): void {
 	const node = requireNode(tree, nodeId);
+	if (node.windowKey !== tree.windowKey) {
+		throw new InvalidTargetError(
+			`Node ${nodeId} belongs to another window`,
+		);
+	}
 	if (isTab(node) && node.pinned && parentId !== null) {
 		throw new PinnedTabGroupedError();
 	}
@@ -198,6 +203,11 @@ function assertCanInsert(
 		const parent = requireNode(tree, parentId);
 		if (!isGroup(parent)) {
 			throw new InvalidTargetError(`Node ${parentId} is not a group`);
+		}
+		if (parent.windowKey !== tree.windowKey) {
+			throw new InvalidTargetError(
+				`Parent ${parentId} belongs to another window`,
+			);
 		}
 	}
 }
@@ -213,11 +223,19 @@ export function insertNode(
 	parentId: NodeId | null,
 	index: number,
 ): WindowTree {
-	if (indexOfNode(tree, nodeId) !== -1) {
-		detachNode(tree, nodeId);
-	}
 	assertCanInsert(tree, nodeId, parentId);
 	const node = requireNode(tree, nodeId);
+	const siblings =
+		parentId === null ? tree.root : getChildren(tree, parentId);
+	const currentIndex = indexOfNode(tree, nodeId);
+	const sameParent = currentIndex !== -1 && node.parentId === parentId;
+	const targetIndex = clampIndex(
+		index,
+		siblings.length - (sameParent ? 1 : 0),
+	);
+	if (currentIndex !== -1) {
+		detachNode(tree, nodeId);
+	}
 	const next: TreeNode = {
 		...node,
 		parentId,
@@ -226,14 +244,10 @@ export function insertNode(
 	} as TreeNode;
 	tree.nodes[nodeId] = next;
 	if (parentId === null) {
-		tree.root.splice(clampIndex(index, tree.root.length), 0, nodeId);
+		tree.root.splice(targetIndex, 0, nodeId);
 	} else {
-		const parent = requireNode(tree, parentId);
-		if (!isGroup(parent)) {
-			throw new InvalidTargetError(`Node ${parentId} is not a group`);
-		}
-		const children = [...parent.children];
-		children.splice(clampIndex(index, children.length), 0, nodeId);
+		const children = [...getChildren(tree, parentId)];
+		children.splice(targetIndex, 0, nodeId);
 		cloneGroupWithChildren(tree, parentId, children);
 	}
 	tree.revision += 1;
