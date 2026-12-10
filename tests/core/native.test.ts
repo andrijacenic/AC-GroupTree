@@ -10,7 +10,15 @@ import {
 	getChildren,
 	indexOfNode,
 	moveNodeToParent,
+	setNativeGroupId,
+	touchNode,
 } from "@/core/tree";
+import { diffProjection } from "@/core/projection";
+import {
+	createInitialState,
+	deserializeState,
+	serializeState,
+} from "@/core/persistence";
 import { isGroup } from "@/core/types";
 import type { GroupNode, WindowTree } from "@/core/types";
 import {
@@ -394,8 +402,91 @@ describe("reconcileTree", () => {
 		expect(group).toBeDefined();
 		expect(group?.nativeGroupId).toBeNull();
 		expect(group?.detached).toBe(true);
+		expect(group?.detachedBy).toBe("native-missing");
 		expect(findTabByTabId(result.tree, 1)?.parentId).toBe(group?.id);
 		expect(result.warnings.join(" ")).toContain("kept a virtual");
+	});
+
+	it("re-adopts an auto-detached group when its native group returns", () => {
+		const initial = hydrateTreeFromNative(
+			"w1",
+			snapshot(
+				[nativeTab(1, { index: 0, groupId: 10 })],
+				[nativeGroup(10, { title: "Work" })],
+			),
+		);
+		const groupId = groupByNativeId(initial.tree, 10).id;
+		const missing = reconcileTree(
+			initial.tree,
+			snapshot([nativeTab(1, { index: 0, groupId: -1 })]),
+		);
+		expect(missing.tree.nodes[groupId]).toMatchObject({
+			nativeGroupId: null,
+			detached: true,
+			detachedBy: "native-missing",
+		});
+
+		const returnedNative = snapshot(
+			[nativeTab(1, { index: 0, groupId: 10 })],
+			[nativeGroup(10, { title: "Work" })],
+		);
+		const persisted = deserializeState(
+			serializeState({
+				...createInitialState(),
+				windows: { w1: missing.tree },
+			}),
+		);
+		const reloaded = persisted.windows.w1;
+		expect(reloaded?.nodes[groupId]).toMatchObject({
+			detachedBy: "native-missing",
+		});
+		if (!reloaded) throw new Error("Reloaded window is missing");
+		const returned = reconcileTree(reloaded, returnedNative);
+		const group = groupByNativeId(returned.tree, 10);
+		expect(group.id).toBe(groupId);
+		expect(group.detached).toBe(false);
+		expect(group.detachedBy).toBeUndefined();
+		expect(returned.tree.nativeGroupMap[10]).toBe(groupId);
+
+		const plan = diffProjection(returned.tree, returnedNative);
+		expect(plan.obsoleteNativeGroupIds).toEqual([]);
+		expect(plan.ungroupTabIds).toEqual([]);
+	});
+
+	it("does not re-adopt a group the user detached", () => {
+		const initial = hydrateTreeFromNative(
+			"w1",
+			snapshot(
+				[nativeTab(1, { index: 0, groupId: 10 })],
+				[nativeGroup(10, { title: "Work" })],
+			),
+		);
+		const userGroupId = groupByNativeId(initial.tree, 10).id;
+		const tree = setNativeGroupId(initial.tree, userGroupId, null);
+		touchNode(tree, userGroupId, (node) =>
+			isGroup(node)
+				? { ...node, detached: true, detachedBy: "user" }
+				: node,
+		);
+
+		const returned = reconcileTree(
+			tree,
+			snapshot(
+				[nativeTab(1, { index: 0, groupId: 10 })],
+				[nativeGroup(10, { title: "Work" })],
+			),
+		);
+		expect(returned.tree.nodes[userGroupId]).toMatchObject({
+			nativeGroupId: null,
+			detached: true,
+			detachedBy: "user",
+		});
+		expect(
+			Object.values(returned.tree.nodes).some(
+				(node) => isGroup(node) && node.nativeGroupId === 10,
+			),
+		).toBe(false);
+		expect(returned.tree.nativeGroupMap[10]).toBeUndefined();
 	});
 
 	it("re-adopts an attached group when its native group ID changes", () => {

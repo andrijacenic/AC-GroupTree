@@ -108,6 +108,10 @@ function normalizeNode(
 					? raw.nativeGroupId
 					: null,
 			detached: asBoolean(raw.detached),
+			detachedBy:
+				raw.detachedBy === "user" || raw.detachedBy === "native-missing"
+					? raw.detachedBy
+					: undefined,
 			createdAt,
 			updatedAt,
 			revision,

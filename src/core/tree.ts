@@ -988,6 +988,8 @@ export function setNativeGroupId(
 				...node,
 				nativeGroupId,
 				detached: nativeGroupId === null ? node.detached : false,
+				detachedBy:
+					nativeGroupId === null ? node.detachedBy : undefined,
 			};
 		});
 	}

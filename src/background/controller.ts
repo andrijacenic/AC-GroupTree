@@ -790,7 +790,11 @@ export class ACGroupTreeController {
 		touchNode(tree, groupId, (current) => {
 			if (!isGroup(current))
 				throw new CommandError("Node is not a group");
-			return { ...current, detached };
+			return {
+				...current,
+				detached,
+				detachedBy: detached ? "user" : undefined,
+			};
 		});
 		return this.finishMutation(windowKey, tree, { groupId, detached });
 	}

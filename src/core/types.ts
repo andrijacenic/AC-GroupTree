@@ -31,6 +31,7 @@ export interface GroupNode {
 	tags: string[];
 	nativeGroupId: number | null;
 	detached: boolean;
+	detachedBy?: "user" | "native-missing";
 	createdAt: number;
 	updatedAt: number;
 	revision: number;
