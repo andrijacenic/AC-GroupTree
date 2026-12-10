@@ -852,7 +852,56 @@ describe("issue #6 background regressions", () => {
 		expect(Object.keys(after.state.tombstones)).toHaveLength(1);
 	});
 
-	it("LO-8: private windows are not projected into native groups", async () => {
+	it("LO-8: creating a private group does not create or update native groups", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true, incognito: true });
+		const tab = api.addTab({
+			windowId: 1,
+			title: "Private",
+			url: "https://private.example/",
+		});
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const groupSpy = vi.spyOn(api.tabs, "group");
+		const ungroupSpy = vi.spyOn(api.tabs, "ungroup");
+		const tabMoveSpy = vi.spyOn(api.tabs, "move");
+		const groupUpdateSpy = vi.spyOn(api.tabGroups, "update");
+		const groupMoveSpy = vi.spyOn(api.tabGroups, "move");
+		const before = await publicState(controller);
+		const node = findTabByTabId(
+			before.state.windows[before.windowKey],
+			tab.id,
+		);
+		if (!node) throw new Error("missing private tab node");
+
+		const created = await command(controller, "group:create", {
+			windowKey: before.windowKey,
+			tabIds: [node.id],
+			title: "Private group",
+		});
+		expect(created.ok).toBe(true);
+
+		const nativeGroups = await api.tabGroups.query({ windowId: 1 });
+		expect(nativeGroups).toHaveLength(0);
+		expect(groupSpy).not.toHaveBeenCalled();
+		expect(ungroupSpy).not.toHaveBeenCalled();
+		expect(tabMoveSpy).not.toHaveBeenCalled();
+		expect(groupUpdateSpy).not.toHaveBeenCalled();
+		expect(groupMoveSpy).not.toHaveBeenCalled();
+
+		const after = await publicState(controller);
+		const group = Object.values(
+			after.state.windows[after.windowKey].nodes,
+		).find(
+			(candidate) =>
+				isGroup(candidate) && candidate.title === "Private group",
+		);
+		if (!group || !isGroup(group)) throw new Error("missing private group");
+		expect(group.nativeGroupId).toBeNull();
+	});
+
+	it("LO-8: private groups and tags still work without native projection", async () => {
 		const api = new FakeBrowser();
 		api.addWindow({ id: 1, focused: true, incognito: true });
 		const tab = api.addTab({
@@ -875,10 +924,217 @@ describe("issue #6 background regressions", () => {
 			tabIds: [node.id],
 			title: "Private group",
 		});
+		if (!created.ok || !created.data) {
+			throw new Error("private group creation failed");
+		}
+		const groupId = (created.data as { groupId: string }).groupId;
+		const renamed = await command(controller, "group:rename", {
+			windowKey: before.windowKey,
+			groupId,
+			title: "Secret folder",
+		});
+		expect(renamed.ok).toBe(true);
+		const groupTag = await command(controller, "tag:add", {
+			windowKey: before.windowKey,
+			nodeId: groupId,
+			tag: "secret",
+		});
+		expect(groupTag.ok).toBe(true);
+		const tabTag = await command(controller, "tag:add", {
+			windowKey: before.windowKey,
+			nodeId: node.id,
+			tag: "hidden",
+		});
+		expect(tabTag.ok).toBe(true);
+
+		const after = await publicState(controller);
+		const tree = after.state.windows[after.windowKey];
+		const group = tree.nodes[groupId];
+		if (!group || !isGroup(group)) throw new Error("missing private group");
+		expect(group.title).toBe("Secret folder");
+		expect(group.tags).toContain("secret");
+		expect(group.nativeGroupId).toBeNull();
+		const tabNode = tree.nodes[node.id];
+		if (!tabNode || !isTab(tabNode)) throw new Error("missing private tab");
+		expect(tabNode.tags).toContain("hidden");
+
+		const matches = await searchIds(controller, after.windowKey, "@secret");
+		expect(matches).toContain(groupId);
+		expect(await api.tabGroups.query({ windowId: 1 })).toHaveLength(0);
+	});
+
+	it("LO-8: repeated private refreshes and sync toggles do not project", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true, incognito: true });
+		const tab = api.addTab({
+			windowId: 1,
+			title: "Private",
+			url: "https://private.example/",
+		});
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const before = await publicState(controller);
+		const node = findTabByTabId(
+			before.state.windows[before.windowKey],
+			tab.id,
+		);
+		if (!node) throw new Error("missing private tab node");
+		const created = await command(controller, "group:create", {
+			windowKey: before.windowKey,
+			tabIds: [node.id],
+			title: "Private group",
+		});
 		expect(created.ok).toBe(true);
 
-		const nativeGroups = await api.tabGroups.query({ windowId: 1 });
-		expect(nativeGroups).toHaveLength(0);
+		const groupSpy = vi.spyOn(api.tabs, "group");
+		const tabMoveSpy = vi.spyOn(api.tabs, "move");
+		const groupUpdateSpy = vi.spyOn(api.tabGroups, "update");
+		const groupMoveSpy = vi.spyOn(api.tabGroups, "move");
+		const settings = (await publicState(controller)).state.settings;
+
+		await controller.refreshWindow(1, { broadcast: false });
+		await controller.refreshWindow(1, { broadcast: false });
+		await command(controller, "settings:update", {
+			settings: {
+				...settings,
+				behavior: { ...settings.behavior, syncNativeGroups: false },
+			},
+		});
+		await command(controller, "settings:update", {
+			settings: {
+				...settings,
+				behavior: { ...settings.behavior, syncNativeGroups: true },
+			},
+		});
+		await controller.refreshWindow(1, { broadcast: false });
+
+		expect(groupSpy).not.toHaveBeenCalled();
+		expect(tabMoveSpy).not.toHaveBeenCalled();
+		expect(groupUpdateSpy).not.toHaveBeenCalled();
+		expect(groupMoveSpy).not.toHaveBeenCalled();
+		expect(await api.tabGroups.query({ windowId: 1 })).toHaveLength(0);
+	});
+
+	it("LO-8: a normal window still projects while a private window is open", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		const normalTab = api.addTab({
+			windowId: 1,
+			title: "Normal",
+			url: "https://normal.example/",
+		});
+		api.addWindow({ id: 2, incognito: true });
+		const privateTab = api.addTab({
+			windowId: 2,
+			title: "Private",
+			url: "https://private.example/",
+		});
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const normalState = await publicState(controller, 1);
+		const privateState = await publicState(controller, 2);
+
+		const normalNode = findTabByTabId(
+			normalState.state.windows[normalState.windowKey],
+			normalTab.id,
+		);
+		const privateNode = findTabByTabId(
+			privateState.state.windows[privateState.windowKey],
+			privateTab.id,
+		);
+		if (!normalNode || !privateNode) throw new Error("missing tab nodes");
+
+		const normalCreated = await command(controller, "group:create", {
+			windowKey: normalState.windowKey,
+			tabIds: [normalNode.id],
+			title: "Normal group",
+		});
+		expect(normalCreated.ok).toBe(true);
+		const privateCreated = await command(controller, "group:create", {
+			windowKey: privateState.windowKey,
+			tabIds: [privateNode.id],
+			title: "Private group",
+		});
+		expect(privateCreated.ok).toBe(true);
+
+		const normalGroups = await api.tabGroups.query({ windowId: 1 });
+		expect(normalGroups).toHaveLength(1);
+		expect(normalGroups[0]?.title).toBe("Normal group");
+		expect(await api.tabGroups.query({ windowId: 2 })).toHaveLength(0);
+
+		const normalAfter = await publicState(controller, 1);
+		const normalGroupNode = Object.values(
+			normalAfter.state.windows[normalAfter.windowKey].nodes,
+		).find(
+			(candidate) =>
+				isGroup(candidate) && candidate.title === "Normal group",
+		);
+		if (!normalGroupNode || !isGroup(normalGroupNode)) {
+			throw new Error("missing normal group");
+		}
+		expect(normalGroupNode.nativeGroupId).toBe(normalGroups[0]?.id);
+	});
+
+	it("LO-8: private window state is still broadcast and searchable", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true, incognito: true });
+		const tab = api.addTab({
+			windowId: 1,
+			title: "Private",
+			url: "https://private.example/",
+		});
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const before = await publicState(controller);
+		const node = findTabByTabId(
+			before.state.windows[before.windowKey],
+			tab.id,
+		);
+		if (!node) throw new Error("missing private tab node");
+		api.sentMessages.length = 0;
+
+		const tagged = await command(controller, "tag:add", {
+			windowKey: before.windowKey,
+			nodeId: node.id,
+			tag: "private-tag",
+		});
+		expect(tagged.ok).toBe(true);
+
+		const broadcasts = api.sentMessages.filter(
+			(
+				message,
+			): message is { type: string; publicState: PublicState } => {
+				if (!message || typeof message !== "object") return false;
+				const candidate = message as {
+					type?: unknown;
+					publicState?: unknown;
+				};
+				return (
+					candidate.type === "acgrouptree:state" &&
+					!!candidate.publicState &&
+					typeof candidate.publicState === "object"
+				);
+			},
+		);
+		const privateBroadcast = broadcasts.find(
+			(message) => message.publicState.windowId === 1,
+		);
+		expect(privateBroadcast).toBeDefined();
+		expect(
+			privateBroadcast?.publicState.state.windows[
+				privateBroadcast.publicState.windowKey
+			]?.isPrivate,
+		).toBe(true);
+
+		const matches = await searchIds(
+			controller,
+			before.windowKey,
+			"@private-tag",
+		);
+		expect(matches).toContain(node.id);
 	});
 
 	it("ME-15: native drag order inside a mixed nested group is preserved", async () => {

@@ -307,6 +307,7 @@ export class ACGroupTreeController {
 		tree: WindowTree,
 		windowId: number,
 	): Promise<WindowTree> {
+		if (tree.isPrivate) return tree;
 		try {
 			const sync = await syncWindowToNative(this.api, tree, windowId, {
 				syncNativeTitles: this.state.settings.behavior.syncNativeTitles,
