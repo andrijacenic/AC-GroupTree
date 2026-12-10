@@ -247,10 +247,11 @@ function QuickSearch() {
 		if (!Array.isArray(data) && data?.scope) setActiveScope(data.scope);
 		const matches = Array.isArray(data) ? data : (data?.results ?? []);
 		setError(null);
-		setResults(matches.filter(isTabResult));
+		const tabs = matches.filter(isTabResult);
+		setResults(tabs);
 		if (preserveSelection) {
 			setSelected((current) =>
-				Math.min(current, Math.max(0, matches.length - 1)),
+				Math.min(current, Math.max(0, tabs.length - 1)),
 			);
 		} else {
 			setSelected(0);
@@ -323,6 +324,9 @@ function QuickSearch() {
 	}
 
 	function handleKeyDown(event: KeyboardEvent): void {
+		if (composing || event.isComposing || event.keyCode === 229) {
+			return;
+		}
 		if (event.key === "Escape") {
 			event.preventDefault();
 			void closeSearch();
@@ -341,9 +345,6 @@ function QuickSearch() {
 			return;
 		}
 		if (event.key === "Enter") {
-			if (composing || event.isComposing || event.keyCode === 229) {
-				return;
-			}
 			event.preventDefault();
 			void activate();
 		}

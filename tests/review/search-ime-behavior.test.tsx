@@ -21,6 +21,14 @@ describe("ME-11 non-Enter behavior", () => {
 		);
 		harness.press("Escape");
 		await vi.waitFor(() => {
+			expect(countCommand(harness.sent, "search:close")).toBe(0);
+		});
+
+		harness.input.dispatchEvent(
+			new CompositionEvent("compositionend", { bubbles: true }),
+		);
+		harness.press("Escape");
+		await vi.waitFor(() => {
 			expect(countCommand(harness.sent, "search:close")).toBe(1);
 		});
 		expect(countCommand(harness.sent, "tab:activate")).toBe(0);
