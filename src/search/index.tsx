@@ -57,6 +57,18 @@ function resultMeta(result: SearchResult): string {
 		.join(" · ");
 }
 
+function windowLabel(
+	result: SearchResult,
+	scope: "window" | "all-windows",
+	boundWindowKey: string | null,
+): string | null {
+	if (scope !== "all-windows") return null;
+	const key = result.doc.windowKey;
+	if (boundWindowKey !== null && key === boundWindowKey) return "This window";
+	if (key.startsWith("private-")) return "Private window";
+	return `Window ${key.slice(-4)}`;
+}
+
 function normalizeQuery(value: string): string {
 	return value.trim() || "is:tab";
 }
@@ -110,6 +122,9 @@ function QuickSearch() {
 	const highlightTerms = createMemo(() =>
 		highlightTermsForQuery(settledQuery() ?? ""),
 	);
+	const [boundWindowKey, setBoundWindowKey] = createSignal<string | null>(
+		null,
+	);
 	let input: HTMLInputElement | undefined;
 	let searchTimer: number | undefined;
 	let requestSequence = 0;
@@ -117,6 +132,7 @@ function QuickSearch() {
 	let boundWindowId: number | null = null;
 	let stopStateSubscription: (() => void) | null = null;
 	let composing = false;
+	let scopeInitialized = false;
 
 	const selectedResult = (): SearchResult | undefined =>
 		results()[selected()];
@@ -150,17 +166,20 @@ function QuickSearch() {
 		window.addEventListener("compositionstart", handleCompositionStart);
 		window.addEventListener("compositionend", handleCompositionEnd);
 		stopStateSubscription = api.subscribe(handlePublicState);
-		void api.currentWindowId().then((windowId) => {
+		void api.currentWindowId().then(async (windowId) => {
 			if (windowId === null) return;
 			boundWindowId = windowId;
-			void runSearch(query().trim(), { preserveSelection: true });
-			void api.getState(windowId).then((outcome) => {
-				if (!outcome.ok || !outcome.publicState) return;
-				if (outcome.publicState.windowId !== windowId) return;
+			const outcome = await api.getState(windowId);
+			if (
+				outcome.ok &&
+				outcome.publicState &&
+				outcome.publicState.windowId === windowId
+			) {
 				applySearchTheme(outcome.publicState);
 				applySettings(outcome.publicState);
 				applyPrivacy(outcome.publicState);
-			});
+			}
+			void runSearch(query().trim(), { preserveSelection: true });
 		});
 	});
 
@@ -194,6 +213,10 @@ function QuickSearch() {
 		}
 		setShowSearchHistory(nextShowSearchHistory);
 		setShowFavicons(publicState.state.settings.appearance.showFavicons);
+		if (!scopeInitialized) {
+			setActiveScope(publicState.state.settings.search.scope);
+			scopeInitialized = true;
+		}
 	}
 
 	function applyPrivacy(publicState: PublicState | undefined): void {
@@ -202,6 +225,7 @@ function QuickSearch() {
 			return;
 		}
 		const tree = publicState.state.windows[publicState.windowKey];
+		setBoundWindowKey(publicState.windowKey);
 		setPrivateWindow(tree?.isPrivate !== false);
 		setPrivacyConfirmed(true);
 	}
@@ -228,6 +252,14 @@ function QuickSearch() {
 
 	function selectHistoryEntry(value: string): void {
 		scheduleSearch(value);
+		focusInput();
+	}
+
+	function changeScope(scope: "window" | "all-windows"): void {
+		if (activeScope() === scope) return;
+		scopeInitialized = true;
+		setActiveScope(scope);
+		scheduleSearch(query());
 		focusInput();
 	}
 
@@ -259,6 +291,7 @@ function QuickSearch() {
 		const normalized = normalizeQuery(text);
 		const outcome = await api.send<SearchCommandResult>("search", {
 			query: normalized,
+			scope: activeScope(),
 			...(boundWindowId === null ? {} : { windowId: boundWindowId }),
 		});
 		if (sequence !== requestSequence) return;
@@ -372,6 +405,11 @@ function QuickSearch() {
 			void closeSearch();
 			return;
 		}
+		const target = event.target;
+		if (target instanceof Element && target.closest(".qs-scope")) {
+			// Let the scope buttons handle their own activation keys.
+			return;
+		}
 		if (event.key === "ArrowDown") {
 			event.preventDefault();
 			setSelected((current) =>
@@ -430,6 +468,40 @@ function QuickSearch() {
 						<CloseIcon size={12} />
 					</button>
 				</Show>
+				<div
+					class="qs-scope"
+					role="radiogroup"
+					aria-label="Search scope"
+				>
+					<button
+						type="button"
+						role="radio"
+						data-scope="window"
+						class="qs-scope-option"
+						classList={{
+							"qs-scope-active": activeScope() === "window",
+						}}
+						aria-checked={activeScope() === "window"}
+						title="Search open tabs in this window"
+						onClick={() => changeScope("window")}
+					>
+						This window
+					</button>
+					<button
+						type="button"
+						role="radio"
+						data-scope="all-windows"
+						class="qs-scope-option"
+						classList={{
+							"qs-scope-active": activeScope() === "all-windows",
+						}}
+						aria-checked={activeScope() === "all-windows"}
+						title="Search open tabs across windows"
+						onClick={() => changeScope("all-windows")}
+					>
+						All windows
+					</button>
+				</div>
 			</div>
 
 			<Show when={historyVisible()}>
@@ -544,6 +616,19 @@ function QuickSearch() {
 													<span class="qs-row-meta">
 														{resultMeta(result)}
 													</span>
+												</Show>
+												<Show
+													when={windowLabel(
+														result,
+														activeScope(),
+														boundWindowKey(),
+													)}
+												>
+													{(label) => (
+														<span class="qs-row-window">
+															{label()}
+														</span>
+													)}
 												</Show>
 												<Show
 													when={
