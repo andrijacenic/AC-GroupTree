@@ -325,6 +325,301 @@ describe("issue #6 core regressions", () => {
 	);
 
 	knownBug(
+		"CR-5: removing a top-level group preserves tab order, tags, and the native map",
+		() => {
+			const grouped = withGroup(emptyTree(), {
+				id: "g1",
+				title: "Work",
+				nativeGroupId: 10,
+			});
+			let tree = withTab(grouped.tree, {
+				id: "t1",
+				tabId: 1,
+				parentId: "g1",
+				tags: ["alpha"],
+			}).tree;
+			tree = withTab(tree, {
+				id: "t2",
+				tabId: 2,
+				parentId: "g1",
+				tags: ["beta"],
+			}).tree;
+			tree = withTab(tree, {
+				id: "t3",
+				tabId: 3,
+				tags: ["tail"],
+			}).tree;
+
+			const result = reconcileTree(
+				tree,
+				snapshot([
+					nativeTab(1, { groupId: -1, index: 0 }),
+					nativeTab(2, { groupId: -1, index: 1 }),
+					nativeTab(3, { groupId: -1, index: 2 }),
+				]),
+				{ ...DEFAULT_RECONCILE_OPTIONS, keepVirtualGroups: false },
+			);
+
+			expect(result.tree.nodes.g1).toBeUndefined();
+			expect(result.tree.root).toEqual(["t1", "t2", "t3"]);
+			const first = findTabByTabId(result.tree, 1);
+			const second = findTabByTabId(result.tree, 2);
+			const tail = findTabByTabId(result.tree, 3);
+			expect(first?.tags).toEqual(["alpha"]);
+			expect(second?.tags).toEqual(["beta"]);
+			expect(tail?.tags).toEqual(["tail"]);
+			expect(first?.parentId).toBeNull();
+			expect(second?.parentId).toBeNull();
+			expect(tail?.parentId).toBeNull();
+			expect(result.tree.nativeGroupMap[10]).toBeUndefined();
+			expect(result.warnings).toEqual([
+				"Native group 10 disappeared; removed its AC-GroupTree group",
+			]);
+			expect(validateTree(result.tree)).toEqual([]);
+		},
+	);
+
+	knownBug(
+		"CR-5: a nested group child survives with its tabs and tags",
+		() => {
+			const grouped = withGroup(emptyTree(), {
+				id: "g1",
+				title: "Work",
+				nativeGroupId: 10,
+			});
+			let tree = withGroup(grouped.tree, {
+				id: "g2",
+				title: "Nested",
+				parentId: "g1",
+			}).tree;
+			tree = withTab(tree, {
+				id: "t1",
+				tabId: 1,
+				parentId: "g2",
+				tags: ["deep"],
+			}).tree;
+			tree = withTab(tree, {
+				id: "t2",
+				tabId: 2,
+				parentId: "g1",
+				tags: ["shallow"],
+			}).tree;
+
+			const result = reconcileTree(
+				tree,
+				snapshot([
+					nativeTab(1, { groupId: -1, index: 0 }),
+					nativeTab(2, { groupId: -1, index: 1 }),
+				]),
+				{ ...DEFAULT_RECONCILE_OPTIONS, keepVirtualGroups: false },
+			);
+
+			expect(result.tree.root).toEqual(["g2", "t2"]);
+			const nested = result.tree.nodes.g2 as GroupNode;
+			expect(nested.parentId).toBeNull();
+			expect(nested.title).toBe("Nested");
+			const inner = findTabByTabId(result.tree, 1);
+			const outer = findTabByTabId(result.tree, 2);
+			expect(inner?.parentId).toBe("g2");
+			expect(inner?.tags).toEqual(["deep"]);
+			expect(outer?.parentId).toBeNull();
+			expect(outer?.tags).toEqual(["shallow"]);
+			expect(validateTree(result.tree)).toEqual([]);
+		},
+	);
+
+	knownBug(
+		"CR-5: an obsolete group parented under a surviving group keeps its tabs attached",
+		() => {
+			let tree = withGroup(emptyTree(), {
+				id: "g1",
+				title: "Parent",
+			}).tree;
+			tree = withGroup(tree, {
+				id: "g2",
+				title: "Nested native",
+				parentId: "g1",
+				nativeGroupId: 10,
+			}).tree;
+			tree = withTab(tree, {
+				id: "t1",
+				tabId: 1,
+				parentId: "g2",
+				tags: ["keep"],
+			}).tree;
+
+			const result = reconcileTree(
+				tree,
+				snapshot([nativeTab(1, { groupId: -1, index: 0 })]),
+				{ ...DEFAULT_RECONCILE_OPTIONS, keepVirtualGroups: false },
+			);
+
+			const nested = result.tree.nodes.g2 as GroupNode;
+			const tab = findTabByTabId(result.tree, 1);
+			expect(nested).toBeDefined();
+			expect(nested.parentId).toBe("g1");
+			expect(nested.nativeGroupId).toBeNull();
+			expect(tab?.parentId).toBe("g2");
+			expect(tab?.tags).toEqual(["keep"]);
+			expect(validateTree(result.tree)).toEqual([]);
+		},
+	);
+
+	knownBug(
+		"CR-5: removing an empty obsolete group leaves siblings untouched",
+		() => {
+			const grouped = withGroup(emptyTree(), {
+				id: "g1",
+				title: "Empty",
+				nativeGroupId: 10,
+			});
+			const tree = withTab(grouped.tree, {
+				id: "t1",
+				tabId: 1,
+				tags: ["sibling"],
+			}).tree;
+
+			const result = reconcileTree(
+				tree,
+				snapshot([nativeTab(1, { groupId: -1, index: 0 })]),
+				{ ...DEFAULT_RECONCILE_OPTIONS, keepVirtualGroups: false },
+			);
+
+			expect(result.tree.nodes.g1).toBeUndefined();
+			expect(result.tree.root).toEqual(["t1"]);
+			const tab = findTabByTabId(result.tree, 1);
+			expect(tab?.tags).toEqual(["sibling"]);
+			expect(tab?.parentId).toBeNull();
+			expect(validateTree(result.tree)).toEqual([]);
+		},
+	);
+
+	knownBug(
+		"CR-5: two split-view tabs inside the removed group stay paired",
+		() => {
+			const grouped = withGroup(emptyTree(), {
+				id: "g1",
+				title: "Work",
+				nativeGroupId: 10,
+			});
+			let tree = withTab(grouped.tree, {
+				id: "t1",
+				tabId: 1,
+				parentId: "g1",
+				splitViewId: 7,
+				tags: ["left"],
+			}).tree;
+			tree = withTab(tree, {
+				id: "t2",
+				tabId: 2,
+				parentId: "g1",
+				splitViewId: 7,
+				tags: ["right"],
+			}).tree;
+
+			const result = reconcileTree(
+				tree,
+				snapshot([
+					nativeTab(1, { groupId: -1, index: 0, splitViewId: 7 }),
+					nativeTab(2, { groupId: -1, index: 1, splitViewId: 7 }),
+				]),
+				{ ...DEFAULT_RECONCILE_OPTIONS, keepVirtualGroups: false },
+			);
+
+			const first = findTabByTabId(result.tree, 1);
+			const second = findTabByTabId(result.tree, 2);
+			expect(first?.splitViewId).toBe(7);
+			expect(second?.splitViewId).toBe(7);
+			expect(first?.parentId).toBeNull();
+			expect(second?.parentId).toBeNull();
+			expect(first?.tags).toEqual(["left"]);
+			expect(second?.tags).toEqual(["right"]);
+			expect(result.tree.root).toEqual(["t1", "t2"]);
+			expect(validateTree(result.tree)).toEqual([]);
+		},
+	);
+
+	knownBug(
+		"CR-5: a split-view pair split across the removed group and root stays paired",
+		() => {
+			const grouped = withGroup(emptyTree(), {
+				id: "g1",
+				title: "Work",
+				nativeGroupId: 10,
+			});
+			let tree = withTab(grouped.tree, {
+				id: "t1",
+				tabId: 1,
+				parentId: "g1",
+				splitViewId: 7,
+				tags: ["inside"],
+			}).tree;
+			tree = withTab(tree, {
+				id: "t2",
+				tabId: 2,
+				splitViewId: 7,
+				tags: ["outside"],
+			}).tree;
+
+			const result = reconcileTree(
+				tree,
+				snapshot([
+					nativeTab(1, { groupId: -1, index: 0, splitViewId: 7 }),
+					nativeTab(2, { groupId: -1, index: 1, splitViewId: 7 }),
+				]),
+				{ ...DEFAULT_RECONCILE_OPTIONS, keepVirtualGroups: false },
+			);
+
+			const first = findTabByTabId(result.tree, 1);
+			const second = findTabByTabId(result.tree, 2);
+			expect(first?.splitViewId).toBe(7);
+			expect(second?.splitViewId).toBe(7);
+			expect(first?.parentId).toBeNull();
+			expect(second?.parentId).toBeNull();
+			expect(first?.tags).toEqual(["inside"]);
+			expect(second?.tags).toEqual(["outside"]);
+			expect(result.tree.root).toEqual(["t1", "t2"]);
+			expect(validateTree(result.tree)).toEqual([]);
+		},
+	);
+
+	knownBug(
+		"CR-5: keepVirtualGroups true keeps the obsolete group and its tabs",
+		() => {
+			const grouped = withGroup(emptyTree(), {
+				id: "g1",
+				title: "Work",
+				nativeGroupId: 10,
+			});
+			const tree = withTab(grouped.tree, {
+				id: "t1",
+				tabId: 1,
+				parentId: "g1",
+				tags: ["keep"],
+			}).tree;
+
+			const result = reconcileTree(
+				tree,
+				snapshot([nativeTab(1, { groupId: -1, index: 0 })]),
+				{ ...DEFAULT_RECONCILE_OPTIONS, keepVirtualGroups: true },
+			);
+
+			const group = result.tree.nodes.g1 as GroupNode;
+			const tab = findTabByTabId(result.tree, 1);
+			expect(group).toBeDefined();
+			expect(group.nativeGroupId).toBeNull();
+			expect(group.detached).toBe(true);
+			expect(tab?.parentId).toBe("g1");
+			expect(tab?.tags).toEqual(["keep"]);
+			expect(result.tree.nativeGroupMap[10]).toBeUndefined();
+			expect(result.warnings).toEqual([
+				"Native group 10 disappeared; kept a virtual AC-GroupTree group",
+			]);
+			expect(validateTree(result.tree)).toEqual([]);
+		},
+	);
+
+	knownBug(
 		"ME-1: getNearestCommonParent returns the shared nested parent",
 		() => {
 			const top = withGroup(emptyTree(), { id: "g1", title: "Top" });

@@ -549,7 +549,7 @@ export function reconcileTree(
 			const nativeId = node.nativeGroupId;
 			if (bindNativeGroup(next, node.id, null, true)) changed = true;
 			if (!options.keepVirtualGroups) {
-				next = deleteNode(next, node.id, "delete");
+				next = deleteNode(next, node.id, "reparent");
 				warnings.push(
 					`Native group ${nativeId} disappeared; removed its AC-GroupTree group`,
 				);
