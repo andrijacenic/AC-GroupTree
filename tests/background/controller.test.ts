@@ -556,6 +556,41 @@ describe("ACGroupTreeController", () => {
 		});
 	});
 
+	it("M-8: search:close removes the remembered tab after cross-window activation", async () => {
+		const fixture = makeTwoWindowSearchFixture();
+		await fixture.controller.initialize();
+		controllers.push(fixture.controller);
+		const { api, controller } = fixture;
+
+		expect((await command(controller, "search:open")).ok).toBe(true);
+		const [searchTab] = await searchTabs(api);
+		if (!searchTab) throw new Error("missing search tab");
+		expect(searchTab.windowId).toBe(1);
+
+		const [otherWindowTab] = await api.tabs.query({ windowId: 2 });
+		if (!otherWindowTab) throw new Error("missing tab in window 2");
+		expect(
+			(
+				await command(controller, "tab:activate", {
+					tabId: otherWindowTab.id,
+				})
+			).ok,
+		).toBe(true);
+		expect((await api.windows.getLastFocused()).id).toBe(2);
+
+		expect((await command(controller, "search:close")).ok).toBe(true);
+		await vi.waitFor(async () => {
+			expect(await searchTabs(api)).toHaveLength(0);
+		});
+		const stored = await api.storage.local.get("acgrouptree.searchTab.v1");
+		expect(stored["acgrouptree.searchTab.v1"]).toBeUndefined();
+
+		expect((await command(controller, "search:open")).ok).toBe(true);
+		await vi.waitFor(async () => {
+			expect(await searchTabs(api)).toHaveLength(1);
+		});
+	});
+
 	it("ME-10: an unreadable search id does not break initialization", async () => {
 		const { api, controller } = makeFixture();
 		const originalGet = api.storage.local.get;

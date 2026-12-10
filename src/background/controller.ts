@@ -575,15 +575,10 @@ export class ACGroupTreeController {
 						await this.clearSearchTab();
 						if (remembered) {
 							try {
-								const current =
-									await this.api.windows.getLastFocused({
-										windowTypes: ["normal"],
-									});
-								if (current.id === remembered.windowId) {
-									await this.api.tabs.remove(
-										remembered.tabId,
-									);
-								}
+								// Remove by id even if another window is focused:
+								// the caller's search tab can live in a different
+								// window after a cross-window activation.
+								await this.api.tabs.remove(remembered.tabId);
 							} catch {
 								// The user may have already closed the search tab.
 							}
