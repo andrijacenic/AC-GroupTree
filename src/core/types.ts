@@ -67,6 +67,7 @@ export interface WindowTree {
 	root: NodeId[];
 	nodes: Record<NodeId, TreeNode>;
 	nativeGroupMap: Record<number, NodeId>;
+	privateUrlTags?: Record<string, UrlTagBinding>;
 	revision: number;
 }
 

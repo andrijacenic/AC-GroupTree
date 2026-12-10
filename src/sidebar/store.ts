@@ -15,7 +15,7 @@ import {
 	getAncestorIds,
 	getGroupPathString,
 } from "@/core/tree";
-import { normalizeUrl } from "@/core/tags";
+import { getUrlTagsForTree } from "@/core/tags";
 import type {
 	CommandName,
 	PublicState,
@@ -532,7 +532,12 @@ export function createSidebarStore(api: SidebarApi) {
 	function urlTagsFor(url: string): string[] {
 		const state = publicState()?.state;
 		if (!state) return [];
-		return state.urlTags[normalizeUrl(url)]?.tags ?? [];
+		const key = windowKey();
+		return getUrlTagsForTree(
+			state,
+			key ? state.windows[key] : undefined,
+			url,
+		);
 	}
 
 	function groupPathFor(groupId: NodeId): string {

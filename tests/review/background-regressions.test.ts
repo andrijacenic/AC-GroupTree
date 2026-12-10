@@ -5,7 +5,7 @@ import { FakeBrowser } from "@/browser/fake/FakeBrowser";
 import { hydrateTreeFromNative } from "@/core/native";
 import { createGroup, findTabByTabId, moveNodeToParent } from "@/core/tree";
 import { isTab } from "@/core/types";
-import type { PublicState } from "@/shared/messages";
+import type { PublicState, SearchCommandResult } from "@/shared/messages";
 import { knownBug } from "./known-bug";
 
 async function command(
@@ -29,6 +29,21 @@ async function publicState(
 		throw new Error(response.ok ? "missing public state" : response.error);
 	}
 	return response.publicState;
+}
+
+async function searchIds(
+	controller: ACGroupTreeController,
+	windowKey: string,
+	query: string,
+): Promise<string[]> {
+	const response = await command(controller, "search", {
+		windowKey,
+		query,
+		scope: "window",
+	});
+	if (!response.ok) throw new Error(response.error);
+	const data = response.data as SearchCommandResult;
+	return data.results.map((result) => result.doc.id);
 }
 
 function controllerFor(api: FakeBrowser): ACGroupTreeController {
@@ -133,11 +148,81 @@ describe("issue #6 background regressions", () => {
 		expect(
 			normal.state.urlTags["https://private.example/secret"],
 		).toBeUndefined();
+		const privateSearch = await searchIds(
+			controller,
+			privateState.windowKey,
+			"@secret",
+		);
+		expect(privateSearch).toContain(node.id);
+		const normalSearch = await searchIds(
+			controller,
+			normal.windowKey,
+			"@secret",
+		);
+		expect(normalSearch).not.toContain(node.id);
 
 		const stored = await api.storage.local.get("acgrouptree.state.v1");
 		expect(String(stored["acgrouptree.state.v1"])).not.toContain(
 			"private.example",
 		);
+		const saved = JSON.parse(String(stored["acgrouptree.state.v1"])) as {
+			tagRegistry: Record<string, unknown>;
+		};
+		expect(saved.tagRegistry.secret).toBeUndefined();
+	});
+
+	it("CR-3: a direct private tab tag is not persisted or exposed to normal windows", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		api.addTab({
+			windowId: 1,
+			title: "Normal",
+			url: "https://normal.example/",
+		});
+		api.addWindow({ id: 2, focused: true, incognito: true });
+		const privateTab = api.addTab({
+			windowId: 2,
+			title: "Secret",
+			url: "https://private.example/secret",
+		});
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+
+		const privateState = await publicState(controller, 2);
+		const privateTree = privateState.state.windows[privateState.windowKey];
+		const node = findTabByTabId(privateTree, privateTab.id);
+		if (!node) throw new Error("missing private tab node");
+		const tagged = await command(controller, "tag:add", {
+			windowKey: privateState.windowKey,
+			nodeId: node.id,
+			tag: "hidden",
+		});
+		expect(tagged.ok).toBe(true);
+		await controller.flush();
+
+		const privateSearch = await searchIds(
+			controller,
+			privateState.windowKey,
+			"@hidden",
+		);
+		expect(privateSearch).toContain(node.id);
+		const normal = await publicState(controller, 1);
+		const normalSearch = await searchIds(
+			controller,
+			normal.windowKey,
+			"@hidden",
+		);
+		expect(normalSearch).not.toContain(node.id);
+		expect(normal.state.tagRegistry.hidden).toBeUndefined();
+
+		const stored = await api.storage.local.get("acgrouptree.state.v1");
+		const serialized = String(stored["acgrouptree.state.v1"]);
+		expect(serialized).not.toContain("hidden");
+		const saved = JSON.parse(serialized) as {
+			tagRegistry: Record<string, unknown>;
+		};
+		expect(saved.tagRegistry.hidden).toBeUndefined();
 	});
 
 	it("HI-1: a tab event during initialization keeps the persisted window tree", async () => {

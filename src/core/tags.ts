@@ -8,6 +8,7 @@ import type {
 	TabNode,
 	TagScope,
 	TreeNode,
+	UrlTagBinding,
 	WindowKey,
 	WindowTree,
 } from "./types";
@@ -81,6 +82,24 @@ export function normalizeUrl(url: string): string {
 	}
 }
 
+function getUrlTagBindings(
+	state: AppState,
+	tree: WindowTree,
+): Record<string, UrlTagBinding> {
+	return tree.isPrivate ? (tree.privateUrlTags ?? {}) : state.urlTags;
+}
+
+export function getUrlTagsForTree(
+	state: AppState,
+	tree: WindowTree | null | undefined,
+	url: string,
+): string[] {
+	if (!tree) return [];
+	const urlKey = normalizeUrl(url);
+	if (!urlKey) return [];
+	return [...(getUrlTagBindings(state, tree)[urlKey]?.tags ?? [])];
+}
+
 export function getHostname(url: string): string {
 	try {
 		return new URL(url).hostname.toLowerCase();
@@ -116,7 +135,7 @@ export function getEffectiveTagsForNode(
 		: [];
 	const urlTags =
 		includeUrlTags && isTab(node)
-			? [...(state.urlTags[normalizeUrl(node.url)]?.tags ?? [])]
+			? getUrlTagsForTree(state, tree, node.url)
 			: [];
 	const direct = [...node.tags];
 	return {
@@ -183,7 +202,8 @@ export function addTagToNode(
 	if (isTab(node) && scope === "url") {
 		const urlKey = normalizeUrl(node.url);
 		if (!urlKey) throw new InvalidTargetError("Cannot tag an empty URL");
-		const binding = state.urlTags[urlKey] ?? {
+		const bindings = getUrlTagBindings(state, tree);
+		const binding = bindings[urlKey] ?? {
 			tags: [],
 			updatedAt: Date.now(),
 		};
@@ -198,12 +218,24 @@ export function addTagToNode(
 		const nextTags = binding.tags.includes(tag)
 			? binding.tags
 			: [...binding.tags, tag];
+		const nextBinding = { tags: nextTags, updatedAt: Date.now() };
+		if (tree.isPrivate) {
+			const nextTree = {
+				...tree,
+				revision: tree.revision + 1,
+				privateUrlTags: {
+					...bindings,
+					[urlKey]: nextBinding,
+				},
+			};
+			return withWindowTree(state, windowKey, nextTree);
+		}
 		const next: AppState = {
 			...state,
 			revision: state.revision + 1,
 			urlTags: {
 				...state.urlTags,
-				[urlKey]: { tags: nextTags, updatedAt: Date.now() },
+				[urlKey]: nextBinding,
 			},
 		};
 		return withTagRegistry(next, [tag]);
@@ -212,7 +244,8 @@ export function addTagToNode(
 	const nextTags = addTag(node.tags, tag);
 	if (nextTags === node.tags) return state;
 	const nextTree = setNodeTags(tree, nodeId, nextTags);
-	return withTagRegistry(withWindowTree(state, windowKey, nextTree), [tag]);
+	const next = withWindowTree(state, windowKey, nextTree);
+	return tree.isPrivate ? next : withTagRegistry(next, [tag]);
 }
 
 export function removeTagFromNode(
@@ -231,17 +264,30 @@ export function removeTagFromNode(
 
 	if (isTab(node) && scope === "url") {
 		const urlKey = normalizeUrl(node.url);
-		const binding = state.urlTags[urlKey];
+		const bindings = getUrlTagBindings(state, tree);
+		const binding = bindings[urlKey];
 		if (!binding || !binding.tags.includes(tag)) return state;
+		const nextBinding = {
+			tags: binding.tags.filter((existing) => existing !== tag),
+			updatedAt: Date.now(),
+		};
+		if (tree.isPrivate) {
+			const nextTree = {
+				...tree,
+				revision: tree.revision + 1,
+				privateUrlTags: {
+					...bindings,
+					[urlKey]: nextBinding,
+				},
+			};
+			return withWindowTree(state, windowKey, nextTree);
+		}
 		return {
 			...state,
 			revision: state.revision + 1,
 			urlTags: {
 				...state.urlTags,
-				[urlKey]: {
-					tags: binding.tags.filter((existing) => existing !== tag),
-					updatedAt: Date.now(),
-				},
+				[urlKey]: nextBinding,
 			},
 		};
 	}
@@ -269,6 +315,33 @@ function replaceNodeTags(
 	};
 }
 
+function remapUrlTagBindings(
+	bindings: Record<string, UrlTagBinding>,
+	oldTag: string,
+	nextTag: string | null,
+): { bindings: Record<string, UrlTagBinding>; changed: boolean } {
+	let changed = false;
+	const result: Record<string, UrlTagBinding> = {};
+	for (const [urlKey, binding] of Object.entries(bindings)) {
+		if (!binding.tags.includes(oldTag)) {
+			result[urlKey] = binding;
+			continue;
+		}
+		changed = true;
+		result[urlKey] = {
+			tags: nextTag
+				? unique(
+						binding.tags.map((tag) =>
+							tag === oldTag ? nextTag : tag,
+						),
+					)
+				: binding.tags.filter((tag) => tag !== oldTag),
+			updatedAt: Date.now(),
+		};
+	}
+	return { bindings: result, changed };
+}
+
 export function renameTag(
 	state: AppState,
 	oldRaw: string,
@@ -279,6 +352,7 @@ export function renameTag(
 	if (!oldTag || !newTag || oldTag === newTag) return state;
 
 	let changed = false;
+	let publicChanged = false;
 	const windows: AppState["windows"] = {};
 	for (const [windowKey, tree] of Object.entries(state.windows)) {
 		const nodes: WindowTree["nodes"] = {};
@@ -286,45 +360,62 @@ export function renameTag(
 		for (const [nodeId, node] of Object.entries(tree.nodes)) {
 			const next = replaceNodeTags(node, oldTag, newTag);
 			nodes[nodeId] = next;
-			if (next !== node) treeChanged = true;
+			if (next !== node) {
+				treeChanged = true;
+				if (!tree.isPrivate) publicChanged = true;
+			}
+		}
+		let privateUrlTags = tree.privateUrlTags;
+		if (privateUrlTags) {
+			const remapped = remapUrlTagBindings(
+				privateUrlTags,
+				oldTag,
+				newTag,
+			);
+			if (remapped.changed) {
+				privateUrlTags = remapped.bindings;
+				treeChanged = true;
+			}
 		}
 		windows[windowKey] = treeChanged
-			? { ...tree, nodes, revision: tree.revision + 1 }
+			? {
+					...tree,
+					nodes,
+					...(privateUrlTags !== tree.privateUrlTags
+						? { privateUrlTags }
+						: {}),
+					revision: tree.revision + 1,
+				}
 			: tree;
 		if (treeChanged) changed = true;
 	}
 
 	const urlTags: AppState["urlTags"] = {};
-	for (const [urlKey, binding] of Object.entries(state.urlTags)) {
-		if (!binding.tags.includes(oldTag)) {
-			urlTags[urlKey] = binding;
-			continue;
-		}
+	const remappedUrlTags = remapUrlTagBindings(state.urlTags, oldTag, newTag);
+	Object.assign(urlTags, remappedUrlTags.bindings);
+	if (remappedUrlTags.changed) {
 		changed = true;
-		urlTags[urlKey] = {
-			tags: unique(
-				binding.tags.map((tag) => (tag === oldTag ? newTag : tag)),
-			),
-			updatedAt: Date.now(),
-		};
+		publicChanged = true;
 	}
 
 	if (!changed) return state;
 	const tagRegistry = { ...state.tagRegistry };
 	const oldMeta = tagRegistry[oldTag];
 	delete tagRegistry[oldTag];
-	if (tagRegistry[newTag]) {
-		tagRegistry[newTag] = {
-			...tagRegistry[newTag],
-			updatedAt: Date.now(),
-		};
-	} else {
-		tagRegistry[newTag] = {
-			name: newTag,
-			color: oldMeta?.color ?? tagColor(newTag),
-			createdAt: oldMeta?.createdAt ?? Date.now(),
-			updatedAt: Date.now(),
-		};
+	if (oldMeta || publicChanged) {
+		if (tagRegistry[newTag]) {
+			tagRegistry[newTag] = {
+				...tagRegistry[newTag],
+				updatedAt: Date.now(),
+			};
+		} else {
+			tagRegistry[newTag] = {
+				name: newTag,
+				color: oldMeta?.color ?? tagColor(newTag),
+				createdAt: oldMeta?.createdAt ?? Date.now(),
+				updatedAt: Date.now(),
+			};
+		}
 	}
 	return {
 		...state,
@@ -357,24 +448,31 @@ export function deleteTag(state: AppState, raw: string): AppState {
 			nodes[nodeId] = next;
 			if (next !== node) treeChanged = true;
 		}
+		let privateUrlTags = tree.privateUrlTags;
+		if (privateUrlTags) {
+			const remapped = remapUrlTagBindings(privateUrlTags, tag, null);
+			if (remapped.changed) {
+				privateUrlTags = remapped.bindings;
+				treeChanged = true;
+			}
+		}
 		windows[windowKey] = treeChanged
-			? { ...tree, nodes, revision: tree.revision + 1 }
+			? {
+					...tree,
+					nodes,
+					...(privateUrlTags !== tree.privateUrlTags
+						? { privateUrlTags }
+						: {}),
+					revision: tree.revision + 1,
+				}
 			: tree;
 		if (treeChanged) changed = true;
 	}
 
 	const urlTags: AppState["urlTags"] = {};
-	for (const [urlKey, binding] of Object.entries(state.urlTags)) {
-		if (!binding.tags.includes(tag)) {
-			urlTags[urlKey] = binding;
-			continue;
-		}
-		changed = true;
-		urlTags[urlKey] = {
-			tags: binding.tags.filter((existing) => existing !== tag),
-			updatedAt: Date.now(),
-		};
-	}
+	const remappedUrlTags = remapUrlTagBindings(state.urlTags, tag, null);
+	Object.assign(urlTags, remappedUrlTags.bindings);
+	if (remappedUrlTags.changed) changed = true;
 
 	const tagRegistry = { ...state.tagRegistry };
 	delete tagRegistry[tag];
