@@ -197,6 +197,7 @@ export class ACGroupTreeController {
 	private readonly movedTabNodes = new Map<string, MovedTab>();
 	private readonly lastActiveTabByWindow = new Map<number, number>();
 	private readonly pendingNewTabOpeners = new Map<number, number>();
+	private readonly explicitNewTabIds = new Set<number>();
 	private lastAutoBackupAt = 0;
 
 	constructor(options: ControllerOptions) {
@@ -411,6 +412,7 @@ export class ACGroupTreeController {
 			const newTab = findTabByTabId(next, newTabId);
 			if (!newTab) continue;
 			this.pendingNewTabOpeners.delete(newTabId);
+			if (this.explicitNewTabIds.has(newTabId)) continue;
 			if (newTab.pinned || newTab.parentId !== null) continue;
 			const opener = findTabByTabId(next, openerTabId);
 			if (!opener || opener.pinned || opener.parentId === null) continue;
@@ -423,6 +425,10 @@ export class ACGroupTreeController {
 				group.id,
 				indexOfNode(next, opener.id) + 1,
 			);
+		}
+		for (const tabId of this.explicitNewTabIds) {
+			if (findTabByTabId(next, tabId))
+				this.explicitNewTabIds.delete(tabId);
 		}
 		return next;
 	}
@@ -938,6 +944,8 @@ export class ACGroupTreeController {
 			...(url ? { url } : {}),
 			active: args.active !== false,
 		});
+		this.explicitNewTabIds.add(created.id);
+		this.pendingNewTabOpeners.delete(created.id);
 		const result = createTab(cloneWindowTree(tree), {
 			tabId: created.id,
 			title: created.title,
@@ -1542,6 +1550,10 @@ export class ACGroupTreeController {
 	};
 
 	private readonly handleTabCreated = (tab: BrowserTab): void => {
+		if (this.explicitNewTabIds.has(tab.id)) {
+			this.scheduleRefresh(tab.windowId);
+			return;
+		}
 		if (!this.isSearchTab(tab)) {
 			// Ctrl+T has no openerTabId, so use the tab that was active
 			// before the new tab took over.
@@ -1568,6 +1580,7 @@ export class ACGroupTreeController {
 		info: { windowId: number },
 	): void => {
 		this.pendingNewTabOpeners.delete(tabId);
+		this.explicitNewTabIds.delete(tabId);
 		if (this.searchTabId === tabId) {
 			this.searchTabId = null;
 			this.searchTabWindowId = null;

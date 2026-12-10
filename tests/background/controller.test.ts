@@ -1157,6 +1157,30 @@ describe("ACGroupTreeController", () => {
 		expect(node?.parentId).toBeNull();
 	});
 
+	it("keeps an explicit root tab at the root while a grouped tab is active", async () => {
+		const { api, controller } = await initializedFixture();
+		const state = await publicState(controller);
+		const tree = state.state.windows[state.windowKey];
+		const groupedTab = findTabByTabId(tree, 1);
+		if (!groupedTab) throw new Error("missing first tab");
+		await createGroupForTab(controller, state.windowKey, groupedTab.id);
+
+		const response = await command(controller, "tab:create", {
+			windowKey: state.windowKey,
+			parentId: null,
+			active: true,
+		});
+		expect(response.ok).toBe(true);
+		if (!response.ok) throw new Error("failed");
+		const nodeId = (response.data as { nodeId?: string }).nodeId;
+		if (!nodeId) throw new Error("missing created node id");
+		await controller.refreshWindow(1);
+		const next = await publicState(controller);
+		expect(
+			next.state.windows[next.windowKey].nodes[nodeId]?.parentId,
+		).toBeNull();
+	});
+
 	it("pins and mutes tabs through the native tab API", async () => {
 		const { api, controller } = await initializedFixture();
 
