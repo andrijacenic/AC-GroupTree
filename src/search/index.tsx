@@ -238,6 +238,7 @@ function QuickSearch() {
 		const data = outcome.data;
 		if (!Array.isArray(data) && data?.scope) setActiveScope(data.scope);
 		const matches = Array.isArray(data) ? data : (data?.results ?? []);
+		setError(null);
 		setResults(matches.filter(isTabResult));
 		if (preserveSelection) {
 			setSelected((current) =>
