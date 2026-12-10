@@ -415,6 +415,35 @@ function findAdoptableGroup(
   return best;
 }
 
+function nearestNativeGroupTab(
+  tree: WindowTree,
+  nativeTab: NativeTab,
+  sortedTabs: NativeTab[],
+  tabNodeIdByNativeId: Map<number, NodeId>,
+  excluded: Set<NodeId>,
+): { tab: TabNode; before: boolean } | null {
+  const index = sortedTabs.findIndex((tab) => tab.id === nativeTab.id);
+  if (index === -1) return null;
+  const candidateNode = (tab: NativeTab): TabNode | null => {
+    if (tab.id === nativeTab.id) return null;
+    if (tab.groupId !== nativeTab.groupId) return null;
+    if (tab.pinned !== nativeTab.pinned) return null;
+    const nodeId = tabNodeIdByNativeId.get(tab.id);
+    if (!nodeId || excluded.has(nodeId)) return null;
+    const node = tree.nodes[nodeId];
+    return node && isTab(node) ? node : null;
+  };
+  for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+    const tab = candidateNode(sortedTabs[cursor]);
+    if (tab) return { tab, before: false };
+  }
+  for (let cursor = index + 1; cursor < sortedTabs.length; cursor += 1) {
+    const tab = candidateNode(sortedTabs[cursor]);
+    if (tab) return { tab, before: true };
+  }
+  return null;
+}
+
 export function reconcileTree(
   tree: WindowTree,
   snapshot: NativeSnapshot,
@@ -486,6 +515,8 @@ export function reconcileTree(
     addedTabIds.push(node.id);
     changed = true;
   }
+
+  const addedTabNodeIds = new Set(addedTabIds);
 
   const ignoredNativeGroupTreeIds = new Map<number, NodeId>();
   for (const node of Object.values(next.nodes)) {
@@ -617,6 +648,27 @@ export function reconcileTree(
       moveNodeToParent(next, node.id, desiredParent, index);
       changed = true;
     }
+  }
+
+  for (const nativeTab of sortedTabs) {
+    const nodeId = tabNodeIdByNativeId.get(nativeTab.id);
+    if (!nodeId || !addedTabNodeIds.has(nodeId)) continue;
+    if (nativeTab.pinned || nativeTab.groupId === -1) continue;
+    const node = next.nodes[nodeId];
+    if (!isTab(node)) continue;
+    const neighbor = nearestNativeGroupTab(
+      next,
+      nativeTab,
+      sortedTabs,
+      tabNodeIdByNativeId,
+      addedTabNodeIds,
+    );
+    if (!neighbor || neighbor.tab.parentId === null) continue;
+    if (node.parentId === neighbor.tab.parentId) continue;
+    const index =
+      indexOfNode(next, neighbor.tab.id) + (neighbor.before ? 0 : 1);
+    moveNodeToParent(next, node.id, neighbor.tab.parentId, index);
+    changed = true;
   }
 
   if (sortChildrenByNativeOrder(next, indexByTabId)) changed = true;
