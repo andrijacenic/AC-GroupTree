@@ -52,6 +52,7 @@ export interface TabNode {
 	discarded: boolean;
 	audible: boolean;
 	muted: boolean;
+	virtualPlacement?: boolean;
 	tags: string[];
 	tagScope: TagScope;
 	createdAt: number;

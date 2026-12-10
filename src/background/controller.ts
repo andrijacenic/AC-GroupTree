@@ -504,6 +504,9 @@ export class ACGroupTreeController {
 				group.id,
 				indexOfNode(next, opener.id) + 1,
 			);
+			touchNode(next, newTab.id, (node) =>
+				isTab(node) ? { ...node, virtualPlacement: true } : node,
+			);
 		}
 		for (const tabId of this.explicitNewTabIds) {
 			if (findTabByTabId(next, tabId))

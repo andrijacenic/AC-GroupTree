@@ -1195,6 +1195,64 @@ describe("ACGroupTreeController", () => {
 		expect(node?.parentId).toBe(groupId);
 	});
 
+	it("keeps an opener-hint group placement when native sync is off", async () => {
+		const { api, controller } = await initializedFixture();
+		const state = await publicState(controller);
+		const tree = state.state.windows[state.windowKey];
+		const groupedTab = findTabByTabId(tree, 1);
+		if (!groupedTab) throw new Error("missing first tab");
+		const groupId = await createGroupForTab(
+			controller,
+			state.windowKey,
+			groupedTab.id,
+		);
+
+		const updated = await command(controller, "settings:update", {
+			settings: {
+				...state.state.settings,
+				behavior: {
+					...state.state.settings.behavior,
+					syncNativeGroups: false,
+				},
+			},
+		});
+		expect(updated.ok).toBe(true);
+
+		await command(controller, "tab:activate", {
+			tabId: groupedTab.tabId,
+		});
+		const created = api.addTab({
+			windowId: 1,
+			title: "New tab",
+			url: "about:newtab",
+			active: true,
+		});
+		await controller.refreshWindow(1);
+
+		let next = await publicState(controller);
+		let node = findTabByTabId(
+			next.state.windows[next.windowKey],
+			created.id,
+		);
+		expect(node?.parentId).toBe(groupId);
+
+		await controller.refreshWindow(1);
+		next = await publicState(controller);
+		node = findTabByTabId(next.state.windows[next.windowKey], created.id);
+		expect(node?.parentId).toBe(groupId);
+
+		await controller.flush();
+		const stored = await api.storage.local.get("acgrouptree.state.v1");
+		const saved = JSON.parse(
+			String(stored["acgrouptree.state.v1"]),
+		) as AppState;
+		const savedNode = findTabByTabId(
+			saved.windows[next.windowKey],
+			created.id,
+		);
+		expect(savedNode?.parentId).toBe(groupId);
+	});
+
 	it("keeps an external link at the root when the browser is not focused", async () => {
 		const { api, controller } = await initializedFixture();
 		const state = await publicState(controller);

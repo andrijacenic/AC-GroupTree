@@ -147,6 +147,7 @@ function normalizeNode(
 			discarded: asBoolean(raw.discarded),
 			audible: asBoolean(raw.audible),
 			muted: asBoolean(raw.muted),
+			virtualPlacement: raw.virtualPlacement === true ? true : undefined,
 			tags,
 			tagScope: asTagScope(raw.tagScope),
 			createdAt,

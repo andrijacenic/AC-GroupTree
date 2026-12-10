@@ -679,6 +679,9 @@ export function reconcileTree(
 		if (node.audible !== nativeTab.audible)
 			patch.audible = nativeTab.audible;
 		if (node.muted !== nativeTab.muted) patch.muted = nativeTab.muted;
+		if (node.virtualPlacement && nativeTab.groupId !== -1) {
+			patch.virtualPlacement = false;
+		}
 		if (Object.keys(patch).length > 0) {
 			touchNode(
 				next,
@@ -858,7 +861,12 @@ export function reconcileTree(
 			}
 		} else {
 			const top = topLevelGroupForNode(next, node.id);
-			if (top && top.nativeGroupId !== null && !top.detached) {
+			if (
+				!node.virtualPlacement &&
+				top &&
+				top.nativeGroupId !== null &&
+				!top.detached
+			) {
 				desiredParent = null;
 			}
 		}
