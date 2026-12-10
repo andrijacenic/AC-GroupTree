@@ -313,8 +313,16 @@ export function createSidebarStore(api: SidebarApi) {
 		);
 	}
 
-	function applyPublicState(next: PublicState): boolean {
-		if (next.windowId !== boundWindowId) return false;
+	type ApplyResult = "applied" | "stale" | "other-window";
+
+	function applyPublicState(next: PublicState): ApplyResult {
+		if (next.windowId !== boundWindowId) return "other-window";
+		if (
+			latestAuthoritative &&
+			next.state.revision < latestAuthoritative.state.revision
+		) {
+			return "stale";
+		}
 		const previousTree = latestAuthoritative
 			? latestAuthoritative.state.windows[next.windowKey]
 			: undefined;
@@ -353,7 +361,7 @@ export function createSidebarStore(api: SidebarApi) {
 		) {
 			setSelectedId(activeTab.id);
 		}
-		return true;
+		return "applied";
 	}
 
 	function clearPendingNewTabIds(): void {
@@ -371,7 +379,7 @@ export function createSidebarStore(api: SidebarApi) {
 			const next = result.publicState;
 			if (next) {
 				if (boundWindowId === null) boundWindowId = next.windowId;
-				if (!applyPublicState(next)) {
+				if (applyPublicState(next) === "other-window") {
 					setError(
 						"AC-GroupTree returned state for a different window.",
 					);

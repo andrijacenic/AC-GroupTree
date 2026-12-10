@@ -542,3 +542,39 @@ describe("sidebar node creation", () => {
 		}
 	});
 });
+
+describe("sidebar state refresh ordering", () => {
+	it("ignores an older state:get response after a newer broadcast", async () => {
+		const initialState = scrollableTabsFixture();
+		const { store, emitState, releaseDeferred, stateGetCount, cleanup } =
+			createTestStore(initialState, { deferStateGet: true });
+		try {
+			await vi.waitFor(() => expect(stateGetCount()).toBe(1));
+			const added = withTab(initialState.state.windows.w1, {
+				id: "t-new",
+				tabId: 20,
+				title: "Newer tab",
+			});
+			const newer = {
+				...initialState,
+				state: {
+					...initialState.state,
+					revision: initialState.state.revision + 1,
+					windows: { ...initialState.state.windows, w1: added.tree },
+				},
+			};
+
+			emitState(newer);
+			await vi.waitFor(() =>
+				expect(store.tree()?.nodes["t-new"]).toBeDefined(),
+			);
+
+			releaseDeferred();
+			await vi.waitFor(() => expect(store.loading()).toBe(false));
+
+			expect(store.tree()?.nodes["t-new"]).toBeDefined();
+		} finally {
+			cleanup();
+		}
+	});
+});

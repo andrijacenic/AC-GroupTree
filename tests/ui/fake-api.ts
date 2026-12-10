@@ -18,6 +18,7 @@ export interface RecordedCommand {
 export interface FakeApiOptions {
 	deferCommand?: (command: string, args: Record<string, unknown>) => boolean;
 	failCommands?: string[];
+	deferStateGet?: boolean;
 }
 
 export function createFakeApi(
@@ -29,10 +30,12 @@ export function createFakeApi(
 	sent: RecordedCommand[];
 	sidebarClosed: () => boolean;
 	releaseDeferred: () => void;
+	stateGetCount: () => number;
 } {
 	let current = initialState;
 	let sidebarClosed = false;
 	let createdGroupCount = 0;
+	let stateGetCount = 0;
 	const listeners = new Set<(state: PublicState) => void>();
 	const sent: RecordedCommand[] = [];
 	const deferred: Array<() => void> = [];
@@ -194,7 +197,14 @@ export function createFakeApi(
 		closeSidebar: async () => {
 			sidebarClosed = true;
 		},
-		getState: async () => ({ ok: true, publicState: current }),
+		getState: async () => {
+			stateGetCount += 1;
+			const snapshot = current;
+			if (options.deferStateGet) {
+				await new Promise<void>((resolve) => deferred.push(resolve));
+			}
+			return { ok: true, publicState: snapshot };
+		},
 		subscribe: (listener: (state: PublicState) => void) => {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
@@ -208,6 +218,7 @@ export function createFakeApi(
 		},
 		sent,
 		sidebarClosed: () => sidebarClosed,
+		stateGetCount: () => stateGetCount,
 		releaseDeferred: () => {
 			for (const resolve of deferred.splice(0)) resolve();
 		},
@@ -230,6 +241,7 @@ export function createTestStore(
 		sent: fake.sent,
 		emitState: fake.emitState,
 		sidebarClosed: fake.sidebarClosed,
+		stateGetCount: fake.stateGetCount,
 		releaseDeferred: fake.releaseDeferred,
 		cleanup: () => {
 			stop();
