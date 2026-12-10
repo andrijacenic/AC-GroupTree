@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { SEARCH_HISTORY_STORAGE_KEY } from "@/search/history";
 import { historyPublicState, mountHistorySearch } from "./history-fixtures";
 
-describe("quick search history before the window is bound", () => {
-	it("ignores a broadcast that arrives before getCurrent resolves", async () => {
+describe("quick search before the window is bound", () => {
+	it("renders nothing and ignores broadcasts until getCurrent resolves", async () => {
 		window.localStorage.clear();
 		window.localStorage.setItem(
 			SEARCH_HISTORY_STORAGE_KEY,
@@ -18,18 +18,21 @@ describe("quick search history before the window is bound", () => {
 			omitWindowTree: true,
 			getCurrent: () => currentWindow,
 		});
-		await harness.waitForRows(3);
+
+		expect(harness.rowTitles()).toEqual([]);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(harness.rowTitles()).toEqual([]);
 
 		harness.emitState(historyPublicState(true, false));
 		expect(document.querySelector(".qs-history")).toBeNull();
 
 		harness.setQuery("alpha");
-		await harness.waitForRows(1);
+		await new Promise((resolve) => setTimeout(resolve, 120));
+		expect(harness.rowTitles()).toEqual([]);
 		harness.press("Enter");
-		await vi.waitFor(() =>
-			expect(harness.sent.map((entry) => entry.command)).toContain(
-				"search:close",
-			),
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(harness.sent.map((entry) => entry.command)).not.toContain(
+			"search:close",
 		);
 		expect(
 			JSON.parse(
@@ -39,9 +42,11 @@ describe("quick search history before the window is bound", () => {
 		).toEqual(["secret"]);
 
 		resolveCurrent({ id: 1 });
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await harness.waitForRows(1);
+
 		harness.setQuery("");
 		await harness.waitForRows(3);
+
 		const confirmed = historyPublicState(true, false);
 		harness.setPublicState(confirmed);
 		harness.emitState(confirmed);

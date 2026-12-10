@@ -111,19 +111,13 @@ function QuickSearch() {
 			if (windowId === null) return;
 			boundWindowId = windowId;
 			void runSearch(query().trim(), { preserveSelection: true });
-		});
-		void runSearch("");
-		void api.getState(boundWindowId).then((outcome) => {
-			if (!outcome.ok || !outcome.publicState) return;
-			if (
-				boundWindowId !== null &&
-				outcome.publicState.windowId !== boundWindowId
-			) {
-				return;
-			}
-			applySearchTheme(outcome.publicState);
-			applySettings(outcome.publicState);
-			applyPrivacy(outcome.publicState);
+			void api.getState(windowId).then((outcome) => {
+				if (!outcome.ok || !outcome.publicState) return;
+				if (outcome.publicState.windowId !== windowId) return;
+				applySearchTheme(outcome.publicState);
+				applySettings(outcome.publicState);
+				applyPrivacy(outcome.publicState);
+			});
 		});
 	});
 
@@ -210,6 +204,7 @@ function QuickSearch() {
 		text: string,
 		options: { preserveSelection?: boolean } = {},
 	): Promise<void> {
+		if (boundWindowId === null) return;
 		const preserveSelection = options.preserveSelection ?? false;
 		const sequence = ++requestSequence;
 		setLoading(true);
@@ -259,6 +254,7 @@ function QuickSearch() {
 	}
 
 	function requestRefresh(): void {
+		if (boundWindowId === null) return;
 		if (searchTimer !== undefined) return;
 		if (loading()) {
 			refreshPending = true;
@@ -282,12 +278,9 @@ function QuickSearch() {
 
 	function handlePublicState(publicState: PublicState): void {
 		applySearchTheme(publicState);
-		applySettings(publicState);
-		if (boundWindowId === null) {
-			requestRefresh();
-			return;
-		}
+		if (boundWindowId === null) return;
 		if (publicState.windowId !== boundWindowId) return;
+		applySettings(publicState);
 		applyPrivacy(publicState);
 		requestRefresh();
 	}
