@@ -11,7 +11,7 @@
 	"license": "GPL-3.0-only",
 	"type": "module",
 	"scripts": {
-		"dev": "vite build --watch",
+		"dev": "vite build --watch --mode development",
 		"build": "tsc --noEmit && vite build",
 		"build:demo": "tsc --noEmit && vite build --mode demo",
 		"package": "npm run build && node scripts/package-extension.mjs",

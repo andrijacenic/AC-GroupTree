@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import solid from "vite-plugin-solid";
 import { resolve } from "node:path";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
 	plugins: [solid({ solid: { moduleName: "@/shared/solid-web" } })],
 	resolve: {
 		alias: {
@@ -12,7 +12,7 @@ export default defineConfig({
 	build: {
 		outDir: "dist",
 		emptyOutDir: true,
-		sourcemap: true,
+		sourcemap: mode === "development",
 		rollupOptions: {
 			input: {
 				sidebar: resolve(__dirname, "sidebar.html"),
@@ -27,4 +27,4 @@ export default defineConfig({
 			},
 		},
 	},
-});
+}));
