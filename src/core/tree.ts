@@ -671,13 +671,17 @@ export function getNearestCommonParent(
 	nodeIds: NodeId[],
 ): NodeId | null {
 	if (nodeIds.length === 0) return null;
-	const firstChain = [null, ...getAncestorIds(tree, nodeIds[0]).reverse()];
+	const nodes = nodeIds.map((id) => requireNode(tree, id));
+	if (nodes.length === 1) return nodes[0].parentId;
+	const firstChain = [
+		nodes[0].id,
+		...getAncestorIds(tree, nodes[0].id).reverse(),
+	];
 	for (const candidate of firstChain) {
-		const allMatch = nodeIds.every((id) => {
-			if (candidate === null) return true;
-			if (id === candidate) return true;
-			return isDescendant(tree, candidate, id);
-		});
+		const allMatch = nodes.every(
+			(node) =>
+				node.id === candidate || isDescendant(tree, candidate, node.id),
+		);
 		if (allMatch) return candidate;
 	}
 	return null;

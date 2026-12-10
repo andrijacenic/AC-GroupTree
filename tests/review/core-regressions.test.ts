@@ -1,4 +1,5 @@
 import { describe, expect } from "vitest";
+import { NodeNotFoundError } from "@/core/errors";
 import { DEFAULT_RECONCILE_OPTIONS, reconcileTree } from "@/core/native";
 import {
 	createInitialState,
@@ -636,6 +637,164 @@ describe("issue #6 core regressions", () => {
 			tree = withTab(tree, { id: "t2", tabId: 2, parentId: "g2" }).tree;
 
 			expect(getNearestCommonParent(tree, ["t1", "t2"])).toBe("g2");
+		},
+	);
+
+	knownBug(
+		"ME-1: sibling nested groups return their lowest common ancestor",
+		() => {
+			const top = withGroup(emptyTree(), { id: "g1", title: "Top" });
+			const left = withGroup(top.tree, {
+				id: "g2",
+				title: "Left",
+				parentId: "g1",
+			});
+			const right = withGroup(left.tree, {
+				id: "g3",
+				title: "Right",
+				parentId: "g1",
+			});
+			let tree = withTab(right.tree, {
+				id: "t1",
+				tabId: 1,
+				parentId: "g2",
+			}).tree;
+			tree = withTab(tree, {
+				id: "t2",
+				tabId: 2,
+				parentId: "g3",
+			}).tree;
+
+			expect(getNearestCommonParent(tree, ["t1", "t2"])).toBe("g1");
+		},
+	);
+
+	knownBug("ME-1: different top-level branches return null", () => {
+		const left = withGroup(emptyTree(), { id: "g1", title: "Left" });
+		const right = withGroup(left.tree, {
+			id: "g2",
+			title: "Right",
+		});
+		let tree = withTab(right.tree, {
+			id: "t1",
+			tabId: 1,
+			parentId: "g1",
+		}).tree;
+		tree = withTab(tree, {
+			id: "t2",
+			tabId: 2,
+			parentId: "g2",
+		}).tree;
+
+		expect(getNearestCommonParent(tree, ["t1", "t2"])).toBeNull();
+	});
+
+	knownBug("ME-1: a single node returns its parent", () => {
+		const top = withGroup(emptyTree(), { id: "g1", title: "Top" });
+		const nested = withGroup(top.tree, {
+			id: "g2",
+			title: "Nested",
+			parentId: "g1",
+		});
+		let tree = withTab(nested.tree, {
+			id: "t1",
+			tabId: 1,
+			parentId: "g2",
+		}).tree;
+		tree = withTab(tree, { id: "root", tabId: 2 }).tree;
+
+		expect(getNearestCommonParent(tree, ["t1"])).toBe("g2");
+		expect(getNearestCommonParent(tree, ["root"])).toBeNull();
+		expect(getNearestCommonParent(tree, ["g2"])).toBe("g1");
+	});
+
+	knownBug(
+		"ME-1: mixed groups and tabs return the lowest common ancestor",
+		() => {
+			const top = withGroup(emptyTree(), { id: "g1", title: "Top" });
+			const nested = withGroup(top.tree, {
+				id: "g2",
+				title: "Nested",
+				parentId: "g1",
+			});
+			let tree = withTab(nested.tree, {
+				id: "t1",
+				tabId: 1,
+				parentId: "g2",
+			}).tree;
+			tree = withGroup(tree, {
+				id: "g3",
+				title: "Deeper",
+				parentId: "g2",
+			}).tree;
+			tree = withTab(tree, {
+				id: "t2",
+				tabId: 2,
+				parentId: "g3",
+			}).tree;
+
+			expect(getNearestCommonParent(tree, ["g2", "t2"])).toBe("g2");
+			expect(getNearestCommonParent(tree, ["t2", "g2"])).toBe("g2");
+			expect(getNearestCommonParent(tree, ["g1", "g3"])).toBe("g1");
+			expect(getNearestCommonParent(tree, ["g3", "g1"])).toBe("g1");
+		},
+	);
+
+	knownBug("ME-1: deep nesting returns the deepest shared group", () => {
+		const g1 = withGroup(emptyTree(), { id: "g1", title: "One" });
+		const g2 = withGroup(g1.tree, {
+			id: "g2",
+			title: "Two",
+			parentId: "g1",
+		});
+		const g3 = withGroup(g2.tree, {
+			id: "g3",
+			title: "Three",
+			parentId: "g2",
+		});
+		const g4 = withGroup(g3.tree, {
+			id: "g4",
+			title: "Four",
+			parentId: "g3",
+		});
+		let tree = withTab(g4.tree, {
+			id: "t1",
+			tabId: 1,
+			parentId: "g4",
+		}).tree;
+		tree = withTab(tree, {
+			id: "t2",
+			tabId: 2,
+			parentId: "g4",
+		}).tree;
+		tree = withTab(tree, {
+			id: "t3",
+			tabId: 3,
+			parentId: "g3",
+		}).tree;
+
+		expect(getNearestCommonParent(tree, ["t1", "t2"])).toBe("g4");
+		expect(getNearestCommonParent(tree, ["t1", "t3"])).toBe("g3");
+		expect(getNearestCommonParent(tree, ["g4", "t1"])).toBe("g4");
+	});
+
+	knownBug(
+		"ME-1: an empty selection returns null and missing nodes throw",
+		() => {
+			const grouped = withGroup(emptyTree(), { id: "g1", title: "Work" });
+			const tree = withTab(grouped.tree, {
+				id: "t1",
+				tabId: 1,
+				parentId: "g1",
+			}).tree;
+
+			expect(getNearestCommonParent(tree, [])).toBeNull();
+			expect(() =>
+				getNearestCommonParent(tree, ["t1", "missing"]),
+			).toThrowError(NodeNotFoundError);
+			expect(() =>
+				getNearestCommonParent(tree, ["missing"]),
+			).toThrowError(NodeNotFoundError);
 		},
 	);
 
