@@ -1,6 +1,6 @@
 # Release Guide
 
-AC-GroupTree 1.0.0 is released on GitHub. The public listed release on
+AC-GroupTree 1.0.2 is released on GitHub. The public listed release on
 addons.mozilla.org (AMO) is pending review.
 
 ## Release identity
