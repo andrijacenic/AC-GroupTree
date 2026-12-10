@@ -757,6 +757,58 @@ describe("ACGroupTreeController", () => {
 		});
 	});
 
+	it("resolves pinned public state without re-entering the window lock", async () => {
+		const { api, controller } = await initializedFixture();
+		const before = await publicState(controller);
+		const tab = Object.values(
+			before.state.windows[before.windowKey].nodes,
+		).find((node) => isTab(node));
+		if (!tab) throw new Error("missing tab");
+
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let queryCalls = 0;
+		const originalQuery = api.tabs.query.bind(api.tabs);
+		api.tabs.query = async (queryInfo) => {
+			queryCalls += 1;
+			if (queryCalls === 2) await gate;
+			return originalQuery(queryInfo);
+		};
+
+		const pinned = command(controller, "tab:setPinned", {
+			tabId: tab.tabId,
+			pinned: true,
+		});
+		await vi.waitFor(() => {
+			expect(queryCalls).toBeGreaterThanOrEqual(2);
+		});
+
+		// Drop the tracked tree while the locked refresh is parked, then bring
+		// the native window back. The refresh bails out, leaving no tree for
+		// the public-state lookup.
+		api.removeWindow(1);
+		api.addWindow({ id: 1, focused: true });
+		api.addTab({
+			windowId: 1,
+			title: "Docs",
+			url: "https://example.com/docs",
+		});
+		release();
+
+		const result = await Promise.race([
+			pinned,
+			new Promise<never>((_, reject) =>
+				setTimeout(
+					() => reject(new Error("window lock deadlocked")),
+					500,
+				),
+			),
+		]);
+		expect(result.ok).toBe(true);
+	});
+
 	it("HI-2: overlapping rename and color keep the newest state", async () => {
 		const { api, controller } = await initializedFixture();
 		const before = await publicState(controller);

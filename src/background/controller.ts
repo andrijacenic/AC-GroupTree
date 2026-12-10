@@ -985,16 +985,16 @@ export class ACGroupTreeController {
 		const tab = await this.api.tabs.get(tabId);
 		const window = await this.api.windows.get(tab.windowId);
 		const windowKey = await this.ensureWindowKey(window);
-		return this.withWindowMutation(windowKey, async () => {
+		await this.withWindowMutation(windowKey, async () => {
 			await this.api.tabs.update(tabId, { pinned });
 			await this.refreshWindowLocked(window, windowKey, {
 				broadcast: false,
 			});
-			return {
-				ok: true,
-				publicState: await this.resolvePublicState(tab.windowId),
-			};
 		});
+		return {
+			ok: true,
+			publicState: await this.resolvePublicState(tab.windowId),
+		};
 	}
 
 	private async commandSetTabMuted(
@@ -1008,16 +1008,16 @@ export class ACGroupTreeController {
 		const tab = await this.api.tabs.get(tabId);
 		const window = await this.api.windows.get(tab.windowId);
 		const windowKey = await this.ensureWindowKey(window);
-		return this.withWindowMutation(windowKey, async () => {
+		await this.withWindowMutation(windowKey, async () => {
 			await this.api.tabs.update(tabId, { muted });
 			await this.refreshWindowLocked(window, windowKey, {
 				broadcast: false,
 			});
-			return {
-				ok: true,
-				publicState: await this.resolvePublicState(tab.windowId),
-			};
 		});
+		return {
+			ok: true,
+			publicState: await this.resolvePublicState(tab.windowId),
+		};
 	}
 
 	private async commandCreateTab(
