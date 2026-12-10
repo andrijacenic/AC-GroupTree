@@ -403,15 +403,17 @@ export function hydrateTreeFromNative(
 	};
 }
 
-function findAdoptableGroup(
+function findMatchingGroup(
 	tree: WindowTree,
 	nativeGroup: NativeGroup,
 	nativeTabIds: Set<number>,
+	detached: boolean,
 ): GroupNode | null {
 	const nativeTitleLower = nativeTitle(nativeGroup).toLocaleLowerCase();
 	let best: GroupNode | null = null;
 	let bestScore = 0;
 	for (const group of getTopLevelGroups(tree)) {
+		if (group.detached !== detached) continue;
 		if (group.nativeGroupId !== null) continue;
 		const tabIds = new Set(
 			getDescendantTabs(tree, group.id).map((tab) => tab.tabId),
@@ -430,6 +432,22 @@ function findAdoptableGroup(
 		}
 	}
 	return best;
+}
+
+function findAdoptableGroup(
+	tree: WindowTree,
+	nativeGroup: NativeGroup,
+	nativeTabIds: Set<number>,
+): GroupNode | null {
+	return findMatchingGroup(tree, nativeGroup, nativeTabIds, false);
+}
+
+function findDetachedGroup(
+	tree: WindowTree,
+	nativeGroup: NativeGroup,
+	nativeTabIds: Set<number>,
+): GroupNode | null {
+	return findMatchingGroup(tree, nativeGroup, nativeTabIds, true);
 }
 
 function nearestNativeGroupTab(
@@ -683,6 +701,11 @@ export function reconcileTree(
 				.filter((tab) => tab.groupId === nativeGroup.id)
 				.map((tab) => tab.id),
 		);
+		const detached = findDetachedGroup(next, nativeGroup, nativeTabIds);
+		if (detached) {
+			ignoredNativeGroupTreeIds.set(nativeGroup.id, detached.id);
+			continue;
+		}
 		const adoptable = findAdoptableGroup(next, nativeGroup, nativeTabIds);
 		if (adoptable) {
 			if (bindNativeGroup(next, adoptable.id, nativeGroup.id, false)) {

@@ -18,7 +18,7 @@ import {
 	updateTabRuntime,
 } from "@/core/tree";
 import { validateTree } from "@/core/invariants";
-import type { GroupNode } from "@/core/types";
+import { isGroup, type GroupNode } from "@/core/types";
 import {
 	emptyTree,
 	nativeGroup,
@@ -28,6 +28,35 @@ import {
 	withTab,
 } from "../core/helpers";
 import { knownBug } from "./known-bug";
+
+function detachedGroupTree(
+	options: { tabTitle?: string; tabUrl?: string } = {},
+) {
+	const grouped = withGroup(emptyTree(), {
+		id: "g1",
+		title: "Work",
+		nativeGroupId: 10,
+	});
+	const withTabTree = withTab(grouped.tree, {
+		id: "t1",
+		tabId: 1,
+		parentId: "g1",
+		title: options.tabTitle,
+		url: options.tabUrl,
+	}).tree;
+	return {
+		...withTabTree,
+		nativeGroupMap: {},
+		nodes: {
+			...withTabTree.nodes,
+			g1: {
+				...(withTabTree.nodes.g1 as GroupNode),
+				nativeGroupId: null,
+				detached: true,
+			},
+		},
+	};
+}
 
 describe("issue #6 core regressions", () => {
 	knownBug(
@@ -839,6 +868,183 @@ describe("issue #6 core regressions", () => {
 			});
 		},
 	);
+
+	knownBug(
+		"ME-16: a detached group keeps its tabs when the native group is still present",
+		() => {
+			const result = reconcileTree(
+				detachedGroupTree(),
+				snapshot(
+					[nativeTab(1, { groupId: 10 })],
+					[nativeGroup(10, { title: "Work" })],
+				),
+				DEFAULT_RECONCILE_OPTIONS,
+			);
+
+			expect(result.tree.nodes.g1).toMatchObject({
+				detached: true,
+				nativeGroupId: null,
+			});
+			expect(findTabByTabId(result.tree, 1)?.parentId).toBe("g1");
+			expect(result.tree.nativeGroupMap[10]).toBeUndefined();
+			expect(
+				Object.values(result.tree.nodes).filter(isGroup),
+			).toHaveLength(1);
+			expect(validateTree(result.tree)).toEqual([]);
+		},
+	);
+
+	knownBug("ME-16: an attached group is still adopted normally", () => {
+		const grouped = withGroup(emptyTree(), {
+			id: "g1",
+			title: "Work",
+		});
+		const tree = withTab(grouped.tree, {
+			id: "t1",
+			tabId: 1,
+			parentId: "g1",
+		}).tree;
+
+		const result = reconcileTree(
+			tree,
+			snapshot(
+				[nativeTab(1, { groupId: 10 })],
+				[nativeGroup(10, { title: "Work" })],
+			),
+			DEFAULT_RECONCILE_OPTIONS,
+		);
+
+		expect(result.tree.nodes.g1).toMatchObject({
+			nativeGroupId: 10,
+			detached: false,
+		});
+		expect(result.tree.nativeGroupMap[10]).toBe("g1");
+		expect(findTabByTabId(result.tree, 1)?.parentId).toBe("g1");
+	});
+
+	knownBug("ME-16: a detached group can be explicitly re-attached", () => {
+		const detached = detachedGroupTree();
+		const reattached = {
+			...detached,
+			nodes: {
+				...detached.nodes,
+				g1: {
+					...(detached.nodes.g1 as GroupNode),
+					detached: false,
+				},
+			},
+		};
+
+		const result = reconcileTree(
+			reattached,
+			snapshot(
+				[nativeTab(1, { groupId: 10 })],
+				[nativeGroup(10, { title: "Work" })],
+			),
+			DEFAULT_RECONCILE_OPTIONS,
+		);
+
+		expect(result.tree.nodes.g1).toMatchObject({
+			nativeGroupId: 10,
+			detached: false,
+		});
+		expect(result.tree.nativeGroupMap[10]).toBe("g1");
+		expect(findTabByTabId(result.tree, 1)?.parentId).toBe("g1");
+	});
+
+	knownBug(
+		"ME-16: a detached group stays virtual when its native group disappears",
+		() => {
+			const result = reconcileTree(
+				detachedGroupTree(),
+				snapshot([nativeTab(1, { groupId: -1 })]),
+				DEFAULT_RECONCILE_OPTIONS,
+			);
+
+			expect(result.tree.nodes.g1).toMatchObject({
+				detached: true,
+				nativeGroupId: null,
+			});
+			expect(findTabByTabId(result.tree, 1)?.parentId).toBe("g1");
+			expect(result.tree.nativeGroupMap).toEqual({});
+		},
+	);
+
+	knownBug("ME-16: unrelated native groups still reconcile", () => {
+		const withSecondTab = withTab(detachedGroupTree(), {
+			id: "t2",
+			tabId: 2,
+			title: "Tab 2",
+			url: "https://example.com/2",
+		}).tree;
+
+		const result = reconcileTree(
+			withSecondTab,
+			snapshot(
+				[
+					nativeTab(1, { index: 0, groupId: 10 }),
+					nativeTab(2, { index: 1, groupId: 20 }),
+				],
+				[
+					nativeGroup(10, { title: "Work" }),
+					nativeGroup(20, { title: "Other" }),
+				],
+			),
+			DEFAULT_RECONCILE_OPTIONS,
+		);
+
+		expect(result.tree.nodes.g1).toMatchObject({
+			detached: true,
+			nativeGroupId: null,
+		});
+		expect(findTabByTabId(result.tree, 1)?.parentId).toBe("g1");
+		const otherGroupId = result.tree.nativeGroupMap[20];
+		expect(otherGroupId).toBeDefined();
+		expect(findTabByTabId(result.tree, 2)?.parentId).toBe(otherGroupId);
+		expect(result.tree.nativeGroupMap[10]).toBeUndefined();
+		expect(Object.values(result.tree.nodes).filter(isGroup)).toHaveLength(
+			2,
+		);
+	});
+
+	knownBug("ME-16: repeated refreshes keep a detached group stable", () => {
+		const native = snapshot(
+			[
+				nativeTab(1, {
+					index: 0,
+					groupId: 10,
+					title: "Tab 1",
+					url: "https://example.com/1",
+				}),
+			],
+			[nativeGroup(10, { title: "Work" })],
+		);
+		const first = reconcileTree(
+			detachedGroupTree({
+				tabTitle: "Tab 1",
+				tabUrl: "https://example.com/1",
+			}),
+			native,
+			DEFAULT_RECONCILE_OPTIONS,
+		);
+		const second = reconcileTree(
+			first.tree,
+			native,
+			DEFAULT_RECONCILE_OPTIONS,
+		);
+
+		for (const result of [first, second]) {
+			expect(result.tree.nodes.g1).toMatchObject({
+				detached: true,
+				nativeGroupId: null,
+			});
+			expect(findTabByTabId(result.tree, 1)?.parentId).toBe("g1");
+			expect(result.tree.nativeGroupMap[10]).toBeUndefined();
+			expect(validateTree(result.tree)).toEqual([]);
+		}
+		expect(second.changed).toBe(false);
+		expect(second.tree.root).toEqual(first.tree.root);
+	});
 
 	knownBug(
 		"ME-17: a nested group with a stale native ID keeps its nested tabs",
