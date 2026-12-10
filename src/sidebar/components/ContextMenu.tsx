@@ -90,6 +90,27 @@ export default function ContextMenu(props: ContextMenuProps) {
 				".tn-context-menu-item",
 			);
 			focusItem((buttons?.length ?? 1) - 1);
+			return;
+		}
+		if (event.key === "Tab") {
+			event.preventDefault();
+			const buttons = [
+				...(menu?.querySelectorAll<HTMLButtonElement>(
+					".tn-context-menu-item",
+				) ?? []),
+			];
+			if (buttons.length === 0) return;
+			const current = buttons.indexOf(
+				document.activeElement as HTMLButtonElement,
+			);
+			const index =
+				current === -1
+					? event.shiftKey
+						? buttons.length - 1
+						: 0
+					: (current + (event.shiftKey ? -1 : 1) + buttons.length) %
+						buttons.length;
+			buttons[index]?.focus();
 		}
 	}
 
