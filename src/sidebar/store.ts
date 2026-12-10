@@ -72,6 +72,7 @@ export function createSidebarStore(api: SidebarApi) {
 		null,
 	);
 	let lastActiveTabId: number | null = null;
+	let boundWindowId: number | null = null;
 
 	const tree = createMemo<WindowTree | null>(() => {
 		const current = publicState();
@@ -120,7 +121,8 @@ export function createSidebarStore(api: SidebarApi) {
 		return current ? countTreeNodes(current) : { tabs: 0, groups: 0 };
 	});
 
-	function applyPublicState(next: PublicState): void {
+	function applyPublicState(next: PublicState): boolean {
+		if (next.windowId !== boundWindowId) return false;
 		setPublicState(next);
 		setError(null);
 		setLoading(false);
@@ -129,16 +131,25 @@ export function createSidebarStore(api: SidebarApi) {
 			const nextTree = next.state.windows[next.windowKey];
 			return nextTree?.nodes[current] ? current : null;
 		});
+		return true;
 	}
 
 	async function refresh(): Promise<void> {
 		setLoading(true);
 		const currentWindowId = await api.currentWindowId();
+		if (boundWindowId === null && currentWindowId !== null) {
+			boundWindowId = currentWindowId;
+		}
 		const result = await api.getState(currentWindowId);
 		if (result.ok) {
 			const next = result.publicState;
 			if (next) {
-				applyPublicState(next);
+				if (boundWindowId === null) boundWindowId = next.windowId;
+				if (!applyPublicState(next)) {
+					setError(
+						"AC-GroupTree returned state for a different window.",
+					);
+				}
 			} else {
 				setError("AC-GroupTree did not return window state.");
 			}
@@ -162,7 +173,9 @@ export function createSidebarStore(api: SidebarApi) {
 	): Promise<CommandOutcome<T>> {
 		const result = await api.send<T>(command, args);
 		if (result.ok) {
-			if (result.publicState) applyPublicState(result.publicState);
+			if (result.publicState) {
+				applyPublicState(result.publicState);
+			}
 			setError(null);
 		} else {
 			setError(result.error);

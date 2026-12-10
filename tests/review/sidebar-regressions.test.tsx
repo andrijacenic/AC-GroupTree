@@ -50,6 +50,37 @@ function groupFixture(): PublicState {
 	};
 }
 
+function foreignNormalFixture(): PublicState {
+	const state = createInitialState();
+	state.windows.w2 = withTab(emptyTree("w2", 2), {
+		id: "t2",
+		tabId: 2,
+		title: "Other window",
+	}).tree;
+	return {
+		state,
+		windowKey: "w2",
+		windowId: 2,
+		activeTabId: 2,
+	};
+}
+
+function foreignPrivateFixture(): PublicState {
+	const tree = withTab(emptyTree("private-2", 2), {
+		id: "t2",
+		tabId: 2,
+		title: "Private window",
+	}).tree;
+	const state = createInitialState();
+	state.windows["private-2"] = { ...tree, isPrivate: true };
+	return {
+		state,
+		windowKey: "private-2",
+		windowId: 2,
+		activeTabId: 2,
+	};
+}
+
 function visibleThenCollapsedFixture(): {
 	expanded: PublicState;
 	collapsed: PublicState;
@@ -87,25 +118,13 @@ function visibleThenCollapsedFixture(): {
 
 describe("issue #6 sidebar regressions", () => {
 	knownBug(
-		"CR-2: a sidebar ignores broadcasts for another window",
+		"CR-2: a sidebar ignores broadcasts for another normal window",
 		async () => {
 			const initial = groupFixture();
 			const { store, emitState, cleanup } = createTestStore(initial);
 			try {
 				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
-				const otherState = createInitialState();
-				otherState.windows.w2 = withTab(emptyTree("w2", 2), {
-					id: "t2",
-					tabId: 2,
-					title: "Other window",
-				}).tree;
-
-				emitState({
-					state: otherState,
-					windowKey: "w2",
-					windowId: 2,
-					activeTabId: 2,
-				});
+				emitState(foreignNormalFixture());
 
 				expect(store.tree()?.windowKey).toBe("w1");
 				expect(store.windowId()).toBe(1);
@@ -114,6 +133,97 @@ describe("issue #6 sidebar regressions", () => {
 			}
 		},
 	);
+
+	knownBug(
+		"CR-2: a sidebar ignores broadcasts for a private window",
+		async () => {
+			const initial = groupFixture();
+			const { store, emitState, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				emitState(foreignPrivateFixture());
+
+				expect(store.tree()?.windowKey).toBe("w1");
+				expect(store.tree()?.isPrivate).toBe(false);
+				expect(store.windowId()).toBe(1);
+				expect(
+					store.publicState()?.state.windows["private-2"],
+				).toBeUndefined();
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"CR-2: commands after a foreign broadcast still target the original window",
+		async () => {
+			const initial = groupFixture();
+			const { store, sent, emitState, cleanup } =
+				createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.renameGroup("g1", "Renamed");
+				emitState(foreignNormalFixture());
+				store.renameGroup("g1", "Renamed again");
+
+				const renames = sent.filter(
+					(entry) => entry.command === "group:rename",
+				);
+				expect(renames).toHaveLength(2);
+				expect(renames[1]?.args.windowKey).toBe("w1");
+				expect(renames[1]?.args.groupId).toBe("g1");
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"CR-2: selection and details survive a foreign broadcast",
+		async () => {
+			const initial = groupFixture();
+			const { store, emitState, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.editGroup("g1");
+				expect(store.detailsOpen()).toBe(true);
+				expect(store.selectedId()).toBe("g1");
+
+				emitState(foreignNormalFixture());
+
+				expect(store.selectedId()).toBe("g1");
+				expect(store.selectedNode()?.id).toBe("g1");
+				expect(store.detailsOpen()).toBe(true);
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug("CR-2: same-window broadcasts still apply", async () => {
+		const initial = groupFixture();
+		const { store, emitState, cleanup } = createTestStore(initial);
+		try {
+			await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+			const nextState = cloneState(initial.state);
+			nextState.windows.w1 = withTab(nextState.windows.w1, {
+				id: "t3",
+				tabId: 3,
+				title: "Added in same window",
+			}).tree;
+
+			emitState({ ...initial, state: nextState });
+
+			await vi.waitFor(() =>
+				expect(store.tree()?.nodes.t3).toBeDefined(),
+			);
+			expect(store.windowKey()).toBe("w1");
+			expect(store.windowId()).toBe(1);
+		} finally {
+			cleanup();
+		}
+	});
 
 	knownBug(
 		"HI-5: a state broadcast keeps focus on the same row control",
