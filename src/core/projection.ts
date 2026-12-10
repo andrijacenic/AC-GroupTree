@@ -12,6 +12,8 @@ import { isGroup, isTab } from "./types";
 
 export interface ProjectionOptions {
 	preferNativeOrder?: boolean;
+	syncNativeTitles?: boolean;
+	syncNativeCollapse?: boolean;
 }
 
 export function projectWindow(
@@ -137,17 +139,26 @@ export function diffProjection(
 			continue;
 		}
 		mappedNativeIds.add(existing.id);
+		const update: SyncPlan["updateGroups"][number] = {
+			nativeGroupId: existing.id,
+		};
 		if (
-			existing.title !== group.title ||
-			existing.color !== group.color ||
+			(options.syncNativeTitles ?? true) &&
+			existing.title !== group.title
+		) {
+			update.title = group.title;
+		}
+		if (existing.color !== group.color) {
+			update.color = group.color;
+		}
+		if (
+			(options.syncNativeCollapse ?? true) &&
 			existing.collapsed !== group.collapsed
 		) {
-			updateGroups.push({
-				nativeGroupId: existing.id,
-				title: group.title,
-				color: group.color,
-				collapsed: group.collapsed,
-			});
+			update.collapsed = group.collapsed;
+		}
+		if (Object.keys(update).length > 1) {
+			updateGroups.push(update);
 		}
 		const missing = group.tabIds.filter(
 			(tabId) => nativeTabById.get(tabId)?.groupId !== existing.id,

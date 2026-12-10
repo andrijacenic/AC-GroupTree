@@ -4,7 +4,12 @@ import {
 	getProjectedGroups,
 	projectWindow,
 } from "@/core/projection";
-import { moveNodeToParent, setGroupCollapsed, renameGroup } from "@/core/tree";
+import {
+	moveNodeToParent,
+	renameGroup,
+	setGroupCollapsed,
+	setGroupColor,
+} from "@/core/tree";
 import {
 	nativeGroup,
 	nativeTab,
@@ -129,8 +134,33 @@ describe("diffProjection", () => {
 			{
 				nativeGroupId: 10,
 				title: "Deep Work",
-				color: "blue",
 				collapsed: true,
+			},
+		]);
+	});
+
+	it("skips updates for disabled sync options", () => {
+		let tree = buildProjectionTree();
+		tree = renameGroup(tree, "g1", "Deep Work");
+		tree = setGroupCollapsed(tree, "g1", true);
+		const plan = diffProjection(tree, nativeSnapshot, {
+			syncNativeTitles: false,
+			syncNativeCollapse: false,
+		});
+		expect(plan.updateGroups).toEqual([]);
+	});
+
+	it("includes only enabled fields that differ from native", () => {
+		let tree = buildProjectionTree();
+		tree = renameGroup(tree, "g1", "Deep Work");
+		tree = setGroupColor(tree, "g1", "green");
+		const plan = diffProjection(tree, nativeSnapshot, {
+			syncNativeTitles: false,
+		});
+		expect(plan.updateGroups).toEqual([
+			{
+				nativeGroupId: 10,
+				color: "green",
 			},
 		]);
 	});

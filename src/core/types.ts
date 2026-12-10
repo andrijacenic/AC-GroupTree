@@ -193,9 +193,9 @@ export interface SyncPlan {
 	createGroups: ProjectedGroup[];
 	updateGroups: Array<{
 		nativeGroupId: number;
-		title: string;
-		color: GroupColor;
-		collapsed: boolean;
+		title?: string;
+		color?: GroupColor;
+		collapsed?: boolean;
 	}>;
 	addTabsToGroup: Array<{
 		treeGroupId: NodeId;
