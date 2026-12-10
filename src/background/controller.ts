@@ -1370,6 +1370,24 @@ export class ACGroupTreeController {
 				"confirmation_required",
 			);
 		}
+		await this.flush();
+		await this.clearSearchTab();
+		if (this.api.storage.local.clear) {
+			await this.api.storage.local.clear();
+		} else {
+			const stored = await this.api.storage.local.get(null);
+			await this.api.storage.local.remove([
+				this.storageKey,
+				WINDOW_KEY,
+				SEARCH_TAB_KEY,
+				...this.autoBackupKeys(stored).map((entry) => entry.key),
+				...this.recoveryBackupKeys(stored).map((entry) => entry.key),
+			]);
+		}
+		await this.api.storage.session.remove([
+			SEARCH_TAB_KEY,
+			PRIVATE_STATE_KEY,
+		]);
 		this.state = {
 			...createInitialState(),
 			revision: this.state.revision + 1,

@@ -144,6 +144,35 @@ describe("data portability commands", () => {
 		if (!clear.ok) expect(clear.code).toBe("confirmation_required");
 	});
 
+	it("clears backups, search keys, window mappings, and private state", async () => {
+		const { api, controller } = await initializedFixture();
+		await api.storage.local.set({
+			[AUTO_BACKUP_KEY]: "{}",
+			[RECOVERY_BACKUP_KEY]: '{"old":true}',
+			"acgrouptree.searchTab.v1": { tabId: 7, windowId: 1 },
+			"acgrouptree.windowKey": { w1: 1 },
+		});
+		await api.storage.session.set({
+			"acgrouptree.searchTab.v1": { tabId: 8, windowId: 1 },
+			"acgrouptree.privateState.v1": "{}",
+		});
+
+		const cleared = await command(controller, "data:clear", {
+			confirm: true,
+		});
+		expect(cleared.ok).toBe(true);
+
+		const local = await api.storage.local.get(null);
+		expect(local[STATE_KEY]).toBeUndefined();
+		expect(local[AUTO_BACKUP_KEY]).toBeUndefined();
+		expect(local[RECOVERY_BACKUP_KEY]).toBeUndefined();
+		expect(local["acgrouptree.searchTab.v1"]).toBeUndefined();
+		expect(local["acgrouptree.windowKey"]).toBeUndefined();
+		const session = await api.storage.session.get(null);
+		expect(session["acgrouptree.searchTab.v1"]).toBeUndefined();
+		expect(session["acgrouptree.privateState.v1"]).toBeUndefined();
+	});
+
 	it("exports, clears, and replaces data after confirmation", async () => {
 		const { api, controller } = await initializedFixture();
 		const state = exportState(controller);

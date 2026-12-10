@@ -289,6 +289,7 @@ function OptionsApp() {
 				return;
 			}
 			setBackups(null);
+			clearSearchHistory();
 			setStatus(t("optionsCleared"));
 			await loadSettings();
 		} catch (error) {
