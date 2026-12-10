@@ -106,6 +106,10 @@ Override the browser or driver when needed:
 FIREFOX_BIN=/path/to/firefox GECKODRIVER=/path/to/geckodriver npm run test:e2e
 ```
 
+By default the runner uses `geckodriver` from `PATH` and Firefox at
+`/usr/lib/firefox/firefox`. If an override path does not exist, the runner
+exits with an error naming the relevant environment variable.
+
 ## Continuous integration
 
 GitHub Actions runs [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) on

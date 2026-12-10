@@ -15,32 +15,28 @@ export const EXT_COMMAND = `${EXT_ID.replace(/[@.]/g, "_")}-sidebar-action`;
 export const VERSION = JSON.parse(
 	fs.readFileSync(path.join(ROOT, "package.json"), "utf8"),
 ).version;
-export const GECKO =
-	process.env.GECKODRIVER ??
-	path.join(
-		process.env.JCODE_SCRATCH_DIR ?? "/home/andrijacenic/.jcode/scratch",
-		"tabnest-spike",
-		"geckodriver",
-	);
-export const FIREFOX =
-	process.env.FIREFOX_BIN ??
-	(fs.existsSync(
-		path.join(
-			process.env.JCODE_SCRATCH_DIR ??
-				"/home/andrijacenic/.jcode/scratch",
-			"tabnest-spike",
-			"firefox",
-			"firefox",
-		),
-	)
-		? path.join(
-				process.env.JCODE_SCRATCH_DIR ??
-					"/home/andrijacenic/.jcode/scratch",
-				"tabnest-spike",
-				"firefox",
-				"firefox",
-			)
-		: "/usr/lib/firefox/firefox");
+export const GECKO = resolveExecutable(
+	process.env.GECKODRIVER,
+	"geckodriver",
+	"GECKODRIVER",
+	"geckodriver",
+);
+export const FIREFOX = resolveExecutable(
+	process.env.FIREFOX_BIN,
+	"/usr/lib/firefox/firefox",
+	"FIREFOX_BIN",
+	"Firefox",
+);
+
+function resolveExecutable(override, fallback, envName, label) {
+	const candidate = override ?? fallback;
+	if (candidate.includes(path.sep) && !fs.existsSync(candidate)) {
+		throw new Error(
+			`${label} not found at ${candidate}. Set ${envName} to a valid executable path.`,
+		);
+	}
+	return candidate;
+}
 
 export function assert(condition, message) {
 	if (!condition) throw new Error(message);
