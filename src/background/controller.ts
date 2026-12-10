@@ -1,4 +1,9 @@
-import { isTabMuted, type BrowserApi, type BrowserWindow } from "@/browser/api";
+import {
+	isTabMuted,
+	type BrowserApi,
+	type BrowserTab,
+	type BrowserWindow,
+} from "@/browser/api";
 import { CommandError } from "@/core/errors";
 import {
 	hydrateTreeFromNative,
@@ -24,9 +29,11 @@ import {
 	createGroup,
 	createTab,
 	deleteNode,
+	findTabByTabId,
 	getDescendantGroups,
 	getDescendantTabs,
 	groupTabs,
+	indexOfNode,
 	moveNode,
 	moveNodeToParent,
 	renameGroup,
@@ -188,6 +195,8 @@ export class ACGroupTreeController {
 	private searchTabWindowId: number | null = null;
 	private searchOpenPromise: Promise<void> | null = null;
 	private readonly movedTabNodes = new Map<string, MovedTab>();
+	private readonly lastActiveTabByWindow = new Map<number, number>();
+	private readonly pendingNewTabOpeners = new Map<number, number>();
 	private lastAutoBackupAt = 0;
 
 	constructor(options: ControllerOptions) {
@@ -269,6 +278,10 @@ export class ACGroupTreeController {
 					await takeNativeSnapshot(this.api, windowId),
 				),
 			);
+			const activeTab = snapshot.tabs.find((tab) => tab.active);
+			if (activeTab) {
+				this.lastActiveTabByWindow.set(windowId, activeTab.id);
+			}
 			const carried = await this.applyMovedTabNodes(windowKey, snapshot);
 			const existing = this.state.windows[windowKey];
 			const previousTabs = new Map<NodeId, TabNode>();
@@ -299,6 +312,7 @@ export class ACGroupTreeController {
 				this.pendingWindows.add(windowId);
 				return;
 			}
+			tree = this.applyNewTabOpenerHints(tree);
 			tree.windowId = windowId;
 			tree.isPrivate = window.incognito;
 			if (result.warnings.length > 0) {
@@ -389,6 +403,28 @@ export class ACGroupTreeController {
 			console.error("[AC-GroupTree] native sync failed", error);
 			return tree;
 		}
+	}
+
+	private applyNewTabOpenerHints(tree: WindowTree): WindowTree {
+		let next = tree;
+		for (const [newTabId, openerTabId] of this.pendingNewTabOpeners) {
+			const newTab = findTabByTabId(next, newTabId);
+			if (!newTab) continue;
+			this.pendingNewTabOpeners.delete(newTabId);
+			if (newTab.pinned || newTab.parentId !== null) continue;
+			const opener = findTabByTabId(next, openerTabId);
+			if (!opener || opener.pinned || opener.parentId === null) continue;
+			const group = next.nodes[opener.parentId];
+			if (!group || !isGroup(group)) continue;
+			if (next === tree) next = cloneWindowTree(tree);
+			moveNodeToParent(
+				next,
+				newTab.id,
+				group.id,
+				indexOfNode(next, opener.id) + 1,
+			);
+		}
+		return next;
 	}
 
 	private withoutQuickSearchTabs(snapshot: NativeSnapshot): NativeSnapshot {
@@ -1505,7 +1541,17 @@ export class ACGroupTreeController {
 		if (windowId >= 0) this.scheduleRefresh(windowId, 0);
 	};
 
-	private readonly handleTabCreated = (tab: { windowId: number }): void => {
+	private readonly handleTabCreated = (tab: BrowserTab): void => {
+		if (!this.isSearchTab(tab)) {
+			// Ctrl+T has no openerTabId, so use the tab that was active
+			// before the new tab took over.
+			const fallback = this.lastActiveTabByWindow.get(tab.windowId);
+			const opener =
+				tab.openerTabId ?? (tab.active ? fallback : undefined);
+			if (opener !== undefined && opener !== tab.id) {
+				this.pendingNewTabOpeners.set(tab.id, opener);
+			}
+		}
 		this.scheduleRefresh(tab.windowId);
 	};
 
@@ -1521,6 +1567,7 @@ export class ACGroupTreeController {
 		tabId: number,
 		info: { windowId: number },
 	): void => {
+		this.pendingNewTabOpeners.delete(tabId);
 		if (this.searchTabId === tabId) {
 			this.searchTabId = null;
 			this.searchTabWindowId = null;
@@ -1538,7 +1585,9 @@ export class ACGroupTreeController {
 
 	private readonly handleTabActivated = (info: {
 		windowId: number;
+		tabId: number;
 	}): void => {
+		this.lastActiveTabByWindow.set(info.windowId, info.tabId);
 		this.scheduleRefresh(info.windowId, 0);
 	};
 

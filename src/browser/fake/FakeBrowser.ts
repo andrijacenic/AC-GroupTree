@@ -55,6 +55,7 @@ export interface FakeTabInput {
 	muted?: boolean;
 	splitViewId?: number | null;
 	cookieStoreId?: string;
+	openerTabId?: number;
 }
 
 export interface FakeGroupInput {
@@ -357,6 +358,7 @@ export class FakeBrowser implements BrowserApi {
 			url?: string;
 			active?: boolean;
 			index?: number;
+			openerTabId?: number;
 		}): Promise<BrowserTab> => {
 			const windowId =
 				props.windowId ?? (await this.windows.getLastFocused()).id;
@@ -365,6 +367,7 @@ export class FakeBrowser implements BrowserApi {
 				url: props.url,
 				active: props.active,
 				index: props.index,
+				openerTabId: props.openerTabId,
 			});
 			return tab;
 		},
@@ -672,6 +675,7 @@ export class FakeBrowser implements BrowserApi {
 			muted: input.muted ?? false,
 			splitViewId: input.splitViewId ?? null,
 			cookieStoreId: input.cookieStoreId ?? "firefox-default",
+			openerTabId: input.openerTabId,
 		};
 		this.nextTabId += 1;
 		this.tabsById.set(tab.id, tab);

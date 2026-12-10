@@ -27,6 +27,7 @@ export interface BrowserTab {
 	mutedInfo?: { muted: boolean };
 	splitViewId?: number | null;
 	cookieStoreId: string;
+	openerTabId?: number;
 }
 
 export function isTabMuted(
