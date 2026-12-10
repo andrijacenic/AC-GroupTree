@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { FakeBrowser } from "@/browser/fake/FakeBrowser";
 import { knownBug } from "./known-bug";
 
@@ -132,6 +132,121 @@ describe("issue #6 harness and release regressions", () => {
 			expect(response).toEqual({ ok: true });
 		},
 	);
+
+	it("TE-7: resolves a synchronous sendResponse and passes the message and sender", async () => {
+		const api = new FakeBrowser();
+		const message = { type: "test", payload: [1, 2] };
+		let receivedMessage: unknown;
+		let receivedSender: unknown;
+		api.runtime.onMessage.addListener((incoming, sender, sendResponse) => {
+			receivedMessage = incoming;
+			receivedSender = sender;
+			sendResponse({ sync: true });
+		});
+
+		const response = await api.runtime.sendMessage(message);
+
+		expect(response).toEqual({ sync: true });
+		expect(receivedMessage).toEqual(message);
+		expect(receivedSender).toEqual({ id: "fake-extension" });
+		expect(api.sentMessages).toEqual([message]);
+	});
+
+	it("TE-7: resolves undefined when no listener sends a response", async () => {
+		const api = new FakeBrowser();
+		let calls = 0;
+		api.runtime.onMessage.addListener(() => {
+			calls += 1;
+			return false;
+		});
+		api.runtime.onMessage.addListener(() => undefined);
+
+		await expect(api.runtime.sendMessage({ type: "test" })).resolves.toBe(
+			undefined,
+		);
+		expect(calls).toBe(1);
+	});
+
+	it("TE-7: resolves undefined with no message listeners", async () => {
+		const api = new FakeBrowser();
+		await expect(api.runtime.sendMessage({ type: "test" })).resolves.toBe(
+			undefined,
+		);
+	});
+
+	it("TE-7: a later listener responds when earlier listeners return false", async () => {
+		const api = new FakeBrowser();
+		api.runtime.onMessage.addListener(() => false);
+		api.runtime.onMessage.addListener((_message, _sender, sendResponse) => {
+			sendResponse("second");
+			return true;
+		});
+
+		await expect(api.runtime.sendMessage({ type: "test" })).resolves.toBe(
+			"second",
+		);
+	});
+
+	it("TE-7: only the first response from multiple listeners wins", async () => {
+		const api = new FakeBrowser();
+		api.runtime.onMessage.addListener((_message, _sender, sendResponse) => {
+			sendResponse("first");
+			return true;
+		});
+		api.runtime.onMessage.addListener((_message, _sender, sendResponse) => {
+			sendResponse("second");
+			return true;
+		});
+
+		await expect(api.runtime.sendMessage({ type: "test" })).resolves.toBe(
+			"first",
+		);
+	});
+
+	it("TE-7: ignores a second sendResponse call", async () => {
+		const api = new FakeBrowser();
+		api.runtime.onMessage.addListener((_message, _sender, sendResponse) => {
+			sendResponse("first");
+			sendResponse("second");
+		});
+
+		await expect(api.runtime.sendMessage({ type: "test" })).resolves.toBe(
+			"first",
+		);
+	});
+
+	it("TE-7: resolves a response returned as a Promise", async () => {
+		const api = new FakeBrowser();
+		api.runtime.onMessage.addListener(() =>
+			Promise.resolve({ promise: true }),
+		);
+
+		await expect(
+			api.runtime.sendMessage({ type: "test" }),
+		).resolves.toEqual({ promise: true });
+	});
+
+	it("TE-7: rejects when a listener throws", async () => {
+		const api = new FakeBrowser();
+		api.runtime.onMessage.addListener(() => {
+			throw new Error("listener failed");
+		});
+
+		await expect(api.runtime.sendMessage({ type: "test" })).rejects.toThrow(
+			"listener failed",
+		);
+	});
+
+	it("TE-7: rejects when a listener Promise rejects", async () => {
+		const api = new FakeBrowser();
+		api.runtime.onMessage.addListener(() =>
+			Promise.reject(new Error("async listener failed")),
+		);
+
+		await expect(api.runtime.sendMessage({ type: "test" })).rejects.toThrow(
+			"async listener failed",
+		);
+	});
 
 	knownBug(
 		"ME-19: install-userchrome preserves CSS after a legacy block",

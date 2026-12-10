@@ -503,15 +503,54 @@ export class FakeBrowser implements BrowserApi {
 	readonly runtime = {
 		sendMessage: async (message: unknown): Promise<unknown> => {
 			this.sentMessages.push(message);
-			for (const listener of this.messageListeners) {
-				const response = listener(
-					message,
-					{ id: "fake-extension" } satisfies BrowserMessageSender,
-					() => undefined,
-				);
-				if (response instanceof Promise) return response;
-				if (response !== undefined) return response;
+			let responded = false;
+			let pendingAsync = false;
+			let resolveResponse: (value: unknown) => void = () => undefined;
+			let rejectResponse: (reason: unknown) => void = () => undefined;
+			const response = new Promise<unknown>((resolve, reject) => {
+				resolveResponse = resolve;
+				rejectResponse = reject;
+			});
+			const sendResponse = (value?: unknown): void => {
+				if (responded) return;
+				responded = true;
+				resolveResponse(value);
+			};
+
+			try {
+				for (const listener of [...this.messageListeners]) {
+					const result = listener(
+						message,
+						{ id: "fake-extension" } satisfies BrowserMessageSender,
+						sendResponse,
+					);
+					if (result instanceof Promise) {
+						if (responded) {
+							void result.catch(() => undefined);
+						} else {
+							responded = true;
+							void result.then(resolveResponse, rejectResponse);
+						}
+						continue;
+					}
+					if (result === true) {
+						pendingAsync = true;
+						continue;
+					}
+				}
+			} catch (error) {
+				if (responded) {
+					console.warn(
+						"[FakeBrowser] onMessage listener threw after responding",
+						error,
+					);
+				} else {
+					responded = true;
+					rejectResponse(error);
+				}
 			}
+
+			if (responded || pendingAsync) return response;
 			return undefined;
 		},
 		onMessage: {
