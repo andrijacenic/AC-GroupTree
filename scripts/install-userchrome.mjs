@@ -147,6 +147,104 @@ function validateProfile(profile) {
 	}
 }
 
+function findRuleEnd(text, from) {
+	let depth = 0;
+	let seen = false;
+	for (let index = from; index < text.length; index += 1) {
+		if (text.startsWith("/*", index)) {
+			const commentEnd = text.indexOf("*/", index + 2);
+			if (commentEnd === -1) return text.length;
+			index = commentEnd + 1;
+			continue;
+		}
+		const char = text[index];
+		if (char === '"') {
+			index += 1;
+			while (index < text.length) {
+				if (text[index] === "\\") {
+					index += 1;
+				} else if (text[index] === '"') {
+					break;
+				}
+				index += 1;
+			}
+			continue;
+		}
+		if (char === "{") {
+			depth += 1;
+			seen = true;
+		} else if (char === "}") {
+			depth -= 1;
+			if (seen && depth === 0) return index + 1;
+		}
+	}
+	return seen ? text.length : from;
+}
+
+function legacyRangeFor(existing, markerIndex) {
+	const commentStart = existing.lastIndexOf("/*", markerIndex);
+	const from = commentStart === -1 ? markerIndex : commentStart;
+	const markerCommentEnd = existing.indexOf("*/", markerIndex);
+	if (markerCommentEnd === -1) return null;
+	let cursor = markerCommentEnd + 2;
+	let end = cursor;
+	let foundRule = false;
+	while (cursor < existing.length) {
+		const gapStart = cursor;
+		while (cursor < existing.length && /\s/.test(existing[cursor])) {
+			cursor += 1;
+		}
+		const gap = existing.slice(gapStart, cursor);
+		if (cursor >= existing.length) break;
+		if (
+			foundRule &&
+			(/\r?\n[ \t]*\r?\n/.test(gap) || existing.startsWith("/*", cursor))
+		) {
+			break;
+		}
+		const ruleEnd = findRuleEnd(existing, cursor);
+		if (ruleEnd === cursor) break;
+		end = ruleEnd;
+		foundRule = true;
+		cursor = ruleEnd;
+	}
+	return { from, to: end };
+}
+
+function legacyRanges(existing) {
+	const ranges = [];
+	for (const marker of [CSS_MARKER, LEGACY_CSS_MARKER]) {
+		let searchFrom = 0;
+		while (true) {
+			const markerIndex = existing.indexOf(marker, searchFrom);
+			if (markerIndex === -1) break;
+			searchFrom = markerIndex + marker.length;
+			const lineStart = existing.lastIndexOf("\n", markerIndex) + 1;
+			const lineEnd = existing.indexOf("\n", markerIndex);
+			const line = existing.slice(
+				lineStart,
+				lineEnd === -1 ? undefined : lineEnd,
+			);
+			if (line.includes("START ===") || line.includes("END ===")) {
+				continue;
+			}
+			const range = legacyRangeFor(existing, markerIndex);
+			if (range) ranges.push(range);
+		}
+	}
+	ranges.sort((a, b) => a.from - b.from);
+	const merged = [];
+	for (const range of ranges) {
+		const last = merged[merged.length - 1];
+		if (last && range.from <= last.to) {
+			last.to = Math.max(last.to, range.to);
+		} else {
+			merged.push({ ...range });
+		}
+	}
+	return merged;
+}
+
 function replaceCssBlock(existing, source) {
 	const start = existing.indexOf(CSS_START_MARKER);
 	const end = existing.indexOf(CSS_END_MARKER);
@@ -154,22 +252,28 @@ function replaceCssBlock(existing, source) {
 		const commentStart = existing.lastIndexOf("/*", start);
 		const commentEnd = existing.indexOf("*/", end);
 		const from = commentStart === -1 ? start : commentStart;
-		const to =
+		let to =
 			commentEnd === -1 ? end + CSS_END_MARKER.length : commentEnd + 2;
+		if (existing.startsWith("\r\n", to)) {
+			to += 2;
+		} else if (existing[to] === "\n") {
+			to += 1;
+		}
 		return `${existing.slice(0, from)}${source}${existing.slice(to)}`;
 	}
 
-	// Older installs used the marker without START/END lines. The pre-rename
-	// block used the TabNest name. Both were appended at the end of the file,
-	// so replace from the block comment to EOF.
-	const legacyMarker = Math.max(
-		existing.lastIndexOf(CSS_MARKER),
-		existing.lastIndexOf(LEGACY_CSS_MARKER),
-	);
-	if (legacyMarker !== -1) {
-		const commentStart = existing.lastIndexOf("/*", legacyMarker);
-		const from = commentStart === -1 ? legacyMarker : commentStart;
-		return `${existing.slice(0, from)}${source}`;
+	// Older installs used the marker without START/END lines, sometimes with
+	// unrelated custom CSS before or after the block. Replace only the marked
+	// block and any adjacent legacy rules, leaving the rest of the file alone.
+	const ranges = legacyRanges(existing);
+	if (ranges.length > 0) {
+		let next = existing;
+		for (let index = ranges.length - 1; index >= 0; index -= 1) {
+			const range = ranges[index];
+			const replacement = index === 0 ? source : "";
+			next = `${next.slice(0, range.from)}${replacement}${next.slice(range.to)}`;
+		}
+		return next;
 	}
 	return null;
 }

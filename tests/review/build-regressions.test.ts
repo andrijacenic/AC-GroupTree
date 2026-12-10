@@ -7,6 +7,52 @@ import { knownBug } from "./known-bug";
 
 const tempDirs: string[] = [];
 const generatedArchives: string[] = [];
+const LEGACY_BLOCK =
+	"/* TabNest vertical tab strip */\n#tabbrowser-tabs { display: none; }\n";
+
+function createUserchromeProfile(css: string): string {
+	const profile = fs.mkdtempSync(
+		path.join(process.cwd(), ".tmp-userchrome-"),
+	);
+	tempDirs.push(profile);
+	fs.writeFileSync(path.join(profile, "prefs.js"), "", "utf8");
+	fs.mkdirSync(path.join(profile, "chrome"), { recursive: true });
+	fs.writeFileSync(
+		path.join(profile, "chrome", "userChrome.css"),
+		css,
+		"utf8",
+	);
+	return profile;
+}
+
+function runInstaller(profile: string) {
+	return spawnSync(
+		process.execPath,
+		["scripts/install-userchrome.mjs", "--profile", profile],
+		{ cwd: process.cwd(), encoding: "utf8" },
+	);
+}
+
+function readInstalledCss(profile: string): string {
+	return fs.readFileSync(
+		path.join(profile, "chrome", "userChrome.css"),
+		"utf8",
+	);
+}
+
+function backupFiles(profile: string): string[] {
+	return fs
+		.readdirSync(path.join(profile, "chrome"))
+		.filter((name) =>
+			name.startsWith("userChrome.css.acgrouptree-backup-"),
+		);
+}
+
+function currentBlockCount(css: string): number {
+	return (
+		css.match(/=== AC-GroupTree vertical tab strip START ===/g)?.length ?? 0
+	);
+}
 
 afterEach(() => {
 	for (const dir of tempDirs.splice(0)) {
@@ -94,6 +140,174 @@ describe("issue #6 harness and release regressions", () => {
 			expect(installed).toContain("--keep-me: 1");
 		},
 	);
+
+	knownBug(
+		"ME-19: a legacy block at the start preserves CSS that follows it",
+		() => {
+			const profile = createUserchromeProfile(
+				[
+					LEGACY_BLOCK,
+					"/* keep after */",
+					":root { --keep-after: 1; }",
+				].join("\n"),
+			);
+			const result = runInstaller(profile);
+
+			expect(result.status).toBe(0);
+			const installed = readInstalledCss(profile);
+			expect(installed).toContain("--keep-after: 1");
+			expect(installed).not.toContain(
+				"#tabbrowser-tabs { display: none; }",
+			);
+			expect(currentBlockCount(installed)).toBe(1);
+		},
+	);
+
+	knownBug(
+		"ME-19: a legacy block in the middle preserves CSS on both sides",
+		() => {
+			const profile = createUserchromeProfile(
+				[
+					":root { --keep-before: 1; }",
+					"",
+					LEGACY_BLOCK,
+					"/* keep after */",
+					":root { --keep-after: 1; }",
+				].join("\n"),
+			);
+			const result = runInstaller(profile);
+
+			expect(result.status).toBe(0);
+			const installed = readInstalledCss(profile);
+			expect(installed).toContain("--keep-before: 1");
+			expect(installed).toContain("--keep-after: 1");
+			expect(installed).not.toContain(
+				"#tabbrowser-tabs { display: none; }",
+			);
+		},
+	);
+
+	knownBug("ME-19: a legacy block at the end preserves CSS before it", () => {
+		const profile = createUserchromeProfile(
+			[":root { --keep-before: 1; }", "", LEGACY_BLOCK].join("\n"),
+		);
+		const result = runInstaller(profile);
+
+		expect(result.status).toBe(0);
+		const installed = readInstalledCss(profile);
+		expect(installed).toContain("--keep-before: 1");
+		expect(installed).not.toContain("#tabbrowser-tabs { display: none; }");
+		expect(currentBlockCount(installed)).toBe(1);
+	});
+
+	knownBug(
+		"ME-19: multiple legacy blocks are replaced without dropping custom CSS",
+		() => {
+			const profile = createUserchromeProfile(
+				[
+					LEGACY_BLOCK,
+					"/* between blocks */",
+					":root { --keep-between: 1; }",
+					"",
+					LEGACY_BLOCK,
+					"/* after blocks */",
+					":root { --keep-after: 1; }",
+				].join("\n"),
+			);
+			const result = runInstaller(profile);
+
+			expect(result.status).toBe(0);
+			const installed = readInstalledCss(profile);
+			expect(installed).toContain("--keep-between: 1");
+			expect(installed).toContain("--keep-after: 1");
+			expect(installed).not.toContain(
+				"#tabbrowser-tabs { display: none; }",
+			);
+			expect(currentBlockCount(installed)).toBe(1);
+		},
+	);
+
+	knownBug(
+		"ME-19: a file without a legacy marker is appended and backed up",
+		() => {
+			const original = ":root { --custom: 1; }\n";
+			const profile = createUserchromeProfile(original);
+			const result = runInstaller(profile);
+
+			expect(result.status).toBe(0);
+			const installed = readInstalledCss(profile);
+			expect(installed).toContain("--custom: 1");
+			expect(currentBlockCount(installed)).toBe(1);
+			const backups = backupFiles(profile);
+			expect(backups).toHaveLength(1);
+			expect(
+				fs.readFileSync(
+					path.join(profile, "chrome", backups[0]),
+					"utf8",
+				),
+			).toBe(original);
+		},
+	);
+
+	knownBug(
+		"ME-19: a legacy replacement writes a backup of the original CSS",
+		() => {
+			const original = [
+				LEGACY_BLOCK,
+				"/* keep after */",
+				":root { --keep-after: 1; }",
+			].join("\n");
+			const profile = createUserchromeProfile(original);
+			const result = runInstaller(profile);
+
+			expect(result.status).toBe(0);
+			const backups = backupFiles(profile);
+			expect(backups).toHaveLength(1);
+			expect(
+				fs.readFileSync(
+					path.join(profile, "chrome", backups[0]),
+					"utf8",
+				),
+			).toBe(original);
+		},
+	);
+
+	knownBug("ME-19: reinstalling a current block is idempotent", () => {
+		const profile = createUserchromeProfile(
+			[
+				LEGACY_BLOCK,
+				"/* keep after */",
+				":root { --keep-after: 1; }",
+			].join("\n"),
+		);
+		expect(runInstaller(profile).status).toBe(0);
+		const first = readInstalledCss(profile);
+		expect(backupFiles(profile)).toHaveLength(1);
+
+		expect(runInstaller(profile).status).toBe(0);
+		expect(readInstalledCss(profile)).toBe(first);
+		expect(backupFiles(profile)).toHaveLength(1);
+	});
+
+	knownBug("ME-19: replacing a current block preserves CSS after it", () => {
+		const profile = createUserchromeProfile(
+			[
+				"/* === AC-GroupTree vertical tab strip START === */",
+				":root { --old-block: 1; }",
+				"/* === AC-GroupTree vertical tab strip END === */",
+				"",
+				"/* keep after */",
+				":root { --keep-after: 1; }",
+			].join("\n"),
+		);
+		const result = runInstaller(profile);
+
+		expect(result.status).toBe(0);
+		const installed = readInstalledCss(profile);
+		expect(installed).not.toContain("--old-block: 1");
+		expect(installed).toContain("--keep-after: 1");
+		expect(currentBlockCount(installed)).toBe(1);
+	});
 
 	knownBug("ME-18: the source archive contains the root build inputs", () => {
 		const version = JSON.parse(
