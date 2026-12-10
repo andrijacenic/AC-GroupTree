@@ -4,7 +4,14 @@ import { getBrowserApi, type BrowserCommand } from "@/browser/api";
 import { normalizeSettings } from "@/core/settings";
 import { DEFAULT_SETTINGS, type Settings } from "@/core/types";
 import { clearSearchHistory } from "@/search/history";
-import type { CommandResponse } from "@/shared/messages";
+import type {
+	CommandResponse,
+	DataBackupInfo,
+	DataBackupsResult,
+	DataExportResult,
+	DataImportMode,
+	DataImportResult,
+} from "@/shared/messages";
 import { WarningIcon } from "@/sidebar/components/Icons";
 import hideNativeTabsCss from "../../userChrome/ac-grouptree.css?raw";
 import showNativeTabsCss from "../../userChrome/ac-grouptree-show-native-tabs.css?raw";
@@ -41,6 +48,9 @@ function OptionsApp() {
 	const [saving, setSaving] = createSignal(false);
 	const [chromeCssStatus, setChromeCssStatus] = createSignal("");
 	const [shortcuts, setShortcuts] = createSignal<BrowserCommand[]>([]);
+	const [importMode, setImportMode] = createSignal<DataImportMode>("merge");
+	const [backups, setBackups] = createSignal<DataBackupInfo[] | null>(null);
+	let importFileInput: HTMLInputElement | undefined;
 
 	async function loadSettings(): Promise<void> {
 		setLoadState("loading");
@@ -222,6 +232,103 @@ function OptionsApp() {
 		setChromeCssStatus(
 			"Downloaded the preference snippet. Add the line to user.js or enable it in about:config.",
 		);
+	}
+
+	async function exportData(): Promise<void> {
+		setStatus("");
+		try {
+			const response = await sendCommand("data:export");
+			if (!response.ok) {
+				setStatus(response.error);
+				return;
+			}
+			const data = response.data as DataExportResult;
+			downloadText(data.filename, data.json, "application/json");
+			setStatus(`${data.warning} Exported ${data.filename}.`);
+		} catch (error) {
+			setStatus(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	async function importData(): Promise<void> {
+		const file = importFileInput?.files?.[0];
+		if (!file) {
+			setStatus("Choose a JSON file to import.");
+			return;
+		}
+		const mode = importMode();
+		if (
+			mode === "replace" &&
+			!window.confirm(
+				"Replace all AC-GroupTree data with this file? Existing groups, tags, and settings will be lost.",
+			)
+		) {
+			return;
+		}
+		setStatus("");
+		try {
+			const text = await file.text();
+			const response = await sendCommand("data:import", {
+				data: text,
+				mode,
+				confirm: mode === "replace",
+			});
+			if (!response.ok) {
+				setStatus(response.error);
+				return;
+			}
+			const result = response.data as DataImportResult;
+			setStatus(
+				`Imported ${result.windows} window${result.windows === 1 ? "" : "s"} using ${result.mode} mode.`,
+			);
+			if (importFileInput) importFileInput.value = "";
+			if (mode === "replace") await loadSettings();
+		} catch (error) {
+			setStatus(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	async function clearData(): Promise<void> {
+		if (
+			!window.confirm(
+				"Delete all AC-GroupTree data, including groups, tags, history, and settings? This cannot be undone.",
+			)
+		) {
+			return;
+		}
+		setStatus("");
+		try {
+			const response = await sendCommand("data:clear", { confirm: true });
+			if (!response.ok) {
+				setStatus(response.error);
+				return;
+			}
+			setBackups(null);
+			setStatus("All AC-GroupTree data cleared.");
+			await loadSettings();
+		} catch (error) {
+			setStatus(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	async function listBackups(): Promise<void> {
+		setStatus("");
+		try {
+			const response = await sendCommand("data:listBackups");
+			if (!response.ok) {
+				setStatus(response.error);
+				return;
+			}
+			const result = response.data as DataBackupsResult;
+			setBackups(result.backups);
+			setStatus(
+				result.backups.length === 0
+					? "No local backups found."
+					: `${result.backups.length} local backup${result.backups.length === 1 ? "" : "s"} found.`,
+			);
+		} catch (error) {
+			setStatus(error instanceof Error ? error.message : String(error));
+		}
 	}
 
 	return (
@@ -807,6 +914,90 @@ function OptionsApp() {
 									updateSection("data", { autoBackup: value })
 								}
 							/>
+							<p class="hint">
+								Export files contain tab URLs and titles. Store
+								them securely.
+							</p>
+							<div class="card-actions">
+								<button
+									type="button"
+									class="secondary"
+									onClick={() => void exportData()}
+								>
+									Export data
+								</button>
+								<button
+									type="button"
+									class="secondary"
+									onClick={() => void listBackups()}
+								>
+									List backups
+								</button>
+								<button
+									type="button"
+									class="secondary"
+									onClick={() => void clearData()}
+								>
+									Clear all data
+								</button>
+							</div>
+							<label class="field">
+								<span>Import mode</span>
+								<select
+									value={importMode()}
+									onChange={(event) =>
+										setImportMode(
+											event.currentTarget
+												.value as DataImportMode,
+										)
+									}
+								>
+									<option value="merge">
+										Merge with existing data
+									</option>
+									<option value="replace">
+										Replace all data
+									</option>
+								</select>
+							</label>
+							<input
+								ref={(element) => {
+									importFileInput = element;
+								}}
+								type="file"
+								accept="application/json,.json"
+								aria-label="Import JSON file"
+							/>
+							<div class="card-actions">
+								<button
+									type="button"
+									onClick={() => void importData()}
+								>
+									Import data
+								</button>
+							</div>
+							<Show when={backups()}>
+								{(list) => (
+									<ul class="hint">
+										{list().map((backup) => (
+											<li>
+												{backup.kind === "automatic"
+													? "Automatic"
+													: "Recovery"}{" "}
+												backup from{" "}
+												{new Date(
+													backup.timestamp,
+												).toLocaleString()}{" "}
+												(
+												{Math.ceil(
+													backup.sizeBytes / 1024,
+												)}{" "}
+												KB)
+											</li>
+										))}
+									</ul>
+								)}
+							</Show>
 						</section>
 					</div>
 				)}

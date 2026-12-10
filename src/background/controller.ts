@@ -5,6 +5,7 @@ import {
 	type BrowserWindow,
 } from "@/browser/api";
 import { CommandError } from "@/core/errors";
+import { validateTree } from "@/core/invariants";
 import {
 	hydrateTreeFromNative,
 	reconcileTree,
@@ -23,6 +24,7 @@ import { normalizeSettings } from "@/core/settings";
 import {
 	addTagToNode,
 	deleteTag,
+	normalizeTags,
 	removeTagFromNode,
 	renameTag,
 } from "@/core/tags";
@@ -51,6 +53,7 @@ import type {
 	NodeId,
 	TabNode,
 	TagScope,
+	TreeNode,
 	WindowKey,
 	WindowTree,
 } from "@/core/types";
@@ -59,6 +62,10 @@ import {
 	isCommandMessage,
 	type CommandMessage,
 	type CommandResponse,
+	type DataBackupInfo,
+	type DataExportResult,
+	type DataImportMode,
+	type DataImportResult,
 	type PublicState,
 	type SearchCommandResult,
 	type StateUpdateMessage,
@@ -92,6 +99,11 @@ const AUTO_BACKUP_LIMIT = 3;
 const AUTO_BACKUP_SUFFIX = ".autoBackup.";
 const RECOVERY_BACKUP_LIMIT = 3;
 const RECOVERY_BACKUP_SUFFIX = ".backup.";
+const DATA_EXPORT_FORMAT = "acgrouptree-export";
+const DATA_EXPORT_VERSION = 1;
+const MAX_IMPORT_CHARS = 5_000_000;
+const DATA_EXPORT_WARNING =
+	"Export files contain tab URLs and titles. Store them securely.";
 const PERSIST_RETRY_BASE_MS = 1000;
 const PERSIST_RETRY_MAX_MS = 60 * 1000;
 const PERSIST_WARNING_THRESHOLD = 2;
@@ -122,6 +134,10 @@ interface PendingNewTabOpener {
 
 function asArgs(message: CommandMessage): Record<string, unknown> {
 	return message.args ?? {};
+}
+
+function backupSize(value: unknown): number {
+	return typeof value === "string" ? value.length : 0;
 }
 
 function requireString(args: Record<string, unknown>, key: string): string {
@@ -606,6 +622,14 @@ export class ACGroupTreeController {
 						}
 						return { ok: true };
 					}
+					case "data:export":
+						return await this.commandDataExport();
+					case "data:import":
+						return await this.commandDataImport(args);
+					case "data:clear":
+						return await this.commandDataClear(args);
+					case "data:listBackups":
+						return await this.commandDataListBackups();
 					case "options:open":
 						await this.api.runtime.openOptionsPage?.();
 						return { ok: true };
@@ -1214,6 +1238,252 @@ export class ACGroupTreeController {
 		const publicState = await this.buildPublicStateForKey(windowKey);
 		await this.broadcast(publicState);
 		return { ok: true, publicState };
+	}
+
+	private async commandDataExport(): Promise<CommandResponse> {
+		const state = JSON.parse(serializeState(this.state)) as AppState;
+		const exportedAt = new Date().toISOString();
+		const data: DataExportResult = {
+			format: DATA_EXPORT_FORMAT,
+			version: DATA_EXPORT_VERSION,
+			exportedAt,
+			filename: `acgrouptree-export-${exportedAt.slice(0, 10)}.json`,
+			warning: DATA_EXPORT_WARNING,
+			json: JSON.stringify({
+				format: DATA_EXPORT_FORMAT,
+				version: DATA_EXPORT_VERSION,
+				exportedAt,
+				state,
+			}),
+		};
+		return { ok: true, data };
+	}
+
+	private async commandDataImport(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		const mode: DataImportMode | null =
+			args.mode === "merge" || args.mode === "replace" ? args.mode : null;
+		if (!mode) {
+			throw new CommandError(
+				'Import mode must be "merge" or "replace"',
+				"invalid_import_mode",
+			);
+		}
+		if (mode === "replace" && args.confirm !== true) {
+			throw new CommandError(
+				"Replacing all data requires confirmation",
+				"confirmation_required",
+			);
+		}
+		const raw = args.data;
+		const text =
+			typeof raw === "string"
+				? raw
+				: raw && typeof raw === "object"
+					? JSON.stringify(raw)
+					: "";
+		if (!text.trim()) {
+			throw new CommandError("Import data is missing", "invalid_import");
+		}
+		if (text.length > MAX_IMPORT_CHARS) {
+			throw new CommandError(
+				`Import file is larger than ${MAX_IMPORT_CHARS} characters`,
+				"import_too_large",
+			);
+		}
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(text);
+		} catch {
+			throw new CommandError(
+				"Import file is not valid JSON",
+				"invalid_import",
+			);
+		}
+		let imported: AppState;
+		try {
+			imported = deserializeState(this.importStatePayload(parsed));
+		} catch (error) {
+			throw new CommandError(
+				`Import rejected: ${error instanceof Error ? error.message : String(error)}`,
+				"invalid_import",
+			);
+		}
+		imported = {
+			...imported,
+			windows: this.withoutPrivateWindows(imported.windows),
+		};
+		this.state =
+			mode === "replace"
+				? { ...imported, revision: this.state.revision + 1 }
+				: this.mergeImportedState(imported, this.state);
+		this.schedulePersist();
+		await this.broadcastAllWindows();
+		const data: DataImportResult = {
+			mode,
+			windows: Object.keys(imported.windows).length,
+		};
+		return { ok: true, data };
+	}
+
+	private async commandDataClear(
+		args: Record<string, unknown>,
+	): Promise<CommandResponse> {
+		if (args.confirm !== true) {
+			throw new CommandError(
+				"Clearing all data requires confirmation",
+				"confirmation_required",
+			);
+		}
+		this.state = {
+			...createInitialState(),
+			revision: this.state.revision + 1,
+		};
+		this.schedulePersist();
+		await this.broadcastAllWindows();
+		return { ok: true };
+	}
+
+	private async commandDataListBackups(): Promise<CommandResponse> {
+		const stored = await this.api.storage.local.get(null);
+		const backups: DataBackupInfo[] = [
+			...this.autoBackupKeys(stored).map((entry) => ({
+				key: entry.key,
+				kind: "automatic" as const,
+				timestamp: entry.timestamp,
+				sizeBytes: backupSize(stored[entry.key]),
+			})),
+			...this.recoveryBackupKeys(stored).map((entry) => ({
+				key: entry.key,
+				kind: "recovery" as const,
+				timestamp: entry.timestamp,
+				sizeBytes: backupSize(stored[entry.key]),
+			})),
+		].sort((left, right) => right.timestamp - left.timestamp);
+		return { ok: true, data: { backups: backups.slice(0, 50) } };
+	}
+
+	private importStatePayload(parsed: unknown): unknown {
+		if (
+			parsed &&
+			typeof parsed === "object" &&
+			!Array.isArray(parsed) &&
+			(parsed as { format?: unknown }).format === DATA_EXPORT_FORMAT
+		) {
+			const version = (parsed as { version?: unknown }).version;
+			if (typeof version !== "number" || version > DATA_EXPORT_VERSION) {
+				throw new CommandError(
+					`Export version ${String(version)} is not supported`,
+					"unsupported_import_version",
+				);
+			}
+			return (parsed as { state?: unknown }).state;
+		}
+		return parsed;
+	}
+
+	private withoutPrivateWindows(
+		windows: AppState["windows"],
+	): AppState["windows"] {
+		const publicWindows: AppState["windows"] = {};
+		for (const [windowKey, tree] of Object.entries(windows)) {
+			if (tree.isPrivate || windowKey.startsWith("private-")) continue;
+			publicWindows[windowKey] = tree;
+		}
+		return publicWindows;
+	}
+
+	private mergeImportedState(
+		imported: AppState,
+		current: AppState,
+	): AppState {
+		const windows = { ...current.windows };
+		for (const [windowKey, tree] of Object.entries(imported.windows)) {
+			if (tree.isPrivate || windowKey.startsWith("private-")) continue;
+			const existing = windows[windowKey];
+			if (!existing) {
+				windows[windowKey] = cloneWindowTree(tree);
+				continue;
+			}
+			const merged = this.mergeImportedTree(existing, tree);
+			if (merged) windows[windowKey] = merged;
+		}
+		const urlTags = { ...current.urlTags };
+		for (const [url, binding] of Object.entries(imported.urlTags)) {
+			const existing = urlTags[url];
+			urlTags[url] = existing
+				? {
+						tags: normalizeTags([
+							...existing.tags,
+							...binding.tags,
+						]),
+						updatedAt: Math.max(
+							existing.updatedAt,
+							binding.updatedAt,
+						),
+					}
+				: binding;
+		}
+		return {
+			...current,
+			revision: current.revision + 1,
+			windows,
+			urlTags,
+			tagRegistry: { ...imported.tagRegistry, ...current.tagRegistry },
+			tombstones: { ...imported.tombstones, ...current.tombstones },
+		};
+	}
+
+	private mergeImportedTree(
+		current: WindowTree,
+		imported: WindowTree,
+	): WindowTree | null {
+		const next = cloneWindowTree(current);
+		let pending = Object.values(imported.nodes)
+			.filter((node) => !next.nodes[node.id])
+			.map((node) => JSON.parse(JSON.stringify(node)) as TreeNode);
+		let changed = true;
+		while (pending.length > 0 && changed) {
+			changed = false;
+			const remaining: TreeNode[] = [];
+			for (const node of pending) {
+				if (node.parentId !== null && !next.nodes[node.parentId]) {
+					remaining.push(node);
+					continue;
+				}
+				if (
+					node.kind === "tab" &&
+					Object.values(next.nodes).some(
+						(existing) =>
+							isTab(existing) && existing.tabId === node.tabId,
+					)
+				) {
+					continue;
+				}
+				const copy = { ...node, windowKey: next.windowKey };
+				next.nodes[copy.id] = copy;
+				const parent = copy.parentId ? next.nodes[copy.parentId] : null;
+				if (parent && isGroup(parent)) {
+					if (!parent.children.includes(copy.id)) {
+						parent.children.push(copy.id);
+					}
+				} else {
+					next.root.push(copy.id);
+				}
+				changed = true;
+			}
+			pending = remaining;
+		}
+		return validateTree(next).length > 0 ? null : next;
+	}
+
+	private async broadcastAllWindows(): Promise<void> {
+		for (const [windowKey, tree] of Object.entries(this.state.windows)) {
+			await this.broadcast(
+				await this.buildPublicState(windowKey, tree.windowId),
+			);
+		}
 	}
 
 	private async syncAfterTreeChangeLocked(
