@@ -180,6 +180,7 @@ export class ACGroupTreeController {
 	private initialized = false;
 	private initPromise: Promise<void> | null = null;
 	private listenersRegistered = false;
+	private readonly startupWindowIds = new Set<number>();
 	private searchTabId: number | null = null;
 	private searchTabWindowId: number | null = null;
 	private searchOpenPromise: Promise<void> | null = null;
@@ -210,18 +211,37 @@ export class ACGroupTreeController {
 			windowTypes: ["normal"],
 		});
 		for (const window of windows) {
+			await this.ensureWindowKey(window);
 			await this.refreshWindow(window.id, {
 				broadcast: false,
 				persist: false,
 			});
 		}
+		const currentWindows = await this.api.windows.getAll({
+			windowTypes: ["normal"],
+		});
+		for (const window of currentWindows) {
+			await this.ensureWindowKey(window);
+		}
+		const liveWindowIds = new Set(
+			currentWindows.map((window) => window.id),
+		);
 		const activeKeys = new Set(this.windowKeys.values());
 		const windowsMap: AppState["windows"] = {};
 		for (const [key, tree] of Object.entries(this.state.windows)) {
-			if (activeKeys.has(key)) windowsMap[key] = tree;
+			if (
+				activeKeys.has(key) ||
+				liveWindowIds.has(tree.windowId) ||
+				this.busyWindows.has(tree.windowId) ||
+				this.pendingWindows.has(tree.windowId) ||
+				this.startupWindowIds.has(tree.windowId)
+			) {
+				windowsMap[key] = tree;
+			}
 		}
 		this.state = { ...this.state, windows: windowsMap };
 		await this.persistNow();
+		this.startupWindowIds.clear();
 		this.initialized = true;
 	}
 
@@ -1286,11 +1306,22 @@ export class ACGroupTreeController {
 
 	private removeWindow(windowId: number): void {
 		const key = this.windowKeys.get(windowId);
-		if (!key) return;
-		this.windowKeys.delete(windowId);
-		if (this.state.windows[key]) {
-			const windows = { ...this.state.windows };
-			delete windows[key];
+		const windows = { ...this.state.windows };
+		let changed = false;
+		if (key) {
+			this.windowKeys.delete(windowId);
+			if (windows[key]) {
+				delete windows[key];
+				changed = true;
+			}
+		}
+		for (const [candidateKey, tree] of Object.entries(windows)) {
+			if (tree.windowId === windowId) {
+				delete windows[candidateKey];
+				changed = true;
+			}
+		}
+		if (changed) {
 			this.state = { ...this.state, windows };
 			this.schedulePersist();
 		}
@@ -1298,10 +1329,12 @@ export class ACGroupTreeController {
 
 	private readonly handleWindowCreated = (window: BrowserWindow): void => {
 		if (window.type !== "normal") return;
+		if (!this.initialized) this.startupWindowIds.add(window.id);
 		this.scheduleRefresh(window.id);
 	};
 
 	private readonly handleWindowRemoved = (windowId: number): void => {
+		this.startupWindowIds.delete(windowId);
 		this.removeWindow(windowId);
 	};
 

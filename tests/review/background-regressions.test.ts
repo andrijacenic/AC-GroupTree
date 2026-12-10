@@ -73,11 +73,96 @@ function failStorageGets(
 	const originalGet = api.storage.local.get.bind(api.storage.local);
 	let attempts = 0;
 	api.storage.local.get = async (keys) => {
+		if (!isStateStorageGet(keys)) return originalGet(keys);
 		attempts += 1;
 		if (attempts <= failures) throw new Error(message);
 		return originalGet(keys);
 	};
 	return () => attempts;
+}
+
+function isStateStorageGet(keys: unknown): boolean {
+	const key = "acgrouptree.state.v1";
+	if (typeof keys === "string") return keys === key;
+	if (Array.isArray(keys)) return keys.includes(key);
+	return typeof keys === "object" && keys !== null && key in keys;
+}
+
+function makeGate(): {
+	promise: Promise<void>;
+	release: () => void;
+	started: Promise<void>;
+	signal: () => void;
+} {
+	let release!: () => void;
+	const promise = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let signal!: () => void;
+	const started = new Promise<void>((resolve) => {
+		signal = resolve;
+	});
+	return { promise, release, started, signal };
+}
+
+function gateStorage(api: FakeBrowser): {
+	wait: Promise<void>;
+	release: () => void;
+} {
+	const gate = makeGate();
+	const original = api.storage.local.get.bind(api.storage.local);
+	let calls = 0;
+	api.storage.local.get = async (keys) => {
+		calls += 1;
+		if (calls === 1) {
+			gate.signal();
+			await gate.promise;
+		}
+		return original(keys);
+	};
+	return { wait: gate.started, release: gate.release };
+}
+
+function gateWindowGets(
+	api: FakeBrowser,
+	onlyWindowId?: number,
+): {
+	release: () => void;
+	calls: () => number;
+	waitForCalls: (count: number) => Promise<void>;
+} {
+	const gate = makeGate();
+	const original = api.windows.get.bind(api.windows);
+	let calls = 0;
+	const waiters: Array<{ count: number; resolve: () => void }> = [];
+	const releaseWaiters = (): void => {
+		for (const waiter of [...waiters]) {
+			if (calls >= waiter.count) {
+				waiters.splice(waiters.indexOf(waiter), 1);
+				waiter.resolve();
+			}
+		}
+	};
+	api.windows.get = async (windowId) => {
+		if (onlyWindowId !== undefined && windowId !== onlyWindowId) {
+			return original(windowId);
+		}
+		calls += 1;
+		gate.signal();
+		releaseWaiters();
+		await gate.promise;
+		return original(windowId);
+	};
+	return {
+		release: gate.release,
+		calls: () => calls,
+		waitForCalls: async (count) => {
+			if (calls >= count) return;
+			await new Promise<void>((resolve) => {
+				waiters.push({ count, resolve });
+			});
+		},
+	};
 }
 
 const controllers: ACGroupTreeController[] = [];
@@ -330,6 +415,449 @@ describe("issue #6 background regressions", () => {
 		expect(restoredTab?.tags).toContain("docs");
 	});
 
+	it("HI-1: a window focus event during initialization keeps the persisted tree", async () => {
+		const { api } = makeWindowFixture();
+		let controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const before = await publicState(controller);
+		const tree = before.state.windows[before.windowKey];
+		const node = Object.values(tree.nodes).find(isTab);
+		if (!node) throw new Error("missing tab node");
+		await command(controller, "tag:add", {
+			windowKey: before.windowKey,
+			nodeId: node.id,
+			tag: "docs",
+		});
+		await controller.shutdown();
+
+		const storage = gateStorage(api);
+		const windowGets = gateWindowGets(api);
+		controller = controllerFor(api);
+		controllers.push(controller);
+		const initialization = controller.initialize();
+		await storage.wait;
+		api.windows.onFocusChanged.emit(1);
+		await windowGets.waitForCalls(1);
+		storage.release();
+		await initialization;
+		windowGets.release();
+
+		await vi.waitFor(() => {
+			const restored = controller.getState().windows[before.windowKey];
+			const tab = Object.values(restored.nodes).find(isTab);
+			expect(tab?.tags).toContain("docs");
+		});
+	});
+
+	it("HI-1: events for multiple windows during initialization keep both trees", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		const tab1 = api.addTab({
+			windowId: 1,
+			title: "One",
+			url: "https://one.example/",
+		});
+		api.addWindow({ id: 2 });
+		const tab2 = api.addTab({
+			windowId: 2,
+			title: "Two",
+			url: "https://two.example/",
+		});
+		let controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const first = await publicState(controller, 1);
+		const second = await publicState(controller, 2);
+		for (const [state, nativeTab, tag] of [
+			[first, tab1, "first"],
+			[second, tab2, "second"],
+		] as const) {
+			const tree = state.state.windows[state.windowKey];
+			const node = findTabByTabId(tree, nativeTab.id);
+			if (!node) throw new Error("missing tab node");
+			const response = await command(controller, "tag:add", {
+				windowKey: state.windowKey,
+				nodeId: node.id,
+				tag,
+			});
+			expect(response.ok).toBe(true);
+		}
+		await controller.shutdown();
+
+		const storage = gateStorage(api);
+		const windowGets = gateWindowGets(api);
+		controller = controllerFor(api);
+		controllers.push(controller);
+		const initialization = controller.initialize();
+		await storage.wait;
+		api.tabs.onUpdated.emit(tab1.id, { title: "race" }, {
+			windowId: 1,
+		} as never);
+		api.tabs.onUpdated.emit(tab2.id, { title: "race" }, {
+			windowId: 2,
+		} as never);
+		await windowGets.waitForCalls(2);
+		storage.release();
+		await initialization;
+		windowGets.release();
+
+		await vi.waitFor(() => {
+			const state = controller.getState();
+			const restoredFirst = Object.values(
+				state.windows[first.windowKey].nodes,
+			).find(isTab);
+			const restoredSecond = Object.values(
+				state.windows[second.windowKey].nodes,
+			).find(isTab);
+			expect(restoredFirst?.tags).toContain("first");
+			expect(restoredSecond?.tags).toContain("second");
+		});
+	});
+
+	it("HI-1: a virtual group and tab tags survive an initialization race", async () => {
+		const { api, tab } = makeWindowFixture();
+		let controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const before = await publicState(controller);
+		const tree = before.state.windows[before.windowKey];
+		const node = findTabByTabId(tree, tab.id);
+		if (!node) throw new Error("missing tab node");
+		await command(controller, "tag:add", {
+			windowKey: before.windowKey,
+			nodeId: node.id,
+			tag: "docs",
+		});
+		const created = await command(controller, "group:create", {
+			windowKey: before.windowKey,
+			parentId: null,
+			title: "Virtual",
+		});
+		if (!created.ok || !created.data) {
+			throw new Error(created.ok ? "missing group id" : created.error);
+		}
+		const groupId = (created.data as { groupId: string }).groupId;
+		await command(controller, "node:moveToParent", {
+			windowKey: before.windowKey,
+			nodeId: node.id,
+			parentId: groupId,
+		});
+		await controller.shutdown();
+
+		const storage = gateStorage(api);
+		const windowGets = gateWindowGets(api);
+		controller = controllerFor(api);
+		controllers.push(controller);
+		const initialization = controller.initialize();
+		await storage.wait;
+		api.tabs.onUpdated.emit(tab.id, { title: "race" }, {
+			windowId: 1,
+		} as never);
+		await windowGets.waitForCalls(1);
+		storage.release();
+		await initialization;
+		windowGets.release();
+
+		await vi.waitFor(() => {
+			const restored = controller.getState().windows[before.windowKey];
+			const group = Object.values(restored.nodes).find(
+				(candidate) =>
+					candidate.kind === "group" && candidate.title === "Virtual",
+			);
+			const restoredTab = Object.values(restored.nodes).find(isTab);
+			expect(group).toBeDefined();
+			expect(restoredTab?.parentId).toBe(group?.id);
+			expect(restoredTab?.tags).toContain("docs");
+		});
+	});
+
+	it("HI-1: a refresh queued during initialization is applied after startup", async () => {
+		const { api } = makeWindowFixture();
+		let controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const before = await publicState(controller);
+		const tree = before.state.windows[before.windowKey];
+		const node = Object.values(tree.nodes).find(isTab);
+		if (!node) throw new Error("missing tab node");
+		await command(controller, "tag:add", {
+			windowKey: before.windowKey,
+			nodeId: node.id,
+			tag: "docs",
+		});
+		await controller.shutdown();
+
+		const persisted: string[] = [];
+		const originalSet = api.storage.local.set.bind(api.storage.local);
+		api.storage.local.set = async (items) => {
+			const raw = items["acgrouptree.state.v1"];
+			if (typeof raw === "string") persisted.push(raw);
+			return originalSet(items);
+		};
+
+		const storage = gateStorage(api);
+		const windowGets = gateWindowGets(api);
+		controller = controllerFor(api);
+		controllers.push(controller);
+		const initialization = controller.initialize();
+		await storage.wait;
+		api.tabs.onUpdated.emit(1, { title: "race" }, {
+			windowId: 1,
+		} as never);
+		await windowGets.waitForCalls(1);
+		storage.release();
+		await initialization;
+
+		expect(persisted.some((value) => value.includes("docs"))).toBe(true);
+		windowGets.release();
+		await vi.waitFor(() => {
+			expect(windowGets.calls()).toBeGreaterThan(1);
+			const restored = controller.getState().windows[before.windowKey];
+			const restoredTab = Object.values(restored.nodes).find(isTab);
+			expect(restoredTab?.tags).toContain("docs");
+		});
+	});
+
+	it("HI-1: a window created after windows.getAll keeps its persisted tree", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		const firstTab = api.addTab({
+			windowId: 1,
+			title: "First",
+			url: "https://first.example/",
+		});
+		api.addWindow({ id: 2 });
+		const secondTab = api.addTab({
+			windowId: 2,
+			title: "Second",
+			url: "https://second.example/",
+		});
+		let controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const first = await publicState(controller, 1);
+		const second = await publicState(controller, 2);
+		for (const [state, nativeTab, tag] of [
+			[first, firstTab, "one"],
+			[second, secondTab, "two"],
+		] as const) {
+			const tree = state.state.windows[state.windowKey];
+			const node = findTabByTabId(tree, nativeTab.id);
+			if (!node) throw new Error("missing tab node");
+			expect(
+				(
+					await command(controller, "tag:add", {
+						windowKey: state.windowKey,
+						nodeId: node.id,
+						tag,
+					})
+				).ok,
+			).toBe(true);
+		}
+		await controller.shutdown();
+
+		api.removeWindow(2);
+		const originalGetAll = api.windows.getAll.bind(api.windows);
+		api.windows.getAll = async () =>
+			(await originalGetAll()).filter((window) => window.id !== 2);
+
+		const storage = gateStorage(api);
+		const windowGets = gateWindowGets(api, 2);
+		controller = controllerFor(api);
+		controllers.push(controller);
+		const initialization = controller.initialize();
+		try {
+			await storage.wait;
+			api.addWindow({ id: 2 });
+			await windowGets.waitForCalls(1);
+			storage.release();
+			await initialization;
+
+			const restored = controller.getState().windows[second.windowKey];
+			if (!restored) throw new Error("persisted window tree was dropped");
+			const restoredTab = Object.values(restored.nodes).find(isTab);
+			expect(restoredTab?.tags).toContain("two");
+		} finally {
+			windowGets.release();
+		}
+	});
+
+	it("HI-1: a window scheduled during the getAll snapshot keeps its persisted tree", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		api.addTab({
+			windowId: 1,
+			title: "First",
+			url: "https://first.example/",
+		});
+		api.addWindow({ id: 2 });
+		const secondTab = api.addTab({
+			windowId: 2,
+			title: "Second",
+			url: "https://second.example/",
+		});
+		let controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const second = await publicState(controller, 2);
+		const secondTree = second.state.windows[second.windowKey];
+		const secondNode = findTabByTabId(secondTree, secondTab.id);
+		if (!secondNode) throw new Error("missing tab node");
+		expect(
+			(
+				await command(controller, "tag:add", {
+					windowKey: second.windowKey,
+					nodeId: secondNode.id,
+					tag: "two",
+				})
+			).ok,
+		).toBe(true);
+		await controller.shutdown();
+
+		api.removeWindow(2);
+		const originalGetAll = api.windows.getAll.bind(api.windows);
+		let created = false;
+		api.windows.getAll = async () => {
+			if (!created) {
+				created = true;
+				api.addWindow({ id: 2 });
+			}
+			return (await originalGetAll()).filter((window) => window.id !== 2);
+		};
+
+		const storage = gateStorage(api);
+		const windowGets = gateWindowGets(api, 2);
+		controller = controllerFor(api);
+		controllers.push(controller);
+		const initialization = controller.initialize();
+		try {
+			await storage.wait;
+			storage.release();
+			await initialization;
+
+			const restored = controller.getState().windows[second.windowKey];
+			if (!restored) throw new Error("persisted window tree was dropped");
+			const restoredTab = Object.values(restored.nodes).find(isTab);
+			expect(restoredTab?.tags).toContain("two");
+		} finally {
+			windowGets.release();
+		}
+	});
+
+	it("HI-1: a persisted window created and closed during startup is removed", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		api.addTab({
+			windowId: 1,
+			title: "First",
+			url: "https://first.example/",
+		});
+		api.addWindow({ id: 2 });
+		const secondTab = api.addTab({
+			windowId: 2,
+			title: "Second",
+			url: "https://second.example/",
+		});
+		let controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const second = await publicState(controller, 2);
+		const secondTree = second.state.windows[second.windowKey];
+		const secondNode = findTabByTabId(secondTree, secondTab.id);
+		if (!secondNode) throw new Error("missing tab node");
+		expect(
+			(
+				await command(controller, "tag:add", {
+					windowKey: second.windowKey,
+					nodeId: secondNode.id,
+					tag: "two",
+				})
+			).ok,
+		).toBe(true);
+		await controller.shutdown();
+
+		api.removeWindow(2);
+		const originalGetAll = api.windows.getAll.bind(api.windows);
+		let getAllCalls = 0;
+		api.windows.getAll = async () => {
+			getAllCalls += 1;
+			if (getAllCalls === 1) {
+				api.addWindow({ id: 2 });
+			}
+			if (getAllCalls === 2) {
+				api.removeWindow(2);
+			}
+			return (await originalGetAll()).filter((window) => window.id !== 2);
+		};
+
+		const storage = gateStorage(api);
+		controller = controllerFor(api);
+		controllers.push(controller);
+		const initialization = controller.initialize();
+		await storage.wait;
+		storage.release();
+		await initialization;
+
+		expect(controller.getState().windows[second.windowKey]).toBeUndefined();
+		const stored = await api.storage.local.get("acgrouptree.state.v1");
+		const saved = JSON.parse(String(stored["acgrouptree.state.v1"])) as {
+			windows: Record<string, { windowId: number }>;
+		};
+		expect(
+			Object.values(saved.windows).some((tree) => tree.windowId === 2),
+		).toBe(false);
+	});
+
+	it("HI-1: initialization registers each listener once", async () => {
+		const { api } = makeWindowFixture();
+		let tabListenerAdds = 0;
+		const originalTabAdd = api.tabs.onUpdated.addListener.bind(
+			api.tabs.onUpdated,
+		);
+		api.tabs.onUpdated.addListener = (listener) => {
+			tabListenerAdds += 1;
+			originalTabAdd(listener);
+		};
+		let windowListenerAdds = 0;
+		const originalWindowAdd = api.windows.onCreated.addListener.bind(
+			api.windows.onCreated,
+		);
+		api.windows.onCreated.addListener = (listener) => {
+			windowListenerAdds += 1;
+			originalWindowAdd(listener);
+		};
+		const controller = controllerFor(api);
+		controllers.push(controller);
+
+		await Promise.all([controller.initialize(), controller.initialize()]);
+		await controller.initialize();
+
+		expect(tabListenerAdds).toBe(1);
+		expect(windowListenerAdds).toBe(1);
+	});
+
+	it("HI-1: listeners stay active after initialization", async () => {
+		const { api, tab } = makeWindowFixture();
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+
+		let windowGets = 0;
+		const originalGet = api.windows.get.bind(api.windows);
+		api.windows.get = async (windowId) => {
+			windowGets += 1;
+			return originalGet(windowId);
+		};
+		api.tabs.onUpdated.emit(tab.id, { title: "after startup" }, {
+			windowId: 1,
+		} as never);
+
+		await vi.waitFor(() => {
+			expect(windowGets).toBeGreaterThan(0);
+		});
+	});
+
 	it("HI-3: a failed initialize is retried by the next command", async () => {
 		const { api } = makeWindowFixture();
 		const originalGet = api.storage.local.get.bind(api.storage.local);
@@ -377,6 +905,7 @@ describe("issue #6 background regressions", () => {
 			release = resolve;
 		});
 		api.storage.local.get = async (keys) => {
+			if (!isStateStorageGet(keys)) return originalGet(keys);
 			storageCalls += 1;
 			if (storageCalls === 1) {
 				started();
