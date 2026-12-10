@@ -2374,6 +2374,8 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
             boxDisplay: boxAfter
               ? getComputedStyle(boxAfter).display
               : null,
+            currentID: window.SidebarController.currentID,
+            checked: boxAfter?.getAttribute("checked") ?? null,
             toolbarVisibility: toolbar
               ? getComputedStyle(toolbar).visibility
               : null,
@@ -2388,6 +2390,9 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 			Math.round(result.checks.verticalTabs.resized.boxWidth) >= 280 &&
 				result.checks.verticalTabs.resized.widthAttr !== null &&
 				result.checks.verticalTabs.horizontal.boxDisplay === "none" &&
+				result.checks.verticalTabs.horizontal.currentID ===
+					EXT_COMMAND &&
+				result.checks.verticalTabs.horizontal.checked === "true" &&
 				result.checks.verticalTabs.horizontal.toolbarVisibility !==
 					"collapse" &&
 				result.checks.verticalTabs.horizontal.toolbarHeight > 0,
