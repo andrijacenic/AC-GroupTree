@@ -72,6 +72,12 @@ function cloneWindow(window: BrowserWindow): BrowserWindow {
 	return { ...window };
 }
 
+function resolveMoveIndex(index: number, length: number): number {
+	if (index === -1) return length;
+	if (index < -1) throw new Error("Index must be -1 or greater");
+	return Math.min(index, length);
+}
+
 export class FakeBrowser implements BrowserApi {
 	private readonly windowsById = new Map<number, BrowserWindow>();
 	private readonly tabsById = new Map<number, BrowserTab>();
@@ -215,9 +221,9 @@ export class FakeBrowser implements BrowserApi {
 				.map((id) => this.requireTab(id))
 				.sort((a, b) => a.index - b.index);
 			const remaining = inWindow.filter((tab) => !ids.includes(tab.id));
-			const index = Math.max(
-				0,
-				Math.min(moveProperties.index, remaining.length),
+			const index = resolveMoveIndex(
+				moveProperties.index,
+				remaining.length,
 			);
 			remaining.splice(index, 0, ...moving);
 			this.reindexWindow(windowId, remaining);
@@ -401,7 +407,7 @@ export class FakeBrowser implements BrowserApi {
 			const inWindow = this.tabsInWindow(windowId);
 			const moving = inWindow.filter((tab) => tab.groupId === groupId);
 			const remaining = inWindow.filter((tab) => tab.groupId !== groupId);
-			const index = Math.max(0, Math.min(props.index, remaining.length));
+			const index = resolveMoveIndex(props.index, remaining.length);
 			remaining.splice(index, 0, ...moving);
 			this.reindexWindow(windowId, remaining);
 			for (const tab of moving) {
