@@ -540,8 +540,31 @@ export function createSidebarStore(api: SidebarApi) {
 		setError(null);
 	}
 
+	function selectDetailsFallback(): void {
+		const current = tree();
+		if (!current) return;
+		const activeId = activeTabId();
+		const activeTab =
+			activeId === null ? undefined : findTabByTabId(current, activeId);
+		const visibleRows = rows();
+		const visibleActive = activeTab
+			? visibleRows.find((row) => row.node.id === activeTab.id)
+			: undefined;
+		const target = visibleActive?.node ?? visibleRows[0]?.node;
+		if (target) setSelectedId(target.id);
+	}
+
 	function toggleDetails(): void {
-		setDetailsOpen((current) => !current);
+		if (detailsOpen() && selectedNode()) {
+			setDetailsOpen(false);
+			return;
+		}
+		if (!selectedNode()) selectDetailsFallback();
+		if (!selectedNode()) {
+			setDetailsOpen(false);
+			return;
+		}
+		setDetailsOpen(true);
 	}
 
 	function clearPendingRename(): void {

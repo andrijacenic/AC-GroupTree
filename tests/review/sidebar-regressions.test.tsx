@@ -116,16 +116,18 @@ function visibleThenCollapsedFixture(): {
 	};
 }
 
-function twoTabFixture(): PublicState {
+function twoTabFixture(activeTabId = 1): PublicState {
 	let tree = withTab(emptyTree("w1", 1), {
 		id: "t0",
 		tabId: 1,
-		title: "First",
+		title: "First tab",
+		url: "https://first.example",
 	}).tree;
 	tree = withTab(tree, {
 		id: "t1",
 		tabId: 2,
-		title: "Last",
+		title: "Second tab",
+		url: "https://second.example",
 	}).tree;
 	const state = createInitialState();
 	state.windows.w1 = tree;
@@ -133,7 +135,7 @@ function twoTabFixture(): PublicState {
 		state,
 		windowKey: "w1",
 		windowId: 1,
-		activeTabId: 1,
+		activeTabId,
 	};
 }
 
@@ -216,6 +218,28 @@ function trackScroll(element: HTMLElement): ReturnType<typeof vi.fn> {
 		value: spy,
 	});
 	return spy;
+}
+
+function rowFor(nodeId: string): HTMLElement {
+	const row = document.getElementById(`tn-node-${nodeId}`);
+	if (!row) throw new Error(`missing row ${nodeId}`);
+	return row;
+}
+
+function detailsToggle(): HTMLElement {
+	return screen.getByLabelText("Toggle tab details");
+}
+
+function detailsPanel(): HTMLElement | null {
+	return screen.queryByLabelText("Selection details");
+}
+
+async function renderApp(initial: PublicState, rowCount: number) {
+	installSidebarBrowser(initial);
+	render(() => <App />);
+	await vi.waitFor(() =>
+		expect(document.querySelectorAll(".tn-row").length).toBe(rowCount),
+	);
 }
 
 describe("issue #6 sidebar regressions", () => {
@@ -1136,6 +1160,136 @@ describe("issue #6 sidebar regressions", () => {
 
 				expect(store.detailsOpen()).toBe(true);
 				expect(store.selectedNode()).toBeDefined();
+			} finally {
+				cleanup();
+			}
+		},
+	);
+
+	knownBug(
+		"ME-7: reopening details after closing selects the active tab",
+		async () => {
+			await renderApp(twoTabFixture(2), 2);
+
+			fireEvent.click(rowFor("t1"));
+			fireEvent.click(detailsToggle());
+			expect(detailsPanel()?.textContent).toContain("second.example");
+			expect(detailsToggle().getAttribute("aria-pressed")).toBe("true");
+
+			fireEvent.click(screen.getByLabelText("Close details"));
+			expect(detailsPanel()).toBeNull();
+			expect(detailsToggle().getAttribute("aria-pressed")).toBe("false");
+			expect(rowFor("t1").className).not.toContain("tn-selected");
+
+			fireEvent.click(detailsToggle());
+			expect(detailsPanel()?.textContent).toContain("second.example");
+			expect(detailsToggle().getAttribute("aria-pressed")).toBe("true");
+			expect(rowFor("t1").className).toContain("tn-selected");
+		},
+	);
+
+	knownBug(
+		"ME-7: reopening details on an empty tree does not open an empty panel",
+		async () => {
+			await renderApp(emptyWindowFixture(), 0);
+			await vi.waitFor(() =>
+				expect(
+					document.querySelector(".tn-status-counts")?.textContent,
+				).toContain("0 tabs"),
+			);
+
+			fireEvent.click(detailsToggle());
+
+			expect(detailsToggle().getAttribute("aria-pressed")).toBe("false");
+			expect(detailsPanel()).toBeNull();
+		},
+	);
+
+	knownBug("ME-7: opening details keeps an existing selection", async () => {
+		await renderApp(twoTabFixture(1), 2);
+
+		fireEvent.click(rowFor("t0"));
+		fireEvent.click(detailsToggle());
+
+		expect(detailsPanel()?.textContent).toContain("first.example");
+		expect(rowFor("t0").className).toContain("tn-selected");
+	});
+
+	knownBug(
+		"ME-7: selecting another row updates the reopened panel",
+		async () => {
+			await renderApp(twoTabFixture(1), 2);
+
+			fireEvent.click(rowFor("t0"));
+			fireEvent.click(detailsToggle());
+			expect(detailsPanel()?.textContent).toContain("first.example");
+
+			fireEvent.click(screen.getByLabelText("Close details"));
+			expect(detailsPanel()).toBeNull();
+
+			fireEvent.click(rowFor("t1"));
+			expect(detailsPanel()).toBeNull();
+
+			fireEvent.click(detailsToggle());
+			expect(detailsPanel()?.textContent).toContain("second.example");
+			expect(rowFor("t1").className).toContain("tn-selected");
+		},
+	);
+
+	knownBug(
+		"ME-7: Escape and the close button close details the same way",
+		async () => {
+			await renderApp(twoTabFixture(1), 2);
+
+			fireEvent.click(rowFor("t0"));
+			fireEvent.click(detailsToggle());
+			expect(detailsPanel()).not.toBeNull();
+
+			fireEvent.keyDown(rowFor("t0"), { key: "Escape" });
+			expect(detailsPanel()).toBeNull();
+			expect(detailsToggle().getAttribute("aria-pressed")).toBe("false");
+			expect(rowFor("t0").className).not.toContain("tn-selected");
+
+			fireEvent.click(detailsToggle());
+			expect(detailsPanel()?.textContent).toContain("first.example");
+			expect(rowFor("t0").className).toContain("tn-selected");
+
+			fireEvent.click(screen.getByLabelText("Close details"));
+			expect(detailsPanel()).toBeNull();
+			expect(detailsToggle().getAttribute("aria-pressed")).toBe("false");
+
+			fireEvent.click(detailsToggle());
+			expect(detailsPanel()?.textContent).toContain("first.example");
+		},
+	);
+
+	knownBug(
+		"ME-7: toggle after the selected node disappears shows a remaining node",
+		async () => {
+			const initial = twoTabFixture(1);
+			const { store, emitState, cleanup } = createTestStore(initial);
+			try {
+				await vi.waitFor(() => expect(store.tree()).not.toBeNull());
+				store.select("t0");
+				store.toggleDetails();
+				expect(store.detailsOpen()).toBe(true);
+
+				const nextState = cloneState(initial.state);
+				nextState.windows.w1 = withTab(emptyTree("w1", 1), {
+					id: "t1",
+					tabId: 2,
+					title: "Second tab",
+					url: "https://second.example",
+				}).tree;
+				emitState({ ...initial, state: nextState });
+				await vi.waitFor(() =>
+					expect(store.selectedNode()).toBeUndefined(),
+				);
+
+				store.toggleDetails();
+
+				expect(store.detailsOpen()).toBe(true);
+				expect(store.selectedNode()?.id).toBe("t1");
 			} finally {
 				cleanup();
 			}
