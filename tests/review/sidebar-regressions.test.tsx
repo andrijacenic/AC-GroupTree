@@ -116,6 +116,108 @@ function visibleThenCollapsedFixture(): {
 	};
 }
 
+function twoTabFixture(): PublicState {
+	let tree = withTab(emptyTree("w1", 1), {
+		id: "t0",
+		tabId: 1,
+		title: "First",
+	}).tree;
+	tree = withTab(tree, {
+		id: "t1",
+		tabId: 2,
+		title: "Last",
+	}).tree;
+	const state = createInitialState();
+	state.windows.w1 = tree;
+	return {
+		state,
+		windowKey: "w1",
+		windowId: 1,
+		activeTabId: 1,
+	};
+}
+
+function collapsedGroupFixture(): PublicState {
+	let tree = withTab(emptyTree("w1", 1), {
+		id: "t0",
+		tabId: 1,
+		title: "Visible",
+	}).tree;
+	const grouped = withGroup(tree, {
+		id: "g1",
+		title: "Collapsed",
+		collapsed: true,
+	});
+	tree = withTab(grouped.tree, {
+		id: "t1",
+		tabId: 2,
+		title: "Hidden",
+		parentId: "g1",
+	}).tree;
+	const state = createInitialState();
+	state.windows.w1 = tree;
+	return {
+		state,
+		windowKey: "w1",
+		windowId: 1,
+		activeTabId: 1,
+	};
+}
+
+function emptyWindowFixture(): PublicState {
+	const state = createInitialState();
+	state.windows.w1 = emptyTree("w1", 1);
+	return {
+		state,
+		windowKey: "w1",
+		windowId: 1,
+		activeTabId: null,
+	};
+}
+
+function installSidebarBrowser(publicState: PublicState): void {
+	Object.assign(globalThis, {
+		browser: {
+			runtime: {
+				sendMessage: async () => ({ ok: true, publicState }),
+				onMessage: {
+					addListener: () => undefined,
+					removeListener: () => undefined,
+				},
+			},
+			windows: {
+				getCurrent: async () => ({ id: publicState.windowId }),
+			},
+			sidebarAction: {
+				close: async () => undefined,
+			},
+		},
+	});
+}
+
+async function renderSidebar(
+	publicState: PublicState,
+	expectedRows: number,
+): Promise<HTMLElement> {
+	installSidebarBrowser(publicState);
+	render(() => <App />);
+	await vi.waitFor(() =>
+		expect(document.querySelectorAll(".tn-row")).toHaveLength(expectedRows),
+	);
+	const app = document.querySelector<HTMLElement>(".tn-app");
+	if (!app) throw new Error("missing app");
+	return app;
+}
+
+function trackScroll(element: HTMLElement): ReturnType<typeof vi.fn> {
+	const spy = vi.fn();
+	Object.defineProperty(element, "scrollIntoView", {
+		configurable: true,
+		value: spy,
+	});
+	return spy;
+}
+
 describe("issue #6 sidebar regressions", () => {
 	knownBug(
 		"CR-2: a sidebar ignores broadcasts for another normal window",
@@ -1071,55 +1173,181 @@ describe("issue #6 sidebar regressions", () => {
 		},
 	);
 
-	knownBug("ME-4: End selects and focuses the last visible row", async () => {
-		let tree = withTab(emptyTree("w1", 1), {
-			id: "t0",
-			tabId: 1,
-			title: "First",
-		}).tree;
-		tree = withTab(tree, {
-			id: "t1",
-			tabId: 2,
-			title: "Last",
-		}).tree;
-		const state = createInitialState();
-		state.windows.w1 = tree;
-		const publicState: PublicState = {
-			state,
-			windowKey: "w1",
-			windowId: 1,
-			activeTabId: 1,
-		};
-		Object.assign(globalThis, {
-			browser: {
-				runtime: {
-					sendMessage: async () => ({ ok: true, publicState }),
-					onMessage: {
-						addListener: () => undefined,
-						removeListener: () => undefined,
-					},
-				},
-				windows: {
-					getCurrent: async () => ({ id: 1 }),
-				},
-				sidebarAction: {
-					close: async () => undefined,
-				},
-			},
-		});
+	knownBug(
+		"ME-4: End selects, scrolls, and focuses the last visible row",
+		async () => {
+			const app = await renderSidebar(twoTabFixture(), 2);
+			const last = document.getElementById("tn-node-t1");
+			if (!last) throw new Error("missing last row");
+			const scroll = trackScroll(last);
+			app.focus();
 
-		render(() => <App />);
-		await vi.waitFor(() => {
-			expect(document.querySelectorAll(".tn-row")).toHaveLength(2);
-		});
-		const app = document.querySelector<HTMLElement>(".tn-app");
-		if (!app) throw new Error("missing app");
+			fireEvent.keyDown(app, { key: "End" });
+
+			await vi.waitFor(() => expect(document.activeElement).toBe(last));
+			expect(last.getAttribute("aria-selected")).toBe("true");
+			expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+		},
+	);
+
+	knownBug(
+		"ME-4: Home selects, scrolls, and focuses the first visible row",
+		async () => {
+			const app = await renderSidebar(twoTabFixture(), 2);
+			const first = document.getElementById("tn-node-t0");
+			if (!first) throw new Error("missing first row");
+			const scroll = trackScroll(first);
+			app.focus();
+
+			fireEvent.keyDown(app, { key: "Home" });
+
+			await vi.waitFor(() => expect(document.activeElement).toBe(first));
+			expect(first.getAttribute("aria-selected")).toBe("true");
+			expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+		},
+	);
+
+	knownBug(
+		"ME-4: Home and End skip hidden rows in collapsed groups",
+		async () => {
+			const app = await renderSidebar(collapsedGroupFixture(), 2);
+			const group = document.getElementById("tn-node-g1");
+			const visible = document.getElementById("tn-node-t0");
+			if (!group || !visible) throw new Error("missing visible rows");
+			expect(document.getElementById("tn-node-t1")).toBeNull();
+			app.focus();
+
+			fireEvent.keyDown(app, { key: "End" });
+			await vi.waitFor(() => expect(document.activeElement).toBe(group));
+
+			fireEvent.keyDown(app, { key: "Home" });
+			await vi.waitFor(() =>
+				expect(document.activeElement).toBe(visible),
+			);
+		},
+	);
+
+	knownBug("ME-4: Home and End do nothing in an empty tree", async () => {
+		const app = await renderSidebar(emptyWindowFixture(), 0);
 		app.focus();
 
 		fireEvent.keyDown(app, { key: "End" });
+		fireEvent.keyDown(app, { key: "Home" });
 
-		await vi.waitFor(() => {
-			expect(document.activeElement?.id).toBe("tn-node-t1");
-		});
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(document.activeElement).toBe(app);
+		expect(document.querySelectorAll(".tn-row")).toHaveLength(0);
 	});
+
+	knownBug(
+		"ME-4: Home and End are ignored in text inputs, textareas, and contenteditable",
+		async () => {
+			const app = await renderSidebar(twoTabFixture(), 2);
+			const last = document.getElementById("tn-node-t1");
+			if (!last) throw new Error("missing last row");
+			const scroll = trackScroll(last);
+			const input = document.createElement("input");
+			const textarea = document.createElement("textarea");
+			const editable = document.createElement("div");
+			editable.setAttribute("contenteditable", "true");
+			app.append(input, textarea, editable);
+
+			for (const target of [input, textarea, editable]) {
+				fireEvent.keyDown(target, { key: "End" });
+				fireEvent.keyDown(target, { key: "Home" });
+			}
+
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(scroll).not.toHaveBeenCalled();
+			expect(last.getAttribute("aria-selected")).toBe("false");
+			expect(document.activeElement).not.toBe(last);
+		},
+	);
+
+	knownBug(
+		"ME-4: Home and End are ignored when a modifier is held",
+		async () => {
+			const app = await renderSidebar(twoTabFixture(), 2);
+			const first = document.getElementById("tn-node-t0");
+			const last = document.getElementById("tn-node-t1");
+			if (!first || !last) throw new Error("missing rows");
+			const firstScroll = trackScroll(first);
+			const lastScroll = trackScroll(last);
+			app.focus();
+
+			for (const modifier of [
+				{ ctrlKey: true },
+				{ altKey: true },
+				{ metaKey: true },
+				{ shiftKey: true },
+			]) {
+				fireEvent.keyDown(app, { key: "End", ...modifier });
+				fireEvent.keyDown(app, { key: "Home", ...modifier });
+			}
+
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(firstScroll).not.toHaveBeenCalled();
+			expect(lastScroll).not.toHaveBeenCalled();
+			expect(first.getAttribute("aria-selected")).toBe("false");
+			expect(last.getAttribute("aria-selected")).toBe("false");
+			expect(document.activeElement).toBe(app);
+		},
+	);
+
+	knownBug("ME-4: modified arrow keys still navigate rows", async () => {
+		const app = await renderSidebar(twoTabFixture(), 2);
+		const first = document.getElementById("tn-node-t0");
+		const last = document.getElementById("tn-node-t1");
+		if (!first || !last) throw new Error("missing rows");
+		app.focus();
+
+		fireEvent.keyDown(app, { key: "ArrowDown" });
+		await vi.waitFor(() => expect(document.activeElement).toBe(first));
+
+		fireEvent.keyDown(first, { key: "ArrowDown", shiftKey: true });
+		await vi.waitFor(() => expect(document.activeElement).toBe(last));
+		expect(last.getAttribute("aria-selected")).toBe("true");
+
+		fireEvent.keyDown(last, { key: "ArrowUp", ctrlKey: true });
+		await vi.waitFor(() => expect(document.activeElement).toBe(first));
+		expect(first.getAttribute("aria-selected")).toBe("true");
+	});
+
+	knownBug(
+		"ME-4: Home and End work when the event starts on a focused row",
+		async () => {
+			const app = await renderSidebar(twoTabFixture(), 2);
+			const first = document.getElementById("tn-node-t0");
+			const last = document.getElementById("tn-node-t1");
+			if (!first || !last) throw new Error("missing rows");
+			first.focus();
+
+			fireEvent.keyDown(first, { key: "End" });
+			await vi.waitFor(() => expect(document.activeElement).toBe(last));
+
+			fireEvent.keyDown(last, { key: "Home" });
+			await vi.waitFor(() => expect(document.activeElement).toBe(first));
+		},
+	);
+
+	knownBug(
+		"ME-4: End does not scroll or refocus when the last row is already selected",
+		async () => {
+			const app = await renderSidebar(twoTabFixture(), 2);
+			const last = document.getElementById("tn-node-t1");
+			if (!last) throw new Error("missing last row");
+			app.focus();
+
+			fireEvent.keyDown(app, { key: "End" });
+			await vi.waitFor(() => expect(document.activeElement).toBe(last));
+			const scroll = trackScroll(last);
+
+			fireEvent.keyDown(last, { key: "End" });
+			await new Promise((resolve) => setTimeout(resolve, 0));
+
+			expect(scroll).not.toHaveBeenCalled();
+			expect(document.activeElement).toBe(last);
+			expect(last.getAttribute("aria-selected")).toBe("true");
+		},
+	);
 });

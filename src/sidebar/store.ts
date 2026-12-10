@@ -260,6 +260,18 @@ export function createSidebarStore(api: SidebarApi) {
 		}
 	}
 
+	function selectEdge(edge: "first" | "last"): void {
+		const currentRows = rows();
+		if (currentRows.length === 0) return;
+		const row =
+			edge === "first"
+				? currentRows[0]
+				: currentRows[currentRows.length - 1];
+		if (!row || row.node.id === selectedId()) return;
+		setSelectedId(row.node.id);
+		setScrollTarget({ nodeId: row.node.id, focus: true });
+	}
+
 	function toggleGroup(group: GroupNode): void {
 		const key = windowKey();
 		if (!key) return;
@@ -691,6 +703,7 @@ export function createSidebarStore(api: SidebarApi) {
 		refresh,
 		select,
 		selectRelative,
+		selectEdge,
 		toggleGroup,
 		collapseGroupChildren,
 		collapseAllGroups,

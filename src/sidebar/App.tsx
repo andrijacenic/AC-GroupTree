@@ -49,6 +49,13 @@ export default function App() {
 			store.select(null);
 			return;
 		}
+		const edgeKey = event.key === "Home" || event.key === "End";
+		if (
+			edgeKey &&
+			(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+		) {
+			return;
+		}
 		if (event.key === "ArrowDown") {
 			event.preventDefault();
 			store.selectRelative(1);
@@ -61,15 +68,12 @@ export default function App() {
 		}
 		if (event.key === "Home") {
 			event.preventDefault();
-			const first = store.rows()[0];
-			if (first) store.select(first.node.id);
+			store.selectEdge("first");
 			return;
 		}
 		if (event.key === "End") {
 			event.preventDefault();
-			const rows = store.rows();
-			const last = rows[rows.length - 1];
-			if (last) store.select(last.node.id);
+			store.selectEdge("last");
 			return;
 		}
 		if (event.key === "Enter") {
