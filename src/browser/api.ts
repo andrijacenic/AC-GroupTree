@@ -169,6 +169,10 @@ export interface BrowserApi {
 			groupId: number,
 			props: { index: number; windowId?: number },
 		): Promise<BrowserTabGroup>;
+		onCreated: BrowserEvent<(group: BrowserTabGroup) => void>;
+		onUpdated: BrowserEvent<(group: BrowserTabGroup) => void>;
+		onRemoved: BrowserEvent<(group: BrowserTabGroup) => void>;
+		onMoved: BrowserEvent<(group: BrowserTabGroup) => void>;
 	};
 	sessions: {
 		setTabValue(tabId: number, key: string, value: unknown): Promise<void>;
@@ -194,6 +198,7 @@ export interface BrowserApi {
 	runtime: {
 		sendMessage(message: unknown): Promise<unknown>;
 		onMessage: BrowserEvent<BrowserMessageListener>;
+		onSuspend: BrowserEvent<() => void>;
 		getURL(path: string): string;
 		openOptionsPage?(): Promise<void>;
 		lastError?: { message?: string };

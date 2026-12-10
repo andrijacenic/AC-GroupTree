@@ -60,6 +60,19 @@ function makeTwoWindowFixture() {
 	return { api, controller };
 }
 
+function makeFastFixture() {
+	const api = new FakeBrowser();
+	api.addWindow({ id: 1, focused: true });
+	api.addTab({ windowId: 1, title: "Docs", url: "https://example.com/docs" });
+	api.addTab({ windowId: 1, title: "Mail", url: "https://mail.test" });
+	const controller = new ACGroupTreeController({
+		api,
+		refreshDelayMs: 5,
+		persistDelayMs: 1000,
+	});
+	return { api, controller };
+}
+
 async function createGroupForTab(
 	controller: ACGroupTreeController,
 	windowKey: string,
@@ -1145,6 +1158,176 @@ describe("ACGroupTreeController", () => {
 			detached.publicState.state.windows[state.windowKey].nodes[groupId];
 		expect(group).toMatchObject({ nativeGroupId: null, detached: true });
 		expect((await api.tabs.get(1)).groupId).toBe(-1);
+	});
+
+	it("flushes a pending persist on runtime suspend", async () => {
+		const { api, controller } = await initializedFixture();
+		const state = await publicState(controller);
+		const tree = state.state.windows[state.windowKey];
+		const tab = findTabByTabId(tree, 1);
+		if (!tab) throw new Error("missing tab");
+		const created = await command(controller, "group:create", {
+			windowKey: state.windowKey,
+			title: "Suspended",
+			tabIds: [tab.id],
+		});
+		expect(created.ok).toBe(true);
+
+		const key = "acgrouptree.state.v1";
+		const before = await api.storage.local.get(key);
+		expect(String(before[key])).not.toContain("Suspended");
+
+		api.runtime.onSuspend.emit();
+		await vi.waitFor(async () => {
+			const after = await api.storage.local.get(key);
+			expect(String(after[key])).toContain("Suspended");
+		});
+	});
+
+	it("runtime suspend is safe when nothing is pending", async () => {
+		const { api, controller } = await initializedFixture();
+		await controller.flush();
+		const key = "acgrouptree.state.v1";
+		const before = await api.storage.local.get(key);
+
+		api.runtime.onSuspend.emit();
+		api.runtime.onSuspend.emit();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+
+		const after = await api.storage.local.get(key);
+		expect(after[key]).toBe(before[key]);
+	});
+
+	it("refreshes the affected window on tabGroups events", async () => {
+		const { api, controller } = makeFastFixture();
+		await controller.initialize();
+		controllers.push(controller);
+		const group = api.addGroup({ windowId: 1, title: "Native" });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+
+		const refresh = vi.spyOn(controller, "refreshWindow");
+		for (const event of [
+			api.tabGroups.onCreated,
+			api.tabGroups.onUpdated,
+			api.tabGroups.onRemoved,
+			api.tabGroups.onMoved,
+		]) {
+			refresh.mockClear();
+			event.emit(group);
+			await vi.waitFor(() => expect(refresh).toHaveBeenCalledWith(1));
+		}
+		refresh.mockRestore();
+	});
+
+	it("emits FakeBrowser tabGroups events for native group changes", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1 });
+		const seen: string[] = [];
+		api.tabGroups.onCreated.addListener(() => seen.push("created"));
+		api.tabGroups.onUpdated.addListener(() => seen.push("updated"));
+		api.tabGroups.onRemoved.addListener(() => seen.push("removed"));
+		api.tabGroups.onMoved.addListener(() => seen.push("moved"));
+
+		const group = api.addGroup({ windowId: 1, title: "Native" });
+		const tab = api.addTab({ windowId: 1, groupId: group.id });
+		await api.tabGroups.update(group.id, { title: "Renamed" });
+		await api.tabGroups.move(group.id, { index: 0 });
+		await api.tabs.ungroup(tab.id);
+
+		expect(seen).toEqual(["created", "updated", "moved", "removed"]);
+	});
+
+	it("own sync writes do not cause a refresh loop", async () => {
+		const { api, controller } = makeFastFixture();
+		await controller.initialize();
+		controllers.push(controller);
+		const state = await publicState(controller);
+		const tab = findTabByTabId(state.state.windows[state.windowKey], 1);
+		if (!tab) throw new Error("missing tab");
+		const groupId = await createGroupForTab(
+			controller,
+			state.windowKey,
+			tab.id,
+		);
+		await new Promise((resolve) => setTimeout(resolve, 30));
+
+		const update = vi.spyOn(api.tabGroups, "update");
+		const refresh = vi.spyOn(controller, "refreshWindow");
+		const renamed = await command(controller, "group:rename", {
+			windowKey: state.windowKey,
+			groupId,
+			title: "Renamed",
+		});
+		expect(renamed.ok).toBe(true);
+
+		await new Promise((resolve) => setTimeout(resolve, 30));
+		const updates = update.mock.calls.length;
+		const refreshes = refresh.mock.calls.length;
+		await new Promise((resolve) => setTimeout(resolve, 60));
+
+		expect(update.mock.calls.length).toBe(updates);
+		expect(refresh.mock.calls.length).toBe(refreshes);
+		expect(updates).toBeLessThanOrEqual(2);
+		expect(refreshes).toBeLessThanOrEqual(2);
+		update.mockRestore();
+		refresh.mockRestore();
+	});
+
+	it("handles tabGroups events for untracked and private windows safely", async () => {
+		const { api, controller } = makeFastFixture();
+		await controller.initialize();
+		controllers.push(controller);
+		const initial = await publicState(controller);
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+		api.tabGroups.onUpdated.emit({
+			id: 99,
+			windowId: 99,
+			title: "Ghost",
+			color: "blue",
+			collapsed: false,
+		});
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect((await publicState(controller)).windowKey).toBe(
+			initial.windowKey,
+		);
+
+		api.addWindow({ id: 2, incognito: true });
+		api.tabGroups.onCreated.emit({
+			id: 50,
+			windowId: 2,
+			title: "Private",
+			color: "blue",
+			collapsed: false,
+		});
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		const normal = await publicState(controller);
+		expect(normal.windowKey).toBe(initial.windowKey);
+		expect(
+			Object.values(normal.state.windows).some((tree) => tree.isPrivate),
+		).toBe(false);
+		error.mockRestore();
+	});
+
+	it("registers suspend and tabGroups listeners once and removes them on shutdown", async () => {
+		const { api, controller } = await initializedFixture();
+
+		expect(api.runtime.onSuspend.count).toBe(1);
+		expect(api.tabGroups.onCreated.count).toBe(1);
+		expect(api.tabGroups.onUpdated.count).toBe(1);
+		expect(api.tabGroups.onRemoved.count).toBe(1);
+		expect(api.tabGroups.onMoved.count).toBe(1);
+
+		await controller.initialize();
+		expect(api.runtime.onSuspend.count).toBe(1);
+		expect(api.tabGroups.onCreated.count).toBe(1);
+
+		await controller.shutdown();
+		expect(api.runtime.onSuspend.count).toBe(0);
+		expect(api.tabGroups.onCreated.count).toBe(0);
+		expect(api.tabGroups.onUpdated.count).toBe(0);
+		expect(api.tabGroups.onRemoved.count).toBe(0);
+		expect(api.tabGroups.onMoved.count).toBe(0);
 	});
 
 	it("deletes a group while keeping its tabs", async () => {

@@ -270,6 +270,7 @@ export class FakeBrowser implements BrowserApi {
 				this.nextGroupId += 1;
 				this.groupsById.set(group.id, group);
 				groupId = group.id;
+				this.tabGroups.onCreated.emit(cloneGroup(group));
 			}
 			for (const tab of tabs) {
 				if (tab.pinned) {
@@ -394,7 +395,9 @@ export class FakeBrowser implements BrowserApi {
 			if (props.color !== undefined) group.color = props.color;
 			if (props.collapsed !== undefined)
 				group.collapsed = props.collapsed;
-			return cloneGroup(group);
+			const updated = cloneGroup(group);
+			this.tabGroups.onUpdated.emit(updated);
+			return updated;
 		},
 		move: async (
 			groupId: number,
@@ -422,8 +425,14 @@ export class FakeBrowser implements BrowserApi {
 					windowId,
 				});
 			}
-			return cloneGroup(group);
+			const moved = cloneGroup(group);
+			this.tabGroups.onMoved.emit(moved);
+			return moved;
 		},
+		onCreated: new FakeEvent<(group: BrowserTabGroup) => void>(),
+		onUpdated: new FakeEvent<(group: BrowserTabGroup) => void>(),
+		onRemoved: new FakeEvent<(group: BrowserTabGroup) => void>(),
+		onMoved: new FakeEvent<(group: BrowserTabGroup) => void>(),
 	};
 
 	readonly sessions = {
@@ -505,6 +514,7 @@ export class FakeBrowser implements BrowserApi {
 	};
 
 	readonly runtime = {
+		onSuspend: new FakeEvent<() => void>(),
 		sendMessage: async (message: unknown): Promise<unknown> => {
 			this.sentMessages.push(message);
 			let responded = false;
@@ -692,7 +702,9 @@ export class FakeBrowser implements BrowserApi {
 		};
 		this.nextGroupId += 1;
 		this.groupsById.set(group.id, group);
-		return cloneGroup(group);
+		const created = cloneGroup(group);
+		this.tabGroups.onCreated.emit(created);
+		return created;
 	}
 
 	assignTabToGroup(tabId: number, groupId: number): void {
@@ -708,7 +720,10 @@ export class FakeBrowser implements BrowserApi {
 		const tabs = this.tabsInWindow(windowId);
 		for (const tab of tabs) this.tabsById.delete(tab.id);
 		for (const group of [...this.groupsById.values()]) {
-			if (group.windowId === windowId) this.groupsById.delete(group.id);
+			if (group.windowId === windowId) {
+				this.groupsById.delete(group.id);
+				this.tabGroups.onRemoved.emit(cloneGroup(group));
+			}
 		}
 		this.windowsById.delete(windowId);
 		this.windows.onRemoved.emit(windowId);
@@ -779,7 +794,11 @@ export class FakeBrowser implements BrowserApi {
 				.filter((groupId) => groupId !== -1),
 		);
 		for (const groupId of [...this.groupsById.keys()]) {
-			if (!used.has(groupId)) this.groupsById.delete(groupId);
+			if (!used.has(groupId)) {
+				const group = this.groupsById.get(groupId);
+				this.groupsById.delete(groupId);
+				if (group) this.tabGroups.onRemoved.emit(cloneGroup(group));
+			}
 		}
 	}
 }

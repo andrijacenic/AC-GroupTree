@@ -1407,6 +1407,18 @@ export class ACGroupTreeController {
 		this.scheduleRefresh(info.oldWindowId, 0);
 	};
 
+	private readonly handleTabGroupChanged = (group: {
+		windowId: number;
+	}): void => {
+		this.scheduleRefresh(group.windowId);
+	};
+
+	private readonly handleRuntimeSuspend = (): void => {
+		void this.flush().catch((error) => {
+			console.warn("[AC-GroupTree] suspend flush failed", error);
+		});
+	};
+
 	private readonly handleActionClicked = (): void => {
 		const action = this.api.sidebarAction;
 		if (!action) return;
@@ -1589,6 +1601,11 @@ export class ACGroupTreeController {
 		this.api.tabs.onActivated.addListener(this.handleTabActivated);
 		this.api.tabs.onAttached.addListener(this.handleTabAttached);
 		this.api.tabs.onDetached.addListener(this.handleTabDetached);
+		this.api.tabGroups.onCreated.addListener(this.handleTabGroupChanged);
+		this.api.tabGroups.onUpdated.addListener(this.handleTabGroupChanged);
+		this.api.tabGroups.onRemoved.addListener(this.handleTabGroupChanged);
+		this.api.tabGroups.onMoved.addListener(this.handleTabGroupChanged);
+		this.api.runtime.onSuspend.addListener(this.handleRuntimeSuspend);
 		this.api.action?.onClicked.addListener(this.handleActionClicked);
 		this.api.commands.onCommand.addListener(this.handleCommandShortcut);
 		this.api.runtime.onMessage.addListener(this.handleMessage);
@@ -1607,6 +1624,11 @@ export class ACGroupTreeController {
 		this.api.tabs.onActivated.removeListener(this.handleTabActivated);
 		this.api.tabs.onAttached.removeListener(this.handleTabAttached);
 		this.api.tabs.onDetached.removeListener(this.handleTabDetached);
+		this.api.tabGroups.onCreated.removeListener(this.handleTabGroupChanged);
+		this.api.tabGroups.onUpdated.removeListener(this.handleTabGroupChanged);
+		this.api.tabGroups.onRemoved.removeListener(this.handleTabGroupChanged);
+		this.api.tabGroups.onMoved.removeListener(this.handleTabGroupChanged);
+		this.api.runtime.onSuspend.removeListener(this.handleRuntimeSuspend);
 		this.api.action?.onClicked.removeListener(this.handleActionClicked);
 		this.api.commands.onCommand.removeListener(this.handleCommandShortcut);
 		this.api.runtime.onMessage.removeListener(this.handleMessage);
