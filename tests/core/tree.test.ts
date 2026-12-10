@@ -15,7 +15,12 @@ import {
 	sortRootByNativeOrder,
 	updateTabRuntime,
 } from "@/core/tree";
-import { CycleError, PinnedTabGroupedError } from "@/core/errors";
+import {
+	CycleError,
+	MaxGroupDepthError,
+	PinnedTabGroupedError,
+} from "@/core/errors";
+import { validateTree } from "@/core/invariants";
 import { emptyTree, withGroup, withTab } from "./helpers";
 
 describe("tree creation", () => {
@@ -217,5 +222,76 @@ describe("runtime updates and ordering", () => {
 			parentId: "g2",
 		});
 		expect(getAncestorIds(tab.tree, "t1")).toEqual(["g1", "g2"]);
+	});
+});
+
+describe("maximum group depth", () => {
+	it("allows creating a group at the maximum depth", () => {
+		const top = createGroup(emptyTree(), { id: "g1", title: "Top" }, 2);
+		const child = createGroup(
+			top.tree,
+			{ id: "g2", title: "Child", parentId: "g1" },
+			2,
+		);
+		expect(child.group.parentId).toBe("g1");
+		expect(validateTree(child.tree)).toEqual([]);
+	});
+
+	it("rejects creating a group one level past the maximum", () => {
+		const top = createGroup(emptyTree(), { id: "g1", title: "Top" }, 2);
+		const child = createGroup(
+			top.tree,
+			{ id: "g2", title: "Child", parentId: "g1" },
+			2,
+		);
+		const before = structuredClone(child.tree);
+		expect(() =>
+			createGroup(
+				child.tree,
+				{ id: "g3", title: "Grandchild", parentId: "g2" },
+				2,
+			),
+		).toThrow(MaxGroupDepthError);
+		expect(child.tree).toEqual(before);
+		expect(validateTree(child.tree)).toEqual([]);
+	});
+
+	it("allows moving a group to the maximum depth", () => {
+		const a = createGroup(emptyTree(), { id: "gA", title: "A" }, 3);
+		const ab = createGroup(
+			a.tree,
+			{ id: "gB", title: "B", parentId: "gA" },
+			3,
+		);
+		const c = createGroup(ab.tree, { id: "gC", title: "C" }, 3);
+		const cd = createGroup(
+			c.tree,
+			{ id: "gD", title: "D", parentId: "gC" },
+			3,
+		);
+		const moved = moveNodeToParent(cd.tree, "gB", "gD", 0, 3);
+		expect(moved.nodes.gB).toMatchObject({ parentId: "gD" });
+		expect(validateTree(moved)).toEqual([]);
+	});
+
+	it("rejects moving a group whose subtree would exceed the maximum", () => {
+		const a = createGroup(emptyTree(), { id: "gA", title: "A" }, 3);
+		const ab = createGroup(
+			a.tree,
+			{ id: "gB", title: "B", parentId: "gA" },
+			3,
+		);
+		const c = createGroup(ab.tree, { id: "gC", title: "C" }, 3);
+		const cd = createGroup(
+			c.tree,
+			{ id: "gD", title: "D", parentId: "gC" },
+			3,
+		);
+		const before = structuredClone(cd.tree);
+		expect(() => moveNodeToParent(cd.tree, "gA", "gD", 0, 3)).toThrow(
+			MaxGroupDepthError,
+		);
+		expect(cd.tree).toEqual(before);
+		expect(validateTree(cd.tree)).toEqual([]);
 	});
 });

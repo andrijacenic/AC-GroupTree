@@ -23,6 +23,12 @@ export class PinnedTabGroupedError extends TreeError {
 	}
 }
 
+export class MaxGroupDepthError extends TreeError {
+	constructor(limit: number) {
+		super(`Groups cannot be nested deeper than ${limit} levels`);
+	}
+}
+
 export class InvalidTargetError extends TreeError {
 	constructor(message: string) {
 		super(message);

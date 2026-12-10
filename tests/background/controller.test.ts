@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBrowser } from "@/browser/fake/FakeBrowser";
 import { ACGroupTreeController } from "@/background/controller";
 import { createInitialState, serializeState } from "@/core/persistence";
+import { validateTree } from "@/core/invariants";
 import { findTabByTabId } from "@/core/tree";
 import { isGroup, isTab } from "@/core/types";
 import type { GroupNode } from "@/core/types";
@@ -1093,6 +1094,66 @@ describe("ACGroupTreeController", () => {
 		});
 		expect(moved.ok).toBe(true);
 		expect((await api.tabs.get(3)).groupId).not.toBe(-1);
+	});
+
+	it("enforces the configured maximum group depth", async () => {
+		const { controller } = await initializedFixture();
+		const state = await publicState(controller);
+		const settings = state.state.settings;
+		const updated = await command(controller, "settings:update", {
+			settings: {
+				...settings,
+				behavior: { ...settings.behavior, maxGroupDepth: 2 },
+			},
+		});
+		expect(updated.ok).toBe(true);
+
+		const parent = await command(controller, "group:create", {
+			windowKey: state.windowKey,
+			title: "Parent",
+		});
+		if (!parent.ok || !parent.data) throw new Error("parent create failed");
+		const parentId = (parent.data as { groupId: string }).groupId;
+
+		const child = await command(controller, "group:create", {
+			windowKey: state.windowKey,
+			title: "Child",
+			parentId,
+		});
+		expect(child.ok).toBe(true);
+		if (!child.ok || !child.data) throw new Error("child create failed");
+		const childId = (child.data as { groupId: string }).groupId;
+
+		const rejected = await command(controller, "group:create", {
+			windowKey: state.windowKey,
+			title: "Grandchild",
+			parentId: childId,
+		});
+		expect(rejected.ok).toBe(false);
+		if (rejected.ok) throw new Error("grandchild was accepted");
+		expect(rejected.error).toMatch(/2 levels/);
+
+		const other = await command(controller, "group:create", {
+			windowKey: state.windowKey,
+			title: "Other",
+		});
+		if (!other.ok || !other.data) throw new Error("other create failed");
+		const otherId = (other.data as { groupId: string }).groupId;
+
+		const moveRejected = await command(controller, "node:move", {
+			windowKey: state.windowKey,
+			nodeId: parentId,
+			targetId: otherId,
+			position: "into",
+		});
+		expect(moveRejected.ok).toBe(false);
+
+		const after = await publicState(controller);
+		const tree = after.state.windows[after.windowKey];
+		expect(Object.values(tree.nodes).filter(isGroup)).toHaveLength(3);
+		expect(tree.nodes[childId]).toMatchObject({ parentId });
+		expect(tree.nodes[parentId]).toMatchObject({ parentId: null });
+		expect(validateTree(tree)).toEqual([]);
 	});
 
 	it("adds tags and finds them through search", async () => {

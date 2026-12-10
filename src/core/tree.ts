@@ -2,6 +2,7 @@ import { newId } from "./ids";
 import {
 	CycleError,
 	InvalidTargetError,
+	MaxGroupDepthError,
 	NodeNotFoundError,
 	PinnedTabGroupedError,
 } from "./errors";
@@ -19,6 +20,8 @@ import {
 } from "./types";
 
 export type DropPosition = "before" | "after" | "into";
+
+export const DEFAULT_MAX_GROUP_DEPTH = 8;
 
 export interface CreateGroupInput {
 	id?: NodeId;
@@ -184,6 +187,7 @@ function assertCanInsert(
 	tree: WindowTree,
 	nodeId: NodeId,
 	parentId: NodeId | null,
+	maxGroupDepth = DEFAULT_MAX_GROUP_DEPTH,
 ): void {
 	const node = requireNode(tree, nodeId);
 	if (node.windowKey !== tree.windowKey) {
@@ -209,7 +213,32 @@ function assertCanInsert(
 				`Parent ${parentId} belongs to another window`,
 			);
 		}
+		if (isGroup(node)) {
+			const parentDepth = getDepth(tree, parentId) + 1;
+			if (
+				parentDepth + getGroupSubtreeHeight(tree, nodeId) >
+				maxGroupDepth
+			) {
+				throw new MaxGroupDepthError(maxGroupDepth);
+			}
+		}
 	}
+}
+
+function getGroupSubtreeHeight(tree: WindowTree, nodeId: NodeId): number {
+	const node = requireNode(tree, nodeId);
+	if (!isGroup(node)) return 0;
+	let deepestChild = 0;
+	for (const childId of node.children) {
+		const child = tree.nodes[childId];
+		if (child && isGroup(child)) {
+			deepestChild = Math.max(
+				deepestChild,
+				getGroupSubtreeHeight(tree, childId),
+			);
+		}
+	}
+	return 1 + deepestChild;
 }
 
 function clampIndex(index: number, length: number): number {
@@ -222,8 +251,9 @@ export function insertNode(
 	nodeId: NodeId,
 	parentId: NodeId | null,
 	index: number,
+	maxGroupDepth = DEFAULT_MAX_GROUP_DEPTH,
 ): WindowTree {
-	assertCanInsert(tree, nodeId, parentId);
+	assertCanInsert(tree, nodeId, parentId, maxGroupDepth);
 	const node = requireNode(tree, nodeId);
 	const siblings =
 		parentId === null ? tree.root : getChildren(tree, parentId);
@@ -259,6 +289,7 @@ export function moveNodeToParent(
 	nodeId: NodeId,
 	parentId: NodeId | null,
 	index: number,
+	maxGroupDepth = DEFAULT_MAX_GROUP_DEPTH,
 ): WindowTree {
 	const node = requireNode(tree, nodeId);
 	const oldParent = node.parentId;
@@ -266,19 +297,23 @@ export function moveNodeToParent(
 	if (oldParent === parentId) {
 		const targetIndex = clampIndex(index, getSiblings(tree, nodeId).length);
 		if (oldIndex === targetIndex) return tree;
-		assertCanInsert(tree, nodeId, parentId);
+		assertCanInsert(tree, nodeId, parentId, maxGroupDepth);
 		detachNode(tree, nodeId);
 		const adjusted = oldIndex < targetIndex ? targetIndex - 1 : targetIndex;
-		insertNode(tree, nodeId, parentId, adjusted);
+		insertNode(tree, nodeId, parentId, adjusted, maxGroupDepth);
 		return tree;
 	}
-	assertCanInsert(tree, nodeId, parentId);
+	assertCanInsert(tree, nodeId, parentId, maxGroupDepth);
 	detachNode(tree, nodeId);
-	insertNode(tree, nodeId, parentId, index);
+	insertNode(tree, nodeId, parentId, index, maxGroupDepth);
 	return tree;
 }
 
-export function moveNode(tree: WindowTree, input: MoveNodeInput): WindowTree {
+export function moveNode(
+	tree: WindowTree,
+	input: MoveNodeInput,
+	maxGroupDepth = DEFAULT_MAX_GROUP_DEPTH,
+): WindowTree {
 	const target = requireNode(tree, input.targetId);
 	if (input.position === "into") {
 		if (!isGroup(target)) {
@@ -291,6 +326,7 @@ export function moveNode(tree: WindowTree, input: MoveNodeInput): WindowTree {
 			input.nodeId,
 			target.id,
 			target.children.length,
+			maxGroupDepth,
 		);
 	}
 	const parentId = target.parentId;
@@ -303,12 +339,13 @@ export function moveNode(tree: WindowTree, input: MoveNodeInput): WindowTree {
 			return tree;
 		}
 	}
-	return moveNodeToParent(tree, input.nodeId, parentId, index);
+	return moveNodeToParent(tree, input.nodeId, parentId, index, maxGroupDepth);
 }
 
 export function createGroup(
 	tree: WindowTree,
 	input: CreateGroupInput = {},
+	maxGroupDepth = DEFAULT_MAX_GROUP_DEPTH,
 ): { tree: WindowTree; group: GroupNode } {
 	const next = cloneWindowTree(tree);
 	const id = input.id ?? newId("g");
@@ -342,7 +379,7 @@ export function createGroup(
 		revision: 0,
 	};
 	next.nodes[id] = group;
-	insertNode(next, id, parentId, siblings.length);
+	insertNode(next, id, parentId, siblings.length, maxGroupDepth);
 	return { tree: next, group: next.nodes[id] as GroupNode };
 }
 
@@ -533,6 +570,7 @@ export function groupTabs(
 	tree: WindowTree,
 	tabNodeIds: NodeId[],
 	options: { id?: NodeId; title?: string; parentId?: NodeId | null } = {},
+	maxGroupDepth = DEFAULT_MAX_GROUP_DEPTH,
 ): { tree: WindowTree; group: GroupNode } {
 	const unique = [...new Set(tabNodeIds)];
 	if (unique.length === 0) {
@@ -568,16 +606,20 @@ export function groupTabs(
 		.slice()
 		.sort((a, b) => order.indexOf(a) - order.indexOf(b));
 	let next = tree;
-	const { tree: withGroup, group } = createGroup(next, {
-		id: options.id,
-		title: options.title,
-		parentId,
-	});
+	const { tree: withGroup, group } = createGroup(
+		next,
+		{
+			id: options.id,
+			title: options.title,
+			parentId,
+		},
+		maxGroupDepth,
+	);
 	next = withGroup;
 	for (const tabId of ordered) {
 		const groupNode = next.nodes[group.id];
 		const length = isGroup(groupNode) ? groupNode.children.length : 0;
-		next = moveNodeToParent(next, tabId, group.id, length);
+		next = moveNodeToParent(next, tabId, group.id, length, maxGroupDepth);
 	}
 	return { tree: next, group: next.nodes[group.id] as GroupNode };
 }

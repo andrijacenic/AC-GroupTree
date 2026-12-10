@@ -534,22 +534,32 @@ export class ACGroupTreeController {
 		const colorValue = args.color;
 		const color = isGroupColorValue(colorValue) ? colorValue : undefined;
 		const tabIds = optionalStringArray(args, "tabIds") ?? [];
+		const maxGroupDepth = this.state.settings.behavior.maxGroupDepth;
 		let next: WindowTree;
 		let groupId: NodeId;
 		if (tabIds.length > 0) {
-			const result = groupTabs(cloneWindowTree(tree), tabIds, {
-				title,
-				parentId,
-			});
+			const result = groupTabs(
+				cloneWindowTree(tree),
+				tabIds,
+				{
+					title,
+					parentId,
+				},
+				maxGroupDepth,
+			);
 			next = result.tree;
 			groupId = result.group.id;
 			if (color) next = setGroupColor(next, groupId, color);
 		} else {
-			const result = createGroup(cloneWindowTree(tree), {
-				title,
-				color,
-				parentId,
-			});
+			const result = createGroup(
+				cloneWindowTree(tree),
+				{
+					title,
+					color,
+					parentId,
+				},
+				maxGroupDepth,
+			);
 			next = result.tree;
 			groupId = result.group.id;
 		}
@@ -688,11 +698,15 @@ export class ACGroupTreeController {
 		) {
 			throw new CommandError("Invalid drop position");
 		}
-		const tree = moveNode(cloneWindowTree(this.requireTree(windowKey)), {
-			nodeId,
-			targetId,
-			position,
-		});
+		const tree = moveNode(
+			cloneWindowTree(this.requireTree(windowKey)),
+			{
+				nodeId,
+				targetId,
+				position,
+			},
+			this.state.settings.behavior.maxGroupDepth,
+		);
 		return this.finishMutation(windowKey, tree, {
 			nodeId,
 			targetId,
@@ -719,6 +733,7 @@ export class ACGroupTreeController {
 			nodeId,
 			parentId,
 			index,
+			this.state.settings.behavior.maxGroupDepth,
 		);
 		return this.finishMutation(windowKey, next, { nodeId, parentId });
 	}
