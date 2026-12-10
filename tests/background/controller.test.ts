@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBrowser } from "@/browser/fake/FakeBrowser";
 import { ACGroupTreeController } from "@/background/controller";
+import { TAB_IDENTITY_KEY } from "@/background/sync";
 import { createInitialState, serializeState } from "@/core/persistence";
 import { validateTree } from "@/core/invariants";
-import { findTabByTabId } from "@/core/tree";
+import { findTabByTabId, getTopLevelGroups } from "@/core/tree";
 import { isGroup, isTab } from "@/core/types";
 import type { GroupNode } from "@/core/types";
 import type { PublicState, SearchCommandResult } from "@/shared/messages";
@@ -112,6 +113,98 @@ async function restartController(api: FakeBrowser) {
 	await controller.initialize();
 	controllers.push(controller);
 	return controller;
+}
+
+interface RestartTabSnapshot {
+	title: string;
+	url: string;
+	index: number;
+	active: boolean;
+	groupTitle: string | null;
+	identity: unknown;
+}
+
+interface RestartSnapshot {
+	tabs: RestartTabSnapshot[];
+	groups: Array<{
+		title: string;
+		color: string;
+		collapsed: boolean;
+	}>;
+	oldTabIds: number[];
+	oldGroupIds: number[];
+}
+
+async function captureRestartSnapshot(
+	api: FakeBrowser,
+): Promise<RestartSnapshot> {
+	const tabs = await api.tabs.query({ windowId: 1 });
+	const groups = await api.tabGroups.query({ windowId: 1 });
+	const groupTitleById = new Map(
+		groups.map((group) => [group.id, group.title]),
+	);
+	return {
+		tabs: await Promise.all(
+			tabs.map(async (tab) => ({
+				title: tab.title,
+				url: tab.url,
+				index: tab.index,
+				active: tab.active,
+				groupTitle: groupTitleById.get(tab.groupId) ?? null,
+				identity: await api.sessions.getTabValue(
+					tab.id,
+					TAB_IDENTITY_KEY,
+				),
+			})),
+		),
+		groups: groups.map((group) => ({
+			title: group.title,
+			color: group.color,
+			collapsed: group.collapsed,
+		})),
+		oldTabIds: tabs.map((tab) => tab.id),
+		oldGroupIds: groups.map((group) => group.id),
+	};
+}
+
+async function restoreWithNewIds(
+	api: FakeBrowser,
+	snapshot: RestartSnapshot,
+	options: { preserveIdentity: boolean },
+) {
+	await api.tabs.remove(snapshot.oldTabIds);
+	const newGroupIdByTitle = new Map<string, number>();
+	for (const group of snapshot.groups) {
+		const created = api.addGroup({
+			windowId: 1,
+			title: group.title,
+			color: group.color,
+			collapsed: group.collapsed,
+		});
+		newGroupIdByTitle.set(group.title, created.id);
+	}
+	const newTabIdByUrl = new Map<string, number>();
+	for (const tab of snapshot.tabs) {
+		const created = api.addTab({
+			windowId: 1,
+			index: tab.index,
+			title: tab.title,
+			url: tab.url,
+			active: tab.active,
+			groupId: tab.groupTitle
+				? (newGroupIdByTitle.get(tab.groupTitle) ?? -1)
+				: -1,
+		});
+		newTabIdByUrl.set(tab.url, created.id);
+		if (options.preserveIdentity && tab.identity !== undefined) {
+			await api.sessions.setTabValue(
+				created.id,
+				TAB_IDENTITY_KEY,
+				tab.identity,
+			);
+		}
+	}
+	return { newGroupIdByTitle, newTabIdByUrl };
 }
 
 function makeTwoWindowSearchFixture() {
@@ -1419,30 +1512,171 @@ describe("ACGroupTreeController", () => {
 		expect((await api.tabs.get(1)).groupId).toBe(-1);
 	});
 
-	it("restores persisted state across a controller restart", async () => {
+	it("keeps tags and nested placement when a restart assigns new tab and group ids", async () => {
 		const { api, controller } = await initializedFixture();
-		const state = await publicState(controller);
-		const tree = state.state.windows[state.windowKey];
-		const tab = findTabByTabId(tree, 1);
-		if (!tab) throw new Error("missing tab");
-		await command(controller, "tag:add", {
-			windowKey: state.windowKey,
-			nodeId: tab.id,
-			tag: "keep",
+		const initial = await publicState(controller);
+		const initialTree = initial.state.windows[initial.windowKey];
+		const docs = findTabByTabId(initialTree, 1);
+		const mail = findTabByTabId(initialTree, 2);
+		if (!docs || !mail) throw new Error("missing tabs");
+
+		const outer = await command(controller, "group:create", {
+			windowKey: initial.windowKey,
+			title: "Outer",
+			tabIds: [docs.id],
 		});
-		await controller.flush();
+		if (!outer.ok || !outer.data) throw new Error("outer create failed");
+		const outerId = (outer.data as { groupId: string }).groupId;
+		const inner = await command(controller, "group:create", {
+			windowKey: initial.windowKey,
+			title: "Inner",
+			parentId: outerId,
+			tabIds: [mail.id],
+		});
+		if (!inner.ok || !inner.data) throw new Error("inner create failed");
+		const innerId = (inner.data as { groupId: string }).groupId;
+
+		expect(
+			(
+				await command(controller, "tag:add", {
+					windowKey: initial.windowKey,
+					nodeId: docs.id,
+					tag: "docs-tag",
+				})
+			).ok,
+		).toBe(true);
+		expect(
+			(
+				await command(controller, "tag:add", {
+					windowKey: initial.windowKey,
+					nodeId: mail.id,
+					tag: "mail-tag",
+				})
+			).ok,
+		).toBe(true);
+
+		// The sidebar selects rows by node id, so the selected node must keep the
+		// same id across the restart.
+		const selectedNodeId = mail.id;
+		const before = await publicState(controller);
+		const beforeTree = before.state.windows[before.windowKey];
+		expect(beforeTree.nodes[selectedNodeId]).toMatchObject({
+			kind: "tab",
+			title: "Mail",
+			parentId: innerId,
+		});
+		expect(getTopLevelGroups(beforeTree)).toHaveLength(1);
+
+		const snapshot = await captureRestartSnapshot(api);
+		const oldDocsTabId = docs.tabId;
+		const activeUrl = snapshot.tabs.find((tab) => tab.active)?.url;
 		await controller.shutdown();
 		controllers.length = 0;
 
-		const next = new ACGroupTreeController({ api, refreshDelayMs: 1000 });
-		await next.initialize();
-		controllers.push(next);
-		const restored = await publicState(next);
-		expect(restored.windowKey).toBe(state.windowKey);
-		const restoredTree = restored.state.windows[restored.windowKey];
-		const restoredTab = findTabByTabId(restoredTree, 1);
-		expect(restoredTab?.tags).toContain("keep");
-		expect(restored.state.tagRegistry.keep).toBeDefined();
+		const restored = await restoreWithNewIds(api, snapshot, {
+			preserveIdentity: true,
+		});
+		const next = await restartController(api);
+		const state = await publicState(next);
+		const tree = state.state.windows[state.windowKey];
+
+		if (activeUrl === undefined) {
+			throw new Error("no active tab before restart");
+		}
+		const newDocsTabId = restored.newTabIdByUrl.get(
+			"https://example.com/docs",
+		);
+		if (newDocsTabId === undefined) {
+			throw new Error("missing restored Docs tab");
+		}
+		expect(newDocsTabId).not.toBe(oldDocsTabId);
+
+		const outerNode = tree.nodes[outerId];
+		if (!isGroup(outerNode)) throw new Error("missing outer group");
+		expect(outerNode.parentId).toBeNull();
+		expect(outerNode.nativeGroupId).not.toBeNull();
+		expect(snapshot.oldGroupIds).not.toContain(outerNode.nativeGroupId);
+
+		expect(tree.nodes[docs.id]).toMatchObject({
+			kind: "tab",
+			title: "Docs",
+			tabId: newDocsTabId,
+			tags: ["docs-tag"],
+		});
+		expect(tree.nodes[selectedNodeId]).toMatchObject({
+			kind: "tab",
+			title: "Mail",
+			parentId: innerId,
+			tags: ["mail-tag"],
+		});
+		expect(tree.nodes[innerId]).toMatchObject({
+			kind: "group",
+			title: "Inner",
+			parentId: outerId,
+		});
+		expect(getTopLevelGroups(tree).map((group) => group.title)).toEqual([
+			"Outer",
+		]);
+		expect(state.activeTabId).toBe(restored.newTabIdByUrl.get(activeUrl));
+		expect(state.state.tagRegistry["docs-tag"]).toBeDefined();
+		expect(state.state.tagRegistry["mail-tag"]).toBeDefined();
+	});
+
+	it("falls back to URL and title matching when a restart has no stable identity", async () => {
+		const { api, controller } = await initializedFixture();
+		const initial = await publicState(controller);
+		const initialTree = initial.state.windows[initial.windowKey];
+		const docs = findTabByTabId(initialTree, 1);
+		if (!docs) throw new Error("missing tab");
+
+		const group = await command(controller, "group:create", {
+			windowKey: initial.windowKey,
+			title: "Work",
+			tabIds: [docs.id],
+		});
+		if (!group.ok || !group.data) throw new Error("group create failed");
+		const groupId = (group.data as { groupId: string }).groupId;
+		expect(
+			(
+				await command(controller, "tag:add", {
+					windowKey: initial.windowKey,
+					nodeId: docs.id,
+					tag: "keep",
+				})
+			).ok,
+		).toBe(true);
+
+		const snapshot = await captureRestartSnapshot(api);
+		const oldDocsTabId = docs.tabId;
+		await controller.shutdown();
+		controllers.length = 0;
+
+		// No session identity is copied onto the new tab ids, so the controller
+		// must fall back to the URL and title fingerprint to restore the node.
+		const restored = await restoreWithNewIds(api, snapshot, {
+			preserveIdentity: false,
+		});
+		const next = await restartController(api);
+		const state = await publicState(next);
+		const tree = state.state.windows[state.windowKey];
+		const newDocsTabId = restored.newTabIdByUrl.get(docs.url);
+		if (newDocsTabId === undefined) {
+			throw new Error("missing restored Docs tab");
+		}
+		expect(newDocsTabId).not.toBe(oldDocsTabId);
+		expect(tree.nodes[docs.id]).toMatchObject({
+			kind: "tab",
+			title: "Docs",
+			tabId: newDocsTabId,
+			tags: ["keep"],
+		});
+		expect(tree.nodes[groupId]).toMatchObject({
+			kind: "group",
+			title: "Work",
+		});
+		expect(getTopLevelGroups(tree).map((group) => group.title)).toEqual([
+			"Work",
+		]);
 	});
 
 	it("removes a closed window from state", async () => {
