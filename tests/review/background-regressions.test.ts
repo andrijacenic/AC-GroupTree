@@ -1711,4 +1711,69 @@ describe("issue #6 background regressions", () => {
 			second.id,
 		]);
 	});
+
+	it("ME-15: an AC move around a nested group reaches native order", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1 });
+		const nativeGroup = api.addGroup({
+			windowId: 1,
+			title: "Mixed",
+			color: "blue",
+		});
+		const first = api.addTab({ windowId: 1, title: "One" });
+		const direct = api.addTab({ windowId: 1, title: "Direct" });
+		const second = api.addTab({ windowId: 1, title: "Two" });
+		api.assignTabToGroup(first.id, nativeGroup.id);
+		api.assignTabToGroup(direct.id, nativeGroup.id);
+		api.assignTabToGroup(second.id, nativeGroup.id);
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const state = await publicState(controller);
+		const tree = state.state.windows[state.windowKey];
+		const nativeTop = Object.values(tree.nodes).find(
+			(node) =>
+				node.kind === "group" && node.nativeGroupId === nativeGroup.id,
+		);
+		if (!nativeTop) throw new Error("missing hydrated native group");
+		const firstNode = findTabByTabId(tree, first.id);
+		const directNode = findTabByTabId(tree, direct.id);
+		const secondNode = findTabByTabId(tree, second.id);
+		if (!firstNode || !directNode || !secondNode) {
+			throw new Error("missing tabs");
+		}
+
+		const created = await command(controller, "group:create", {
+			windowKey: state.windowKey,
+			parentId: nativeTop.id,
+			title: "Nested",
+		});
+		if (!created.ok || !created.data) {
+			throw new Error(created.ok ? "missing group id" : created.error);
+		}
+		const nestedId = (created.data as { groupId: string }).groupId;
+		await command(controller, "node:moveToParent", {
+			windowKey: state.windowKey,
+			nodeId: firstNode.id,
+			parentId: nestedId,
+		});
+		await command(controller, "node:moveToParent", {
+			windowKey: state.windowKey,
+			nodeId: secondNode.id,
+			parentId: nestedId,
+		});
+		await command(controller, "node:moveToParent", {
+			windowKey: state.windowKey,
+			nodeId: directNode.id,
+			parentId: nativeTop.id,
+			index: 0,
+		});
+
+		const tabs = await api.tabs.query({ windowId: 1 });
+		expect(tabs.map((tab) => tab.id)).toEqual([
+			direct.id,
+			first.id,
+			second.id,
+		]);
+	});
 });

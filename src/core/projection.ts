@@ -10,15 +10,41 @@ import type {
 } from "./types";
 import { isGroup, isTab } from "./types";
 
+export interface ProjectionOptions {
+	preferNativeOrder?: boolean;
+}
+
 export function projectWindow(
 	tree: WindowTree,
 	snapshot?: NativeSnapshot,
+	options: ProjectionOptions = {},
 ): Projection {
+	const preferNativeOrder = options.preferNativeOrder ?? true;
 	const pinnedTabs: TabNode[] = [];
 	const rootTabIds: number[] = [];
 	const groups: ProjectedGroup[] = [];
 	const desiredOrder: number[] = [];
 	const seenTabIds = new Set<number>();
+	const indexByTabId = snapshot
+		? new Map(snapshot.tabs.map((tab) => [tab.id, tab.index]))
+		: null;
+
+	const hasNestedGroup = (groupId: string): boolean => {
+		const group = tree.nodes[groupId];
+		if (!isGroup(group)) return false;
+		return group.children.some((childId) => isGroup(tree.nodes[childId]));
+	};
+
+	const inNativeOrder = (tabs: TabNode[]): TabNode[] => {
+		if (!indexByTabId) return tabs;
+		return [...tabs].sort((left, right) => {
+			const leftIndex =
+				indexByTabId.get(left.tabId) ?? Number.MAX_SAFE_INTEGER;
+			const rightIndex =
+				indexByTabId.get(right.tabId) ?? Number.MAX_SAFE_INTEGER;
+			return leftIndex - rightIndex;
+		});
+	};
 
 	const addTabId = (tab: TabNode): void => {
 		if (seenTabIds.has(tab.tabId)) {
@@ -50,9 +76,13 @@ export function projectWindow(
 			continue;
 		}
 		if (!isGroup(node)) continue;
-		const tabs = getDescendantTabs(tree, node.id).filter(
+		const descendantTabs = getDescendantTabs(tree, node.id).filter(
 			(tab) => !tab.pinned,
 		);
+		const tabs =
+			preferNativeOrder && !node.detached && hasNestedGroup(node.id)
+				? inNativeOrder(descendantTabs)
+				: descendantTabs;
 		if (node.detached) {
 			for (const tab of tabs) {
 				rootTabIds.push(tab.tabId);
@@ -83,8 +113,9 @@ export function projectWindow(
 export function diffProjection(
 	tree: WindowTree,
 	snapshot: NativeSnapshot,
+	options: ProjectionOptions = {},
 ): SyncPlan {
-	const projection = projectWindow(tree, snapshot);
+	const projection = projectWindow(tree, snapshot, options);
 	const nativeGroupIds = new Set(snapshot.groups.map((group) => group.id));
 	const nativeGroupById = new Map(
 		snapshot.groups.map((group) => [group.id, group]),

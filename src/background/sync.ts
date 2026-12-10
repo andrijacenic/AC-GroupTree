@@ -29,6 +29,7 @@ export function tabIdentityValue(id: string): TabIdentityValue {
 export interface NativeSyncOptions {
 	syncNativeTitles: boolean;
 	syncNativeCollapse: boolean;
+	preferNativeOrder?: boolean;
 }
 
 export interface AppliedSync {
@@ -386,7 +387,9 @@ export async function syncWindowToNative(
 	options: NativeSyncOptions,
 ): Promise<NativeSyncResult> {
 	const snapshot = await takeNativeSnapshot(api, windowId);
-	const plan = diffProjection(tree, snapshot);
+	const plan = diffProjection(tree, snapshot, {
+		preferNativeOrder: options.preferNativeOrder,
+	});
 	const applied = await applySyncPlan(api, plan, snapshot, options);
 	const finalSnapshot = await takeNativeSnapshot(api, windowId);
 	return { snapshot: finalSnapshot, plan, applied };

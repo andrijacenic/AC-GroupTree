@@ -292,7 +292,11 @@ export class ACGroupTreeController {
 				windows: { ...this.state.windows, [windowKey]: tree },
 			};
 			if (this.state.settings.behavior.syncNativeGroups) {
-				const synced = await this.projectAndReconcile(tree, windowId);
+				const synced = await this.projectAndReconcile(
+					tree,
+					windowId,
+					true,
+				);
 				if (this.state.windows[windowKey] !== tree) {
 					this.pendingWindows.add(windowId);
 					return;
@@ -326,6 +330,7 @@ export class ACGroupTreeController {
 	private async projectAndReconcile(
 		tree: WindowTree,
 		windowId: number,
+		preferNativeOrder: boolean,
 	): Promise<WindowTree> {
 		if (tree.isPrivate) return tree;
 		try {
@@ -333,6 +338,7 @@ export class ACGroupTreeController {
 				syncNativeTitles: this.state.settings.behavior.syncNativeTitles,
 				syncNativeCollapse:
 					this.state.settings.behavior.syncNativeCollapse,
+				preferNativeOrder,
 			});
 			if (sync.applied.warnings.length > 0) {
 				console.warn(
@@ -941,7 +947,7 @@ export class ACGroupTreeController {
 		const tree = this.state.windows[windowKey];
 		if (!tree || tree.windowId < 0) return;
 		if (!this.state.settings.behavior.syncNativeGroups) return;
-		const next = await this.projectAndReconcile(tree, tree.windowId);
+		const next = await this.projectAndReconcile(tree, tree.windowId, false);
 		if (this.state.windows[windowKey] === tree) {
 			this.state.windows[windowKey] = next;
 		} else {
