@@ -1,764 +1,782 @@
 import { newId } from "./ids";
 import {
-  CycleError,
-  InvalidTargetError,
-  NodeNotFoundError,
-  PinnedTabGroupedError,
+	CycleError,
+	InvalidTargetError,
+	NodeNotFoundError,
+	PinnedTabGroupedError,
 } from "./errors";
 import {
-  GROUP_COLORS,
-  type GroupColor,
-  type GroupNode,
-  type NodeId,
-  type TabNode,
-  type TagScope,
-  type TreeNode,
-  type WindowTree,
-  isGroup,
-  isTab,
+	GROUP_COLORS,
+	type GroupColor,
+	type GroupNode,
+	type NodeId,
+	type TabNode,
+	type TagScope,
+	type TreeNode,
+	type WindowTree,
+	isGroup,
+	isTab,
 } from "./types";
 
 export type DropPosition = "before" | "after" | "into";
 
 export interface CreateGroupInput {
-  id?: NodeId;
-  title?: string;
-  color?: GroupColor;
-  parentId?: NodeId | null;
-  collapsed?: boolean;
-  tags?: string[];
+	id?: NodeId;
+	title?: string;
+	color?: GroupColor;
+	parentId?: NodeId | null;
+	collapsed?: boolean;
+	tags?: string[];
 }
 
 export interface CreateTabInput {
-  id?: NodeId;
-  tabId: number;
-  title?: string;
-  url?: string;
-  favIconUrl?: string;
-  parentId?: NodeId | null;
-  pinned?: boolean;
-  splitViewId?: number | null;
-  cookieStoreId?: string;
-  discarded?: boolean;
-  audible?: boolean;
-  muted?: boolean;
-  tags?: string[];
-  tagScope?: TagScope;
+	id?: NodeId;
+	tabId: number;
+	title?: string;
+	url?: string;
+	favIconUrl?: string;
+	parentId?: NodeId | null;
+	pinned?: boolean;
+	splitViewId?: number | null;
+	cookieStoreId?: string;
+	discarded?: boolean;
+	audible?: boolean;
+	muted?: boolean;
+	tags?: string[];
+	tagScope?: TagScope;
 }
 
 export interface MoveNodeInput {
-  nodeId: NodeId;
-  targetId: NodeId;
-  position: DropPosition;
+	nodeId: NodeId;
+	targetId: NodeId;
+	position: DropPosition;
 }
 
 function timestamp(): number {
-  return Date.now();
+	return Date.now();
 }
 
 export function createWindowTree(
-  windowKey: string,
-  windowId = -1,
-  isPrivate = false,
+	windowKey: string,
+	windowId = -1,
+	isPrivate = false,
 ): WindowTree {
-  return {
-    windowKey,
-    windowId,
-    isPrivate,
-    root: [],
-    nodes: {},
-    nativeGroupMap: {},
-    revision: 0,
-  };
+	return {
+		windowKey,
+		windowId,
+		isPrivate,
+		root: [],
+		nodes: {},
+		nativeGroupMap: {},
+		revision: 0,
+	};
 }
 
 export function cloneWindowTree(tree: WindowTree): WindowTree {
-  return {
-    ...tree,
-    root: [...tree.root],
-    nodes: { ...tree.nodes },
-    nativeGroupMap: { ...tree.nativeGroupMap },
-  };
+	return {
+		...tree,
+		root: [...tree.root],
+		nodes: { ...tree.nodes },
+		nativeGroupMap: { ...tree.nativeGroupMap },
+	};
 }
 
 export function requireNode(tree: WindowTree, nodeId: NodeId): TreeNode {
-  const node = tree.nodes[nodeId];
-  if (!node) throw new NodeNotFoundError(nodeId);
-  return node;
+	const node = tree.nodes[nodeId];
+	if (!node) throw new NodeNotFoundError(nodeId);
+	return node;
 }
 
 export function getNode(
-  tree: WindowTree,
-  nodeId: NodeId | null | undefined,
+	tree: WindowTree,
+	nodeId: NodeId | null | undefined,
 ): TreeNode | undefined {
-  if (!nodeId) return undefined;
-  return tree.nodes[nodeId];
+	if (!nodeId) return undefined;
+	return tree.nodes[nodeId];
 }
 
 export function getChildren(tree: WindowTree, groupId: NodeId): NodeId[] {
-  const node = requireNode(tree, groupId);
-  if (!isGroup(node)) {
-    throw new InvalidTargetError(`Node ${groupId} is not a group`);
-  }
-  return node.children;
+	const node = requireNode(tree, groupId);
+	if (!isGroup(node)) {
+		throw new InvalidTargetError(`Node ${groupId} is not a group`);
+	}
+	return node.children;
 }
 
-export function getParentId(
-  tree: WindowTree,
-  nodeId: NodeId,
-): NodeId | null {
-  return requireNode(tree, nodeId).parentId;
+export function getParentId(tree: WindowTree, nodeId: NodeId): NodeId | null {
+	return requireNode(tree, nodeId).parentId;
 }
 
 export function getSiblings(tree: WindowTree, nodeId: NodeId): NodeId[] {
-  const node = requireNode(tree, nodeId);
-  return node.parentId === null
-    ? tree.root
-    : getChildren(tree, node.parentId);
+	const node = requireNode(tree, nodeId);
+	return node.parentId === null
+		? tree.root
+		: getChildren(tree, node.parentId);
 }
 
 export function indexOfNode(tree: WindowTree, nodeId: NodeId): number {
-  const node = requireNode(tree, nodeId);
-  return node.parentId === null
-    ? tree.root.indexOf(nodeId)
-    : getChildren(tree, node.parentId).indexOf(nodeId);
+	const node = requireNode(tree, nodeId);
+	return node.parentId === null
+		? tree.root.indexOf(nodeId)
+		: getChildren(tree, node.parentId).indexOf(nodeId);
 }
 
 export function touchNode(
-  tree: WindowTree,
-  nodeId: NodeId,
-  updater: (node: TreeNode) => TreeNode,
+	tree: WindowTree,
+	nodeId: NodeId,
+	updater: (node: TreeNode) => TreeNode,
 ): TreeNode {
-  const current = requireNode(tree, nodeId);
-  const updated = updater(current);
-  tree.nodes[nodeId] = {
-    ...updated,
-    updatedAt: timestamp(),
-    revision: current.revision + 1,
-  } as TreeNode;
-  tree.revision += 1;
-  return tree.nodes[nodeId];
+	const current = requireNode(tree, nodeId);
+	const updated = updater(current);
+	tree.nodes[nodeId] = {
+		...updated,
+		updatedAt: timestamp(),
+		revision: current.revision + 1,
+	} as TreeNode;
+	tree.revision += 1;
+	return tree.nodes[nodeId];
 }
 
 function cloneGroupWithChildren(
-  tree: WindowTree,
-  groupId: NodeId,
-  children: NodeId[],
+	tree: WindowTree,
+	groupId: NodeId,
+	children: NodeId[],
 ): GroupNode {
-  const group = requireNode(tree, groupId);
-  if (!isGroup(group)) {
-    throw new InvalidTargetError(`Node ${groupId} is not a group`);
-  }
-  const updated: GroupNode = {
-    ...group,
-    children,
-    updatedAt: timestamp(),
-    revision: group.revision + 1,
-  };
-  tree.nodes[groupId] = updated;
-  tree.revision += 1;
-  return updated;
+	const group = requireNode(tree, groupId);
+	if (!isGroup(group)) {
+		throw new InvalidTargetError(`Node ${groupId} is not a group`);
+	}
+	const updated: GroupNode = {
+		...group,
+		children,
+		updatedAt: timestamp(),
+		revision: group.revision + 1,
+	};
+	tree.nodes[groupId] = updated;
+	tree.revision += 1;
+	return updated;
 }
 
 export function detachNode(tree: WindowTree, nodeId: NodeId): TreeNode {
-  const node = requireNode(tree, nodeId);
-  if (node.parentId === null) {
-    tree.root = tree.root.filter((id) => id !== nodeId);
-  } else {
-    const parent = requireNode(tree, node.parentId);
-    if (!isGroup(parent)) {
-      throw new InvalidTargetError(
-        `Parent ${node.parentId} of ${nodeId} is not a group`,
-      );
-    }
-    cloneGroupWithChildren(
-      tree,
-      parent.id,
-      parent.children.filter((id) => id !== nodeId),
-    );
-  }
-  const detached = { ...node, parentId: null } as TreeNode;
-  tree.nodes[nodeId] = detached;
-  tree.revision += 1;
-  return detached;
+	const node = requireNode(tree, nodeId);
+	if (node.parentId === null) {
+		tree.root = tree.root.filter((id) => id !== nodeId);
+	} else {
+		const parent = requireNode(tree, node.parentId);
+		if (!isGroup(parent)) {
+			throw new InvalidTargetError(
+				`Parent ${node.parentId} of ${nodeId} is not a group`,
+			);
+		}
+		cloneGroupWithChildren(
+			tree,
+			parent.id,
+			parent.children.filter((id) => id !== nodeId),
+		);
+	}
+	const detached = { ...node, parentId: null } as TreeNode;
+	tree.nodes[nodeId] = detached;
+	tree.revision += 1;
+	return detached;
 }
 
 function assertCanInsert(
-  tree: WindowTree,
-  nodeId: NodeId,
-  parentId: NodeId | null,
+	tree: WindowTree,
+	nodeId: NodeId,
+	parentId: NodeId | null,
 ): void {
-  const node = requireNode(tree, nodeId);
-  if (isTab(node) && node.pinned && parentId !== null) {
-    throw new PinnedTabGroupedError();
-  }
-  if (isGroup(node) && parentId !== null) {
-    if (parentId === nodeId || isDescendant(tree, nodeId, parentId)) {
-      throw new CycleError();
-    }
-  }
-  if (parentId !== null) {
-    const parent = requireNode(tree, parentId);
-    if (!isGroup(parent)) {
-      throw new InvalidTargetError(`Node ${parentId} is not a group`);
-    }
-  }
+	const node = requireNode(tree, nodeId);
+	if (isTab(node) && node.pinned && parentId !== null) {
+		throw new PinnedTabGroupedError();
+	}
+	if (isGroup(node) && parentId !== null) {
+		if (parentId === nodeId || isDescendant(tree, nodeId, parentId)) {
+			throw new CycleError();
+		}
+	}
+	if (parentId !== null) {
+		const parent = requireNode(tree, parentId);
+		if (!isGroup(parent)) {
+			throw new InvalidTargetError(`Node ${parentId} is not a group`);
+		}
+	}
 }
 
 function clampIndex(index: number, length: number): number {
-  if (!Number.isFinite(index)) return length;
-  return Math.max(0, Math.min(index, length));
+	if (!Number.isFinite(index)) return length;
+	return Math.max(0, Math.min(index, length));
 }
 
 export function insertNode(
-  tree: WindowTree,
-  nodeId: NodeId,
-  parentId: NodeId | null,
-  index: number,
+	tree: WindowTree,
+	nodeId: NodeId,
+	parentId: NodeId | null,
+	index: number,
 ): WindowTree {
-  if (indexOfNode(tree, nodeId) !== -1) {
-    detachNode(tree, nodeId);
-  }
-  assertCanInsert(tree, nodeId, parentId);
-  const node = requireNode(tree, nodeId);
-  const next: TreeNode = {
-    ...node,
-    parentId,
-    updatedAt: timestamp(),
-    revision: node.revision + 1,
-  } as TreeNode;
-  tree.nodes[nodeId] = next;
-  if (parentId === null) {
-    tree.root.splice(clampIndex(index, tree.root.length), 0, nodeId);
-  } else {
-    const parent = requireNode(tree, parentId);
-    if (!isGroup(parent)) {
-      throw new InvalidTargetError(`Node ${parentId} is not a group`);
-    }
-    const children = [...parent.children];
-    children.splice(clampIndex(index, children.length), 0, nodeId);
-    cloneGroupWithChildren(tree, parentId, children);
-  }
-  tree.revision += 1;
-  return tree;
+	if (indexOfNode(tree, nodeId) !== -1) {
+		detachNode(tree, nodeId);
+	}
+	assertCanInsert(tree, nodeId, parentId);
+	const node = requireNode(tree, nodeId);
+	const next: TreeNode = {
+		...node,
+		parentId,
+		updatedAt: timestamp(),
+		revision: node.revision + 1,
+	} as TreeNode;
+	tree.nodes[nodeId] = next;
+	if (parentId === null) {
+		tree.root.splice(clampIndex(index, tree.root.length), 0, nodeId);
+	} else {
+		const parent = requireNode(tree, parentId);
+		if (!isGroup(parent)) {
+			throw new InvalidTargetError(`Node ${parentId} is not a group`);
+		}
+		const children = [...parent.children];
+		children.splice(clampIndex(index, children.length), 0, nodeId);
+		cloneGroupWithChildren(tree, parentId, children);
+	}
+	tree.revision += 1;
+	return tree;
 }
 
 export function moveNodeToParent(
-  tree: WindowTree,
-  nodeId: NodeId,
-  parentId: NodeId | null,
-  index: number,
+	tree: WindowTree,
+	nodeId: NodeId,
+	parentId: NodeId | null,
+	index: number,
 ): WindowTree {
-  const node = requireNode(tree, nodeId);
-  const oldParent = node.parentId;
-  const oldIndex = indexOfNode(tree, nodeId);
-  if (oldParent === parentId) {
-    const targetIndex = clampIndex(index, getSiblings(tree, nodeId).length);
-    if (oldIndex === targetIndex) return tree;
-    assertCanInsert(tree, nodeId, parentId);
-    detachNode(tree, nodeId);
-    const adjusted = oldIndex < targetIndex ? targetIndex - 1 : targetIndex;
-    insertNode(tree, nodeId, parentId, adjusted);
-    return tree;
-  }
-  assertCanInsert(tree, nodeId, parentId);
-  detachNode(tree, nodeId);
-  insertNode(tree, nodeId, parentId, index);
-  return tree;
+	const node = requireNode(tree, nodeId);
+	const oldParent = node.parentId;
+	const oldIndex = indexOfNode(tree, nodeId);
+	if (oldParent === parentId) {
+		const targetIndex = clampIndex(index, getSiblings(tree, nodeId).length);
+		if (oldIndex === targetIndex) return tree;
+		assertCanInsert(tree, nodeId, parentId);
+		detachNode(tree, nodeId);
+		const adjusted = oldIndex < targetIndex ? targetIndex - 1 : targetIndex;
+		insertNode(tree, nodeId, parentId, adjusted);
+		return tree;
+	}
+	assertCanInsert(tree, nodeId, parentId);
+	detachNode(tree, nodeId);
+	insertNode(tree, nodeId, parentId, index);
+	return tree;
 }
 
 export function moveNode(tree: WindowTree, input: MoveNodeInput): WindowTree {
-  const target = requireNode(tree, input.targetId);
-  if (input.position === "into") {
-    if (!isGroup(target)) {
-      throw new InvalidTargetError(
-        `Cannot drop into non-group node ${input.targetId}`,
-      );
-    }
-    return moveNodeToParent(
-      tree,
-      input.nodeId,
-      target.id,
-      target.children.length,
-    );
-  }
-  const parentId = target.parentId;
-  const targetIndex = indexOfNode(tree, target.id);
-  const index = input.position === "after" ? targetIndex + 1 : targetIndex;
-  const node = requireNode(tree, input.nodeId);
-  if (node.parentId === parentId) {
-    const current = indexOfNode(tree, input.nodeId);
-    if (current === index || current + 1 === index) {
-      return tree;
-    }
-  }
-  return moveNodeToParent(tree, input.nodeId, parentId, index);
+	const target = requireNode(tree, input.targetId);
+	if (input.position === "into") {
+		if (!isGroup(target)) {
+			throw new InvalidTargetError(
+				`Cannot drop into non-group node ${input.targetId}`,
+			);
+		}
+		return moveNodeToParent(
+			tree,
+			input.nodeId,
+			target.id,
+			target.children.length,
+		);
+	}
+	const parentId = target.parentId;
+	const targetIndex = indexOfNode(tree, target.id);
+	const index = input.position === "after" ? targetIndex + 1 : targetIndex;
+	const node = requireNode(tree, input.nodeId);
+	if (node.parentId === parentId) {
+		const current = indexOfNode(tree, input.nodeId);
+		if (current === index || current + 1 === index) {
+			return tree;
+		}
+	}
+	return moveNodeToParent(tree, input.nodeId, parentId, index);
 }
 
 export function createGroup(
-  tree: WindowTree,
-  input: CreateGroupInput = {},
+	tree: WindowTree,
+	input: CreateGroupInput = {},
 ): { tree: WindowTree; group: GroupNode } {
-  const next = cloneWindowTree(tree);
-  const id = input.id ?? newId("g");
-  if (next.nodes[id]) {
-    throw new InvalidTargetError(`Node ${id} already exists`);
-  }
-  const parentId = input.parentId ?? null;
-  if (parentId !== null) {
-    const parent = requireNode(next, parentId);
-    if (!isGroup(parent)) {
-      throw new InvalidTargetError(`Node ${parentId} is not a group`);
-    }
-  }
-  const siblings =
-    parentId === null ? next.root : getChildren(next, parentId);
-  const group: GroupNode = {
-    kind: "group",
-    id,
-    windowKey: next.windowKey,
-    parentId,
-    children: [],
-    title: input.title?.trim() || `Group ${siblings.length + 1}`,
-    color:
-      input.color ?? GROUP_COLORS[siblings.length % GROUP_COLORS.length],
-    collapsed: input.collapsed ?? false,
-    tags: input.tags ? [...input.tags] : [],
-    nativeGroupId: null,
-    detached: false,
-    createdAt: timestamp(),
-    updatedAt: timestamp(),
-    revision: 0,
-  };
-  next.nodes[id] = group;
-  insertNode(next, id, parentId, siblings.length);
-  return { tree: next, group: next.nodes[id] as GroupNode };
+	const next = cloneWindowTree(tree);
+	const id = input.id ?? newId("g");
+	if (next.nodes[id]) {
+		throw new InvalidTargetError(`Node ${id} already exists`);
+	}
+	const parentId = input.parentId ?? null;
+	if (parentId !== null) {
+		const parent = requireNode(next, parentId);
+		if (!isGroup(parent)) {
+			throw new InvalidTargetError(`Node ${parentId} is not a group`);
+		}
+	}
+	const siblings =
+		parentId === null ? next.root : getChildren(next, parentId);
+	const group: GroupNode = {
+		kind: "group",
+		id,
+		windowKey: next.windowKey,
+		parentId,
+		children: [],
+		title: input.title?.trim() || `Group ${siblings.length + 1}`,
+		color:
+			input.color ?? GROUP_COLORS[siblings.length % GROUP_COLORS.length],
+		collapsed: input.collapsed ?? false,
+		tags: input.tags ? [...input.tags] : [],
+		nativeGroupId: null,
+		detached: false,
+		createdAt: timestamp(),
+		updatedAt: timestamp(),
+		revision: 0,
+	};
+	next.nodes[id] = group;
+	insertNode(next, id, parentId, siblings.length);
+	return { tree: next, group: next.nodes[id] as GroupNode };
 }
 
 export function createTab(
-  tree: WindowTree,
-  input: CreateTabInput,
+	tree: WindowTree,
+	input: CreateTabInput,
 ): { tree: WindowTree; tab: TabNode } {
-  const next = cloneWindowTree(tree);
-  const id = input.id ?? newId("t");
-  if (next.nodes[id]) {
-    throw new InvalidTargetError(`Node ${id} already exists`);
-  }
-  const parentId = input.pinned ? null : (input.parentId ?? null);
-  if (parentId !== null) {
-    const parent = requireNode(next, parentId);
-    if (!isGroup(parent)) {
-      throw new InvalidTargetError(`Node ${parentId} is not a group`);
-    }
-  }
-  const tab: TabNode = {
-    kind: "tab",
-    id,
-    windowKey: next.windowKey,
-    parentId,
-    tabId: input.tabId,
-    url: input.url ?? "",
-    title: input.title?.trim() || input.url || "New tab",
-    favIconUrl: input.favIconUrl ?? "",
-    pinned: input.pinned ?? false,
-    splitViewId: input.splitViewId ?? null,
-    cookieStoreId: input.cookieStoreId ?? "firefox-default",
-    discarded: input.discarded ?? false,
-    audible: input.audible ?? false,
-    muted: input.muted ?? false,
-    tags: input.tags ? [...input.tags] : [],
-    tagScope: input.tagScope ?? "tab",
-    createdAt: timestamp(),
-    updatedAt: timestamp(),
-    revision: 0,
-  };
-  next.nodes[id] = tab;
-  const siblings = parentId === null ? next.root : getChildren(next, parentId);
-  insertNode(next, id, parentId, siblings.length);
-  return { tree: next, tab: next.nodes[id] as TabNode };
+	const next = cloneWindowTree(tree);
+	const id = input.id ?? newId("t");
+	if (next.nodes[id]) {
+		throw new InvalidTargetError(`Node ${id} already exists`);
+	}
+	const parentId = input.pinned ? null : (input.parentId ?? null);
+	if (parentId !== null) {
+		const parent = requireNode(next, parentId);
+		if (!isGroup(parent)) {
+			throw new InvalidTargetError(`Node ${parentId} is not a group`);
+		}
+	}
+	const tab: TabNode = {
+		kind: "tab",
+		id,
+		windowKey: next.windowKey,
+		parentId,
+		tabId: input.tabId,
+		url: input.url ?? "",
+		title: input.title?.trim() || input.url || "New tab",
+		favIconUrl: input.favIconUrl ?? "",
+		pinned: input.pinned ?? false,
+		splitViewId: input.splitViewId ?? null,
+		cookieStoreId: input.cookieStoreId ?? "firefox-default",
+		discarded: input.discarded ?? false,
+		audible: input.audible ?? false,
+		muted: input.muted ?? false,
+		tags: input.tags ? [...input.tags] : [],
+		tagScope: input.tagScope ?? "tab",
+		createdAt: timestamp(),
+		updatedAt: timestamp(),
+		revision: 0,
+	};
+	next.nodes[id] = tab;
+	const siblings =
+		parentId === null ? next.root : getChildren(next, parentId);
+	insertNode(next, id, parentId, siblings.length);
+	return { tree: next, tab: next.nodes[id] as TabNode };
 }
 
 export function renameGroup(
-  tree: WindowTree,
-  groupId: NodeId,
-  title: string,
+	tree: WindowTree,
+	groupId: NodeId,
+	title: string,
 ): WindowTree {
-  const next = cloneWindowTree(tree);
-  const trimmed = title.trim();
-  if (!trimmed) throw new InvalidTargetError("Group title cannot be empty");
-  touchNode(next, groupId, (node) => {
-    if (!isGroup(node)) throw new InvalidTargetError("Node is not a group");
-    return { ...node, title: trimmed.slice(0, 120) };
-  });
-  return next;
+	const next = cloneWindowTree(tree);
+	const trimmed = title.trim();
+	if (!trimmed) throw new InvalidTargetError("Group title cannot be empty");
+	touchNode(next, groupId, (node) => {
+		if (!isGroup(node)) throw new InvalidTargetError("Node is not a group");
+		return { ...node, title: trimmed.slice(0, 120) };
+	});
+	return next;
 }
 
 export function setGroupColor(
-  tree: WindowTree,
-  groupId: NodeId,
-  color: GroupColor,
+	tree: WindowTree,
+	groupId: NodeId,
+	color: GroupColor,
 ): WindowTree {
-  const next = cloneWindowTree(tree);
-  touchNode(next, groupId, (node) => {
-    if (!isGroup(node)) throw new InvalidTargetError("Node is not a group");
-    return { ...node, color };
-  });
-  return next;
+	const next = cloneWindowTree(tree);
+	touchNode(next, groupId, (node) => {
+		if (!isGroup(node)) throw new InvalidTargetError("Node is not a group");
+		return { ...node, color };
+	});
+	return next;
 }
 
 export function setGroupCollapsed(
-  tree: WindowTree,
-  groupId: NodeId,
-  collapsed: boolean,
+	tree: WindowTree,
+	groupId: NodeId,
+	collapsed: boolean,
 ): WindowTree {
-  const next = cloneWindowTree(tree);
-  touchNode(next, groupId, (node) => {
-    if (!isGroup(node)) throw new InvalidTargetError("Node is not a group");
-    return { ...node, collapsed };
-  });
-  return next;
+	const next = cloneWindowTree(tree);
+	touchNode(next, groupId, (node) => {
+		if (!isGroup(node)) throw new InvalidTargetError("Node is not a group");
+		return { ...node, collapsed };
+	});
+	return next;
 }
 
 export function setNodeTags(
-  tree: WindowTree,
-  nodeId: NodeId,
-  tags: string[],
+	tree: WindowTree,
+	nodeId: NodeId,
+	tags: string[],
 ): WindowTree {
-  const next = cloneWindowTree(tree);
-  touchNode(next, nodeId, (node) => ({ ...node, tags: [...tags] }) as TreeNode);
-  return next;
+	const next = cloneWindowTree(tree);
+	touchNode(
+		next,
+		nodeId,
+		(node) => ({ ...node, tags: [...tags] }) as TreeNode,
+	);
+	return next;
 }
 
 export function deleteNode(
-  tree: WindowTree,
-  nodeId: NodeId,
-  mode: "reparent" | "delete" = "delete",
+	tree: WindowTree,
+	nodeId: NodeId,
+	mode: "reparent" | "delete" = "delete",
 ): WindowTree {
-  const next = cloneWindowTree(tree);
-  const node = requireNode(next, nodeId);
-  if (isTab(node)) {
-    detachNode(next, nodeId);
-    delete next.nodes[nodeId];
-    next.revision += 1;
-    return next;
-  }
-  const parentId = node.parentId;
-  const index = indexOfNode(next, nodeId);
-  const children = [...node.children];
-  detachNode(next, nodeId);
-  if (mode === "reparent") {
-    let insertIndex = index;
-    if (parentId === null) {
-      for (const childId of children) {
-        insertNode(next, childId, null, insertIndex);
-        insertIndex += 1;
-      }
-    } else {
-      for (const childId of children) {
-        insertNode(next, childId, parentId, insertIndex);
-        insertIndex += 1;
-      }
-    }
-    delete next.nodes[nodeId];
-  } else {
-    const descendants = collectDescendantIds(next, nodeId);
-    for (const id of descendants) {
-      delete next.nodes[id];
-    }
-    delete next.nodes[nodeId];
-  }
-  next.revision += 1;
-  return next;
+	const next = cloneWindowTree(tree);
+	const node = requireNode(next, nodeId);
+	if (isTab(node)) {
+		detachNode(next, nodeId);
+		delete next.nodes[nodeId];
+		next.revision += 1;
+		return next;
+	}
+	const parentId = node.parentId;
+	const index = indexOfNode(next, nodeId);
+	const children = [...node.children];
+	detachNode(next, nodeId);
+	if (mode === "reparent") {
+		let insertIndex = index;
+		if (parentId === null) {
+			for (const childId of children) {
+				insertNode(next, childId, null, insertIndex);
+				insertIndex += 1;
+			}
+		} else {
+			for (const childId of children) {
+				insertNode(next, childId, parentId, insertIndex);
+				insertIndex += 1;
+			}
+		}
+		delete next.nodes[nodeId];
+	} else {
+		const descendants = collectDescendantIds(next, nodeId);
+		for (const id of descendants) {
+			delete next.nodes[id];
+		}
+		delete next.nodes[nodeId];
+	}
+	next.revision += 1;
+	return next;
 }
 
 export function groupTabs(
-  tree: WindowTree,
-  tabNodeIds: NodeId[],
-  options: { id?: NodeId; title?: string; parentId?: NodeId | null } = {},
+	tree: WindowTree,
+	tabNodeIds: NodeId[],
+	options: { id?: NodeId; title?: string; parentId?: NodeId | null } = {},
 ): { tree: WindowTree; group: GroupNode } {
-  const unique = [...new Set(tabNodeIds)];
-  if (unique.length === 0) {
-    throw new InvalidTargetError("No tabs selected");
-  }
-  for (const id of unique) {
-    const node = requireNode(tree, id);
-    if (!isTab(node)) throw new InvalidTargetError(`Node ${id} is not a tab`);
-    if (node.pinned) throw new PinnedTabGroupedError();
-  }
-  const parentId =
-    options.parentId !== undefined
-      ? options.parentId
-      : getNearestCommonParent(tree, unique);
-  const order = flattenNodeIds(tree);
-  const ordered = unique
-    .slice()
-    .sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  let next = tree;
-  const { tree: withGroup, group } = createGroup(next, {
-    id: options.id,
-    title: options.title,
-    parentId,
-  });
-  next = withGroup;
-  for (const tabId of ordered) {
-    const groupNode = next.nodes[group.id];
-    const length = isGroup(groupNode) ? groupNode.children.length : 0;
-    next = moveNodeToParent(next, tabId, group.id, length);
-  }
-  return { tree: next, group: next.nodes[group.id] as GroupNode };
+	const unique = [...new Set(tabNodeIds)];
+	if (unique.length === 0) {
+		throw new InvalidTargetError("No tabs selected");
+	}
+	for (const id of unique) {
+		const node = requireNode(tree, id);
+		if (!isTab(node))
+			throw new InvalidTargetError(`Node ${id} is not a tab`);
+		if (node.pinned) throw new PinnedTabGroupedError();
+	}
+	const parentId =
+		options.parentId !== undefined
+			? options.parentId
+			: getNearestCommonParent(tree, unique);
+	const order = flattenNodeIds(tree);
+	const ordered = unique
+		.slice()
+		.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+	let next = tree;
+	const { tree: withGroup, group } = createGroup(next, {
+		id: options.id,
+		title: options.title,
+		parentId,
+	});
+	next = withGroup;
+	for (const tabId of ordered) {
+		const groupNode = next.nodes[group.id];
+		const length = isGroup(groupNode) ? groupNode.children.length : 0;
+		next = moveNodeToParent(next, tabId, group.id, length);
+	}
+	return { tree: next, group: next.nodes[group.id] as GroupNode };
 }
 
 export function getAncestorIds(tree: WindowTree, nodeId: NodeId): NodeId[] {
-  const result: NodeId[] = [];
-  let current = requireNode(tree, nodeId).parentId;
-  while (current !== null) {
-    result.unshift(current);
-    current = requireNode(tree, current).parentId;
-  }
-  return result;
+	const result: NodeId[] = [];
+	let current = requireNode(tree, nodeId).parentId;
+	while (current !== null) {
+		result.unshift(current);
+		current = requireNode(tree, current).parentId;
+	}
+	return result;
 }
 
 export function getGroupPath(tree: WindowTree, groupId: NodeId): GroupNode[] {
-  const ancestors = getAncestorIds(tree, groupId);
-  return [...ancestors, groupId].map((id) => {
-    const node = requireNode(tree, id);
-    if (!isGroup(node)) throw new InvalidTargetError(`Node ${id} is not a group`);
-    return node;
-  });
+	const ancestors = getAncestorIds(tree, groupId);
+	return [...ancestors, groupId].map((id) => {
+		const node = requireNode(tree, id);
+		if (!isGroup(node))
+			throw new InvalidTargetError(`Node ${id} is not a group`);
+		return node;
+	});
 }
 
 export function getGroupPathString(tree: WindowTree, groupId: NodeId): string {
-  return getGroupPath(tree, groupId)
-    .map((group) => group.title)
-    .join(" / ");
+	return getGroupPath(tree, groupId)
+		.map((group) => group.title)
+		.join(" / ");
 }
 
 export function getDepth(tree: WindowTree, nodeId: NodeId): number {
-  return getAncestorIds(tree, nodeId).length;
+	return getAncestorIds(tree, nodeId).length;
 }
 
 export function isDescendant(
-  tree: WindowTree,
-  ancestorId: NodeId,
-  nodeId: NodeId,
+	tree: WindowTree,
+	ancestorId: NodeId,
+	nodeId: NodeId,
 ): boolean {
-  let current: NodeId | null = requireNode(tree, nodeId).parentId;
-  while (current !== null) {
-    if (current === ancestorId) return true;
-    current = requireNode(tree, current).parentId;
-  }
-  return false;
+	let current: NodeId | null = requireNode(tree, nodeId).parentId;
+	while (current !== null) {
+		if (current === ancestorId) return true;
+		current = requireNode(tree, current).parentId;
+	}
+	return false;
 }
 
-export function getDescendantTabs(tree: WindowTree, groupId: NodeId): TabNode[] {
-  const result: TabNode[] = [];
-  const walk = (id: NodeId): void => {
-    const node = requireNode(tree, id);
-    if (isTab(node)) {
-      result.push(node);
-      return;
-    }
-    for (const childId of node.children) walk(childId);
-  };
-  for (const childId of getChildren(tree, groupId)) walk(childId);
-  return result;
+export function getDescendantTabs(
+	tree: WindowTree,
+	groupId: NodeId,
+): TabNode[] {
+	const result: TabNode[] = [];
+	const walk = (id: NodeId): void => {
+		const node = requireNode(tree, id);
+		if (isTab(node)) {
+			result.push(node);
+			return;
+		}
+		for (const childId of node.children) walk(childId);
+	};
+	for (const childId of getChildren(tree, groupId)) walk(childId);
+	return result;
 }
 
 export function getDescendantGroups(
-  tree: WindowTree,
-  groupId: NodeId,
+	tree: WindowTree,
+	groupId: NodeId,
 ): GroupNode[] {
-  const result: GroupNode[] = [];
-  const walk = (id: NodeId): void => {
-    const node = requireNode(tree, id);
-    if (!isGroup(node)) return;
-    result.push(node);
-    for (const childId of node.children) walk(childId);
-  };
-  for (const childId of getChildren(tree, groupId)) walk(childId);
-  return result;
+	const result: GroupNode[] = [];
+	const walk = (id: NodeId): void => {
+		const node = requireNode(tree, id);
+		if (!isGroup(node)) return;
+		result.push(node);
+		for (const childId of node.children) walk(childId);
+	};
+	for (const childId of getChildren(tree, groupId)) walk(childId);
+	return result;
 }
 
 export function countDescendantTabs(tree: WindowTree, groupId: NodeId): number {
-  return getDescendantTabs(tree, groupId).length;
+	return getDescendantTabs(tree, groupId).length;
 }
 
-export function collectDescendantIds(tree: WindowTree, nodeId: NodeId): NodeId[] {
-  const result: NodeId[] = [];
-  const walk = (id: NodeId): void => {
-    result.push(id);
-    const node = requireNode(tree, id);
-    if (isGroup(node)) {
-      for (const childId of node.children) walk(childId);
-    }
-  };
-  const node = requireNode(tree, nodeId);
-  if (isGroup(node)) {
-    for (const childId of node.children) walk(childId);
-  }
-  return result;
+export function collectDescendantIds(
+	tree: WindowTree,
+	nodeId: NodeId,
+): NodeId[] {
+	const result: NodeId[] = [];
+	const walk = (id: NodeId): void => {
+		result.push(id);
+		const node = requireNode(tree, id);
+		if (isGroup(node)) {
+			for (const childId of node.children) walk(childId);
+		}
+	};
+	const node = requireNode(tree, nodeId);
+	if (isGroup(node)) {
+		for (const childId of node.children) walk(childId);
+	}
+	return result;
 }
 
 export function getNearestCommonParent(
-  tree: WindowTree,
-  nodeIds: NodeId[],
+	tree: WindowTree,
+	nodeIds: NodeId[],
 ): NodeId | null {
-  if (nodeIds.length === 0) return null;
-  const firstChain = [null, ...getAncestorIds(tree, nodeIds[0]).reverse()];
-  for (const candidate of firstChain) {
-    const allMatch = nodeIds.every((id) => {
-      if (candidate === null) return true;
-      if (id === candidate) return true;
-      return isDescendant(tree, candidate, id);
-    });
-    if (allMatch) return candidate;
-  }
-  return null;
+	if (nodeIds.length === 0) return null;
+	const firstChain = [null, ...getAncestorIds(tree, nodeIds[0]).reverse()];
+	for (const candidate of firstChain) {
+		const allMatch = nodeIds.every((id) => {
+			if (candidate === null) return true;
+			if (id === candidate) return true;
+			return isDescendant(tree, candidate, id);
+		});
+		if (allMatch) return candidate;
+	}
+	return null;
 }
 
 export function flattenNodeIds(tree: WindowTree): NodeId[] {
-  const result: NodeId[] = [];
-  const walk = (id: NodeId): void => {
-    result.push(id);
-    const node = requireNode(tree, id);
-    if (isGroup(node)) {
-      for (const childId of node.children) walk(childId);
-    }
-  };
-  for (const id of tree.root) walk(id);
-  return result;
+	const result: NodeId[] = [];
+	const walk = (id: NodeId): void => {
+		result.push(id);
+		const node = requireNode(tree, id);
+		if (isGroup(node)) {
+			for (const childId of node.children) walk(childId);
+		}
+	};
+	for (const id of tree.root) walk(id);
+	return result;
 }
 
 export function getAllNodes(tree: WindowTree): TreeNode[] {
-  return Object.values(tree.nodes);
+	return Object.values(tree.nodes);
 }
 
 export function findTabByTabId(
-  tree: WindowTree,
-  tabId: number,
+	tree: WindowTree,
+	tabId: number,
 ): TabNode | undefined {
-  return Object.values(tree.nodes).find(
-    (node): node is TabNode => isTab(node) && node.tabId === tabId,
-  );
+	return Object.values(tree.nodes).find(
+		(node): node is TabNode => isTab(node) && node.tabId === tabId,
+	);
 }
 
 export function findTabByUrl(
-  tree: WindowTree,
-  url: string,
+	tree: WindowTree,
+	url: string,
 ): TabNode | undefined {
-  return Object.values(tree.nodes).find(
-    (node): node is TabNode => isTab(node) && node.url === url,
-  );
+	return Object.values(tree.nodes).find(
+		(node): node is TabNode => isTab(node) && node.url === url,
+	);
 }
 
 export function updateTabRuntime(
-  tree: WindowTree,
-  tabId: number,
-  patch: Partial<
-    Pick<
-      TabNode,
-      | "url"
-      | "title"
-      | "favIconUrl"
-      | "pinned"
-      | "splitViewId"
-      | "cookieStoreId"
-      | "discarded"
-      | "audible"
-      | "muted"
-      | "tabId"
-    >
-  >,
+	tree: WindowTree,
+	tabId: number,
+	patch: Partial<
+		Pick<
+			TabNode,
+			| "url"
+			| "title"
+			| "favIconUrl"
+			| "pinned"
+			| "splitViewId"
+			| "cookieStoreId"
+			| "discarded"
+			| "audible"
+			| "muted"
+			| "tabId"
+		>
+	>,
 ): WindowTree {
-  const node = findTabByTabId(tree, tabId);
-  if (!node) return tree;
-  const next = cloneWindowTree(tree);
-  touchNode(next, node.id, (current) => ({ ...current, ...patch }) as TreeNode);
-  return next;
+	const node = findTabByTabId(tree, tabId);
+	if (!node) return tree;
+	const next = cloneWindowTree(tree);
+	touchNode(
+		next,
+		node.id,
+		(current) => ({ ...current, ...patch }) as TreeNode,
+	);
+	return next;
 }
 
 export function updateTabRuntimeById(
-  tree: WindowTree,
-  nodeId: NodeId,
-  patch: Partial<
-    Pick<
-      TabNode,
-      | "url"
-      | "title"
-      | "favIconUrl"
-      | "pinned"
-      | "splitViewId"
-      | "cookieStoreId"
-      | "discarded"
-      | "audible"
-      | "muted"
-      | "tabId"
-    >
-  >,
+	tree: WindowTree,
+	nodeId: NodeId,
+	patch: Partial<
+		Pick<
+			TabNode,
+			| "url"
+			| "title"
+			| "favIconUrl"
+			| "pinned"
+			| "splitViewId"
+			| "cookieStoreId"
+			| "discarded"
+			| "audible"
+			| "muted"
+			| "tabId"
+		>
+	>,
 ): WindowTree {
-  const node = requireNode(tree, nodeId);
-  if (!isTab(node)) return tree;
-  const next = cloneWindowTree(tree);
-  touchNode(next, nodeId, (current) => ({ ...current, ...patch }) as TreeNode);
-  return next;
+	const node = requireNode(tree, nodeId);
+	if (!isTab(node)) return tree;
+	const next = cloneWindowTree(tree);
+	touchNode(
+		next,
+		nodeId,
+		(current) => ({ ...current, ...patch }) as TreeNode,
+	);
+	return next;
 }
 
 export function removeTabByTabId(tree: WindowTree, tabId: number): WindowTree {
-  const node = findTabByTabId(tree, tabId);
-  if (!node) return tree;
-  return deleteNode(tree, node.id, "delete");
+	const node = findTabByTabId(tree, tabId);
+	if (!node) return tree;
+	return deleteNode(tree, node.id, "delete");
 }
 
 export function setNativeGroupId(
-  tree: WindowTree,
-  groupId: NodeId,
-  nativeGroupId: number | null,
+	tree: WindowTree,
+	groupId: NodeId,
+	nativeGroupId: number | null,
 ): WindowTree {
-  const next = cloneWindowTree(tree);
-  for (const [nativeId, treeId] of Object.entries(next.nativeGroupMap)) {
-    if (treeId === groupId) {
-      delete next.nativeGroupMap[Number(nativeId)];
-    }
-  }
-  touchNode(next, groupId, (node) => {
-    if (!isGroup(node)) throw new InvalidTargetError("Node is not a group");
-    return {
-      ...node,
-      nativeGroupId,
-      detached: nativeGroupId === null ? node.detached : false,
-    };
-  });
-  if (nativeGroupId !== null) {
-    next.nativeGroupMap[nativeGroupId] = groupId;
-  }
-  return next;
+	const next = cloneWindowTree(tree);
+	for (const [nativeId, treeId] of Object.entries(next.nativeGroupMap)) {
+		if (treeId === groupId) {
+			delete next.nativeGroupMap[Number(nativeId)];
+		}
+	}
+	touchNode(next, groupId, (node) => {
+		if (!isGroup(node)) throw new InvalidTargetError("Node is not a group");
+		return {
+			...node,
+			nativeGroupId,
+			detached: nativeGroupId === null ? node.detached : false,
+		};
+	});
+	if (nativeGroupId !== null) {
+		next.nativeGroupMap[nativeGroupId] = groupId;
+	}
+	return next;
 }
 
 export function getTopLevelGroups(tree: WindowTree): GroupNode[] {
-  return tree.root
-    .map((id) => tree.nodes[id])
-    .filter((node): node is GroupNode => isGroup(node));
+	return tree.root
+		.map((id) => tree.nodes[id])
+		.filter((node): node is GroupNode => isGroup(node));
 }
 
 export function getRootTabs(tree: WindowTree): TabNode[] {
-  return tree.root
-    .map((id) => tree.nodes[id])
-    .filter((node): node is TabNode => isTab(node));
+	return tree.root
+		.map((id) => tree.nodes[id])
+		.filter((node): node is TabNode => isTab(node));
 }
 
 export function sortRootByNativeOrder(
-  tree: WindowTree,
-  priority: (node: TreeNode) => number,
+	tree: WindowTree,
+	priority: (node: TreeNode) => number,
 ): WindowTree {
-  const next = cloneWindowTree(tree);
-  next.root.sort((a, b) => {
-    const nodeA = next.nodes[a];
-    const nodeB = next.nodes[b];
-    const pinnedA = isTab(nodeA) && nodeA.pinned ? 0 : 1;
-    const pinnedB = isTab(nodeB) && nodeB.pinned ? 0 : 1;
-    if (pinnedA !== pinnedB) return pinnedA - pinnedB;
-    return priority(nodeA) - priority(nodeB);
-  });
-  next.revision += 1;
-  return next;
+	const next = cloneWindowTree(tree);
+	next.root.sort((a, b) => {
+		const nodeA = next.nodes[a];
+		const nodeB = next.nodes[b];
+		const pinnedA = isTab(nodeA) && nodeA.pinned ? 0 : 1;
+		const pinnedB = isTab(nodeB) && nodeB.pinned ? 0 : 1;
+		if (pinnedA !== pinnedB) return pinnedA - pinnedB;
+		return priority(nodeA) - priority(nodeB);
+	});
+	next.revision += 1;
+	return next;
 }

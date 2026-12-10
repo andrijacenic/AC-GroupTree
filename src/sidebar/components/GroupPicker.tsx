@@ -1,10 +1,10 @@
 import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  onMount,
+	For,
+	Show,
+	createEffect,
+	createMemo,
+	createSignal,
+	onMount,
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import type { GroupNode, TabNode } from "@/core/types";
@@ -13,164 +13,171 @@ import type { SidebarStore } from "../store";
 import { SearchIcon } from "./Icons";
 
 interface GroupPickerProps {
-  store: SidebarStore;
-  tab: TabNode;
-  onClose: () => void;
+	store: SidebarStore;
+	tab: TabNode;
+	onClose: () => void;
 }
 
 interface GroupChoice {
-  group: GroupNode;
-  path: string;
-  count: number;
+	group: GroupNode;
+	path: string;
+	count: number;
 }
 
 export default function GroupPicker(props: GroupPickerProps) {
-  const [query, setQuery] = createSignal("");
-  const [activeIndex, setActiveIndex] = createSignal(0);
-  let searchInput: HTMLInputElement | undefined;
+	const [query, setQuery] = createSignal("");
+	const [activeIndex, setActiveIndex] = createSignal(0);
+	let searchInput: HTMLInputElement | undefined;
 
-  const choices = createMemo<GroupChoice[]>(() => {
-    const tree = props.store.tree();
-    if (!tree) return [];
-    return Object.values(tree.nodes)
-      .filter((node): node is GroupNode => isGroup(node))
-      .filter((group) => group.id !== props.tab.parentId)
-      .map((group) => ({
-        group,
-        path: props.store.groupPathFor(group.id),
-        count: props.store.descendantTabCount(group.id),
-      }))
-      .sort((left, right) => left.path.localeCompare(right.path));
-  });
+	const choices = createMemo<GroupChoice[]>(() => {
+		const tree = props.store.tree();
+		if (!tree) return [];
+		return Object.values(tree.nodes)
+			.filter((node): node is GroupNode => isGroup(node))
+			.filter((group) => group.id !== props.tab.parentId)
+			.map((group) => ({
+				group,
+				path: props.store.groupPathFor(group.id),
+				count: props.store.descendantTabCount(group.id),
+			}))
+			.sort((left, right) => left.path.localeCompare(right.path));
+	});
 
-  const filtered = createMemo(() => {
-    const needle = query().trim().toLowerCase();
-    if (!needle) return choices();
-    return choices().filter(
-      (choice) =>
-        choice.group.title.toLowerCase().includes(needle) ||
-        choice.path.toLowerCase().includes(needle),
-    );
-  });
+	const filtered = createMemo(() => {
+		const needle = query().trim().toLowerCase();
+		if (!needle) return choices();
+		return choices().filter(
+			(choice) =>
+				choice.group.title.toLowerCase().includes(needle) ||
+				choice.path.toLowerCase().includes(needle),
+		);
+	});
 
-  createEffect(() => {
-    query();
-    setActiveIndex(0);
-  });
+	createEffect(() => {
+		query();
+		setActiveIndex(0);
+	});
 
-  onMount(() => {
-    searchInput?.focus();
-  });
+	onMount(() => {
+		searchInput?.focus();
+	});
 
-  function choose(index: number): void {
-    const choice = filtered()[index];
-    if (!choice) return;
-    const tab = props.tab;
-    props.onClose();
-    void props.store.moveTabToGroup(tab, choice.group.id);
-  }
+	function choose(index: number): void {
+		const choice = filtered()[index];
+		if (!choice) return;
+		const tab = props.tab;
+		props.onClose();
+		void props.store.moveTabToGroup(tab, choice.group.id);
+	}
 
-  function handleKeyDown(event: KeyboardEvent): void {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      props.onClose();
-      return;
-    }
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      setActiveIndex((index) =>
-        Math.min(index + 1, Math.max(0, filtered().length - 1)),
-      );
-      return;
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setActiveIndex((index) => Math.max(0, index - 1));
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      choose(activeIndex());
-    }
-  }
+	function handleKeyDown(event: KeyboardEvent): void {
+		if (event.key === "Escape") {
+			event.preventDefault();
+			props.onClose();
+			return;
+		}
+		if (event.key === "ArrowDown") {
+			event.preventDefault();
+			setActiveIndex((index) =>
+				Math.min(index + 1, Math.max(0, filtered().length - 1)),
+			);
+			return;
+		}
+		if (event.key === "ArrowUp") {
+			event.preventDefault();
+			setActiveIndex((index) => Math.max(0, index - 1));
+			return;
+		}
+		if (event.key === "Enter") {
+			event.preventDefault();
+			choose(activeIndex());
+		}
+	}
 
-  return (
-    <Portal>
-      <div
-        class="tn-picker-backdrop"
-        onClick={props.onClose}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          props.onClose();
-        }}
-      />
-      <div
-        class="tn-group-picker"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Add tab to group"
-        onKeyDown={handleKeyDown}
-      >
-        <div class="tn-picker-head">
-          <span class="tn-picker-title">Add to group</span>
-          <span class="tn-picker-subtitle">
-            {props.tab.title || "Untitled tab"}
-          </span>
-        </div>
+	return (
+		<Portal>
+			<div
+				class="tn-picker-backdrop"
+				onClick={props.onClose}
+				onContextMenu={(event) => {
+					event.preventDefault();
+					props.onClose();
+				}}
+			/>
+			<div
+				class="tn-group-picker"
+				role="dialog"
+				aria-modal="true"
+				aria-label="Add tab to group"
+				onKeyDown={handleKeyDown}
+			>
+				<div class="tn-picker-head">
+					<span class="tn-picker-title">Add to group</span>
+					<span class="tn-picker-subtitle">
+						{props.tab.title || "Untitled tab"}
+					</span>
+				</div>
 
-        <div class="tn-picker-search">
-          <span class="tn-search-icon" aria-hidden="true">
-            <SearchIcon size={13} />
-          </span>
-          <input
-            ref={(element) => {
-              searchInput = element;
-            }}
-            type="search"
-            value={query()}
-            placeholder="Find a group…"
-            aria-label="Find a group"
-            onInput={(event) => setQuery(event.currentTarget.value)}
-          />
-        </div>
+				<div class="tn-picker-search">
+					<span class="tn-search-icon" aria-hidden="true">
+						<SearchIcon size={13} />
+					</span>
+					<input
+						ref={(element) => {
+							searchInput = element;
+						}}
+						type="search"
+						value={query()}
+						placeholder="Find a group…"
+						aria-label="Find a group"
+						onInput={(event) => setQuery(event.currentTarget.value)}
+					/>
+				</div>
 
-        <div class="tn-picker-list" role="listbox" aria-label="Groups">
-          <Show
-            when={filtered().length > 0}
-            fallback={
-              <p class="tn-picker-empty">
-                {choices().length === 0
-                  ? "No other groups yet. Use Add to new group."
-                  : "No groups match this search."}
-              </p>
-            }
-          >
-            <For each={filtered()}>
-              {(choice, index) => (
-                <button
-                  type="button"
-                  class="tn-picker-group"
-                  classList={{ "tn-active": activeIndex() === index() }}
-                  style={`--tn-row-color:var(--tn-group-${choice.group.color})`}
-                  role="option"
-                  aria-selected={activeIndex() === index()}
-                  onMouseEnter={() => setActiveIndex(index())}
-                  onClick={() => choose(index())}
-                >
-                  <span class="tn-group-dot" aria-hidden="true" />
-                  <span class="tn-picker-group-body">
-                    <span class="tn-picker-group-title">
-                      {choice.group.title}
-                    </span>
-                    <span class="tn-picker-group-path">{choice.path}</span>
-                  </span>
-                  <span class="tn-count">{choice.count}</span>
-                </button>
-              )}
-            </For>
-          </Show>
-        </div>
-      </div>
-    </Portal>
-  );
+				<div class="tn-picker-list" role="listbox" aria-label="Groups">
+					<Show
+						when={filtered().length > 0}
+						fallback={
+							<p class="tn-picker-empty">
+								{choices().length === 0
+									? "No other groups yet. Use Add to new group."
+									: "No groups match this search."}
+							</p>
+						}
+					>
+						<For each={filtered()}>
+							{(choice, index) => (
+								<button
+									type="button"
+									class="tn-picker-group"
+									classList={{
+										"tn-active": activeIndex() === index(),
+									}}
+									style={`--tn-row-color:var(--tn-group-${choice.group.color})`}
+									role="option"
+									aria-selected={activeIndex() === index()}
+									onMouseEnter={() => setActiveIndex(index())}
+									onClick={() => choose(index())}
+								>
+									<span
+										class="tn-group-dot"
+										aria-hidden="true"
+									/>
+									<span class="tn-picker-group-body">
+										<span class="tn-picker-group-title">
+											{choice.group.title}
+										</span>
+										<span class="tn-picker-group-path">
+											{choice.path}
+										</span>
+									</span>
+									<span class="tn-count">{choice.count}</span>
+								</button>
+							)}
+						</For>
+					</Show>
+				</div>
+			</div>
+		</Portal>
+	);
 }

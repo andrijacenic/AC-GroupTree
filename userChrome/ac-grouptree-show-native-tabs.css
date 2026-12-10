@@ -13,19 +13,21 @@
 
 /* AC-GroupTree is a vertical-tabs tool, not a horizontal-tabs add-on. */
 :root:not(:has(#vertical-tabs[visible]))
-  #sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"] {
-  display: none !important;
+	#sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"] {
+	display: none !important;
 }
 
 /* Keep the AC-GroupTree panel compact by default without locking the splitter.
  * The default width only applies until Firefox records a user-chosen width. */
 :root:has(#vertical-tabs[visible])
-  #sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"][checked] {
-  min-width: 160px !important;
+	#sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"][checked] {
+	min-width: 160px !important;
 }
 
 :root:has(#vertical-tabs[visible])
-  #sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"][checked]:not([width]):not([style*="; width:"]):not([style*=";width:"]):not([style^="width:"]) {
-  width: 200px !important;
+	#sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"][checked]:not(
+		[width]
+	):not([style*="; width:"]):not([style*=";width:"]):not([style^="width:"]) {
+	width: 200px !important;
 }
 /* === AC-GroupTree vertical tab strip END === */

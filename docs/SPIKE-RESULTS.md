@@ -2,16 +2,16 @@
 
 **Firefox API validation for AC-GroupTree**
 
-| Field | Value |
-| --- | --- |
-| Date | 2026-12-05 |
-| Status | Complete |
-| Firefox stable | 161.0 |
-| Firefox Developer Edition | 162.0b5 |
-| OS | Linux x86_64 |
-| Automation | Selenium WebDriver 4 + geckodriver 0.37.1 |
-| Extension | Minimal MV3 spike with a sidebar and event logging |
-| Evidence | Screenshots in `docs/assets/` |
+| Field                     | Value                                              |
+| ------------------------- | -------------------------------------------------- |
+| Date                      | 2026-12-05                                         |
+| Status                    | Complete                                           |
+| Firefox stable            | 161.0                                              |
+| Firefox Developer Edition | 162.0b5                                            |
+| OS                        | Linux x86_64                                       |
+| Automation                | Selenium WebDriver 4 + geckodriver 0.37.1          |
+| Extension                 | Minimal MV3 spike with a sidebar and event logging |
+| Evidence                  | Screenshots in `docs/assets/`                      |
 
 This report records the live browser tests that validated the riskiest assumptions in [SPEC.md](../SPEC.md). The research-only notes are in [FEASIBILITY.md](FEASIBILITY.md).
 
@@ -50,20 +50,20 @@ The manifest declared:
 
 ```json
 {
-  "manifest_version": 3,
-  "permissions": [
-    "tabs",
-    "tabGroups",
-    "storage",
-    "sessions",
-    "unlimitedStorage"
-  ],
-  "background": { "scripts": ["background.js"] },
-  "sidebar_action": {
-    "default_title": "AC-GroupTree Spike",
-    "default_panel": "sidebar.html",
-    "open_at_install": false
-  }
+	"manifest_version": 3,
+	"permissions": [
+		"tabs",
+		"tabGroups",
+		"storage",
+		"sessions",
+		"unlimitedStorage"
+	],
+	"background": { "scripts": ["background.js"] },
+	"sidebar_action": {
+		"default_title": "AC-GroupTree Spike",
+		"default_panel": "sidebar.html",
+		"open_at_install": false
+	}
 }
 ```
 
@@ -73,11 +73,11 @@ The extension ID was `tabnest-spike@local`.
 
 Three profile configurations were used:
 
-| Profile | Purpose | Key preferences |
-| --- | --- | --- |
-| Release temporary | Install with Selenium `installAddon(..., true)` | `sidebar.revamp=true`, `sidebar.verticalTabs=false` |
-| Release vertical | Sidebar coexistence test | `sidebar.revamp=true`, `sidebar.verticalTabs=true` |
-| Developer Edition persistent | Full restart persistence | `xpinstall.signatures.required=false`, `extensions.autoDisableScopes=0` |
+| Profile                      | Purpose                                         | Key preferences                                                         |
+| ---------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------- |
+| Release temporary            | Install with Selenium `installAddon(..., true)` | `sidebar.revamp=true`, `sidebar.verticalTabs=false`                     |
+| Release vertical             | Sidebar coexistence test                        | `sidebar.revamp=true`, `sidebar.verticalTabs=true`                      |
+| Developer Edition persistent | Full restart persistence                        | `xpinstall.signatures.required=false`, `extensions.autoDisableScopes=0` |
 
 All profiles disabled the default browser check, telemetry, and first-run prompts.
 
@@ -99,12 +99,12 @@ Start Firefox with the "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1" environment variable s
 Once enabled, the tests could access:
 
 ```js
-window.gBrowser
-window.gBrowser.tabs
-window.gBrowser.tabGroups
-window.SidebarController
-window.WebExtensionPolicy
-window.CustomizableUI
+window.gBrowser;
+window.gBrowser.tabs;
+window.gBrowser.tabGroups;
+window.SidebarController;
+window.WebExtensionPolicy;
+window.CustomizableUI;
 ```
 
 ---
@@ -135,22 +135,22 @@ Firefox 162.0b5 Developer Edition accepted a persistent unsigned install through
 
 ```js
 const { AddonManager } = ChromeUtils.importESModule(
-  "resource://gre/modules/AddonManager.sys.mjs"
+	"resource://gre/modules/AddonManager.sys.mjs",
 );
 const { FileUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/FileUtils.sys.mjs"
+	"resource://gre/modules/FileUtils.sys.mjs",
 );
 
 const install = await AddonManager.getInstallForFile(
-  new FileUtils.File(xpiPath)
+	new FileUtils.File(xpiPath),
 );
 
 await new Promise((resolve) => {
-  install.addListener({
-    onInstallEnded: (inst, addon) => resolve(addon),
-    onInstallFailed: (inst, error) => resolve(error),
-  });
-  install.install();
+	install.addListener({
+		onInstallEnded: (inst, addon) => resolve(addon),
+		onInstallFailed: (inst, error) => resolve(error),
+	});
+	install.install();
 });
 ```
 
@@ -311,14 +311,14 @@ Implications:
 Observed chrome state:
 
 ```js
-gBrowser.tabGroups // Array of group objects
-group.id           // string such as "1796476757140-50"
-group.label        // title
-group.color        // colour name
-group.collapsed
-group.tabs         // array of XUL tab elements
-gBrowser.addTabGroup(tabs, { label, color }) // works
-group.ungroupTabs() // works
+gBrowser.tabGroups; // Array of group objects
+group.id; // string such as "1796476757140-50"
+group.label; // title
+group.color; // colour name
+group.collapsed;
+group.tabs; // array of XUL tab elements
+gBrowser.addTabGroup(tabs, { label, color }); // works
+group.ungroupTabs(); // works
 ```
 
 Caveats:
@@ -341,8 +341,7 @@ chrome://browser/content/webext-panels.xhtml
 The extension page is loaded in a nested browser:
 
 ```html
-<browser id="webext-panels-browser"
-         src="moz-extension://.../sidebar.html" />
+<browser id="webext-panels-browser" src="moz-extension://.../sidebar.html" />
 ```
 
 The nested browser can be out of process, so `contentDocument` may be null from chrome context. Direct DOM assertions should use one of:
@@ -373,22 +372,22 @@ This was not fully automated in the spike, but the sidebar document loaded and u
 
 ## 4. Updated assumptions
 
-| ID | Original assumption | Result | Design change |
-| --- | --- | --- | --- |
-| A1 | Sessions values survive full restart | Pass | Keep the sessions-based tab UUID design. |
-| A2 | `tabs.onUpdated` exposes group changes | Pass with caveat | Keep the event, add full snapshot reconciliation. |
-| A3 | `tabGroups` events are usable | Pass with caveat | Use a debounce and full snapshot, not event replay. |
-| A4 | AC-GroupTree replaces native vertical tabs | Wrong | AC-GroupTree coexists beside native vertical tabs. |
-| A5 | Native group IDs can be remapped | Inconclusive | Keep fingerprint matching and repair UI. |
-| A6 | Temporary install works | Pass | Use for most end-to-end tests. |
-| A7 | Chrome context can create groups | Pass | Use `gBrowser.addTabGroup` in test setup. |
-| A8 | Native order can be repaired | Not fully tested | Build the projection engine and test it in M2. |
-| A9 | Pinned tabs are unpinned by `tabs.group` | Pass | Add a mandatory confirmation guard. |
-| A10 | Split view is atomic | Not tested | Keep the atomic-pair rule and test in M2. |
-| A11 | `tabGroups.onCreated` is prompt | Pass with caveat | Do not rely on it alone. |
-| A12 | Persistent unsigned install works | Developer Edition only | Use Developer Edition or Nightly for restart tests. |
-| A13 | Sidebar command ID is derivable | Pass | Use the `<id>_sidebar-action` pattern in tests. |
-| A14 | `tabs.onUpdated` covers every grouped tab | Pass with caveat | Use full snapshot reconciliation. |
+| ID  | Original assumption                        | Result                 | Design change                                       |
+| --- | ------------------------------------------ | ---------------------- | --------------------------------------------------- |
+| A1  | Sessions values survive full restart       | Pass                   | Keep the sessions-based tab UUID design.            |
+| A2  | `tabs.onUpdated` exposes group changes     | Pass with caveat       | Keep the event, add full snapshot reconciliation.   |
+| A3  | `tabGroups` events are usable              | Pass with caveat       | Use a debounce and full snapshot, not event replay. |
+| A4  | AC-GroupTree replaces native vertical tabs | Wrong                  | AC-GroupTree coexists beside native vertical tabs.  |
+| A5  | Native group IDs can be remapped           | Inconclusive           | Keep fingerprint matching and repair UI.            |
+| A6  | Temporary install works                    | Pass                   | Use for most end-to-end tests.                      |
+| A7  | Chrome context can create groups           | Pass                   | Use `gBrowser.addTabGroup` in test setup.           |
+| A8  | Native order can be repaired               | Not fully tested       | Build the projection engine and test it in M2.      |
+| A9  | Pinned tabs are unpinned by `tabs.group`   | Pass                   | Add a mandatory confirmation guard.                 |
+| A10 | Split view is atomic                       | Not tested             | Keep the atomic-pair rule and test in M2.           |
+| A11 | `tabGroups.onCreated` is prompt            | Pass with caveat       | Do not rely on it alone.                            |
+| A12 | Persistent unsigned install works          | Developer Edition only | Use Developer Edition or Nightly for restart tests. |
+| A13 | Sidebar command ID is derivable            | Pass                   | Use the `<id>_sidebar-action` pattern in tests.     |
+| A14 | `tabs.onUpdated` covers every grouped tab  | Pass with caveat       | Use full snapshot reconciliation.                   |
 
 ---
 

@@ -1,415 +1,431 @@
 import { InvalidTargetError } from "./errors";
 import { setNodeTags, getAncestorIds, getNode } from "./tree";
 import type {
-  AppState,
-  GroupColor,
-  GroupNode,
-  NodeId,
-  TabNode,
-  TagScope,
-  TreeNode,
-  WindowKey,
-  WindowTree,
+	AppState,
+	GroupColor,
+	GroupNode,
+	NodeId,
+	TabNode,
+	TagScope,
+	TreeNode,
+	WindowKey,
+	WindowTree,
 } from "./types";
 import { GROUP_COLORS, isGroup, isTab } from "./types";
 
 export interface EffectiveTags {
-  direct: string[];
-  group: string[];
-  url: string[];
-  all: string[];
+	direct: string[];
+	group: string[];
+	url: string[];
+	all: string[];
 }
 
 export interface EffectiveTagOptions {
-  includeGroupTags?: boolean;
-  includeUrlTags?: boolean;
+	includeGroupTags?: boolean;
+	includeUrlTags?: boolean;
 }
 
 const TAG_MAX_LENGTH = 32;
 const TAG_MAX_COUNT = 20;
 
 export function normalizeTag(raw: string): string | null {
-  const normalized = raw
-    .normalize("NFKC")
-    .trim()
-    .toLocaleLowerCase()
-    .replace(/\s+/g, "-")
-    .replace(/[^\p{L}\p{N}_./-]/gu, "")
-    .replace(/-+/g, "-")
-    .replace(/\/+/g, "/")
-    .replace(/^[-./]+|[-./]+$/g, "");
-  if (!normalized) return null;
-  return normalized.slice(0, TAG_MAX_LENGTH);
+	const normalized = raw
+		.normalize("NFKC")
+		.trim()
+		.toLocaleLowerCase()
+		.replace(/\s+/g, "-")
+		.replace(/[^\p{L}\p{N}_./-]/gu, "")
+		.replace(/-+/g, "-")
+		.replace(/\/+/g, "/")
+		.replace(/^[-./]+|[-./]+$/g, "");
+	if (!normalized) return null;
+	return normalized.slice(0, TAG_MAX_LENGTH);
 }
 
 export function normalizeTags(raw: string[]): string[] {
-  const result: string[] = [];
-  for (const value of raw) {
-    const tag = normalizeTag(value);
-    if (tag && !result.includes(tag)) result.push(tag);
-  }
-  return result;
+	const result: string[] = [];
+	for (const value of raw) {
+		const tag = normalizeTag(value);
+		if (tag && !result.includes(tag)) result.push(tag);
+	}
+	return result;
 }
 
 export function addTag(tags: string[], raw: string): string[] {
-  const tag = normalizeTag(raw);
-  if (!tag) return tags;
-  if (tags.includes(tag)) return tags;
-  if (tags.length >= TAG_MAX_COUNT) {
-    throw new InvalidTargetError(`A node can have at most ${TAG_MAX_COUNT} tags`);
-  }
-  return [...tags, tag];
+	const tag = normalizeTag(raw);
+	if (!tag) return tags;
+	if (tags.includes(tag)) return tags;
+	if (tags.length >= TAG_MAX_COUNT) {
+		throw new InvalidTargetError(
+			`A node can have at most ${TAG_MAX_COUNT} tags`,
+		);
+	}
+	return [...tags, tag];
 }
 
 export function removeTag(tags: string[], raw: string): string[] {
-  const tag = normalizeTag(raw);
-  if (!tag) return tags;
-  return tags.filter((existing) => existing !== tag);
+	const tag = normalizeTag(raw);
+	if (!tag) return tags;
+	return tags.filter((existing) => existing !== tag);
 }
 
 export function normalizeUrl(url: string): string {
-  if (!url) return "";
-  try {
-    const parsed = new URL(url);
-    parsed.hash = "";
-    parsed.hostname = parsed.hostname.toLowerCase();
-    return parsed.toString();
-  } catch {
-    return url.trim();
-  }
+	if (!url) return "";
+	try {
+		const parsed = new URL(url);
+		parsed.hash = "";
+		parsed.hostname = parsed.hostname.toLowerCase();
+		return parsed.toString();
+	} catch {
+		return url.trim();
+	}
 }
 
 export function getHostname(url: string): string {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return "";
-  }
+	try {
+		return new URL(url).hostname.toLowerCase();
+	} catch {
+		return "";
+	}
 }
 
 function unique(values: string[]): string[] {
-  return [...new Set(values)];
+	return [...new Set(values)];
 }
 
 export function getEffectiveTagsForNode(
-  state: AppState,
-  tree: WindowTree,
-  nodeId: NodeId,
-  options: EffectiveTagOptions = {},
+	state: AppState,
+	tree: WindowTree,
+	nodeId: NodeId,
+	options: EffectiveTagOptions = {},
 ): EffectiveTags {
-  const node = getNode(tree, nodeId);
-  if (!node) return { direct: [], group: [], url: [], all: [] };
-  const includeGroupTags = options.includeGroupTags ?? true;
-  const includeUrlTags = options.includeUrlTags ?? true;
-  const ancestors = getAncestorIds(tree, nodeId);
-  const groupTags = includeGroupTags
-    ? unique(
-        ancestors
-          .map((id) => getNode(tree, id))
-          .filter((ancestor): ancestor is GroupNode => isGroup(ancestor))
-          .flatMap((group) => group.tags),
-      )
-    : [];
-  const urlTags =
-    includeUrlTags && isTab(node)
-      ? [...(state.urlTags[normalizeUrl(node.url)]?.tags ?? [])]
-      : [];
-  const direct = [...node.tags];
-  return {
-    direct,
-    group: groupTags,
-    url: urlTags,
-    all: unique([...direct, ...groupTags, ...urlTags]),
-  };
+	const node = getNode(tree, nodeId);
+	if (!node) return { direct: [], group: [], url: [], all: [] };
+	const includeGroupTags = options.includeGroupTags ?? true;
+	const includeUrlTags = options.includeUrlTags ?? true;
+	const ancestors = getAncestorIds(tree, nodeId);
+	const groupTags = includeGroupTags
+		? unique(
+				ancestors
+					.map((id) => getNode(tree, id))
+					.filter((ancestor): ancestor is GroupNode =>
+						isGroup(ancestor),
+					)
+					.flatMap((group) => group.tags),
+			)
+		: [];
+	const urlTags =
+		includeUrlTags && isTab(node)
+			? [...(state.urlTags[normalizeUrl(node.url)]?.tags ?? [])]
+			: [];
+	const direct = [...node.tags];
+	return {
+		direct,
+		group: groupTags,
+		url: urlTags,
+		all: unique([...direct, ...groupTags, ...urlTags]),
+	};
 }
 
 export function tagColor(name: string): string {
-  let hash = 0;
-  for (let i = 0; i < name.length; i += 1) {
-    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  }
-  const hue = hash % 360;
-  return `hsl(${hue} 55% 42%)`;
+	let hash = 0;
+	for (let i = 0; i < name.length; i += 1) {
+		hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+	}
+	const hue = hash % 360;
+	return `hsl(${hue} 55% 42%)`;
 }
 
-function withTagRegistry(
-  state: AppState,
-  tags: string[],
-): AppState {
-  const now = Date.now();
-  let changed = false;
-  const tagRegistry = { ...state.tagRegistry };
-  for (const tag of tags) {
-    if (!tagRegistry[tag]) {
-      tagRegistry[tag] = {
-        name: tag,
-        color: tagColor(tag),
-        createdAt: now,
-        updatedAt: now,
-      };
-      changed = true;
-    }
-  }
-  return changed ? { ...state, tagRegistry } : state;
+function withTagRegistry(state: AppState, tags: string[]): AppState {
+	const now = Date.now();
+	let changed = false;
+	const tagRegistry = { ...state.tagRegistry };
+	for (const tag of tags) {
+		if (!tagRegistry[tag]) {
+			tagRegistry[tag] = {
+				name: tag,
+				color: tagColor(tag),
+				createdAt: now,
+				updatedAt: now,
+			};
+			changed = true;
+		}
+	}
+	return changed ? { ...state, tagRegistry } : state;
 }
 
 function withWindowTree(
-  state: AppState,
-  windowKey: WindowKey,
-  tree: WindowTree,
+	state: AppState,
+	windowKey: WindowKey,
+	tree: WindowTree,
 ): AppState {
-  return {
-    ...state,
-    revision: state.revision + 1,
-    windows: { ...state.windows, [windowKey]: tree },
-  };
+	return {
+		...state,
+		revision: state.revision + 1,
+		windows: { ...state.windows, [windowKey]: tree },
+	};
 }
 
 export function addTagToNode(
-  state: AppState,
-  windowKey: WindowKey,
-  nodeId: NodeId,
-  raw: string,
-  scope: TagScope = "tab",
+	state: AppState,
+	windowKey: WindowKey,
+	nodeId: NodeId,
+	raw: string,
+	scope: TagScope = "tab",
 ): AppState {
-  const tree = state.windows[windowKey];
-  if (!tree) throw new InvalidTargetError(`Window ${windowKey} not found`);
-  const node = getNode(tree, nodeId);
-  if (!node) throw new InvalidTargetError(`Node ${nodeId} not found`);
-  const tag = normalizeTag(raw);
-  if (!tag) return state;
+	const tree = state.windows[windowKey];
+	if (!tree) throw new InvalidTargetError(`Window ${windowKey} not found`);
+	const node = getNode(tree, nodeId);
+	if (!node) throw new InvalidTargetError(`Node ${nodeId} not found`);
+	const tag = normalizeTag(raw);
+	if (!tag) return state;
 
-  if (isTab(node) && scope === "url") {
-    const urlKey = normalizeUrl(node.url);
-    if (!urlKey) throw new InvalidTargetError("Cannot tag an empty URL");
-    const binding = state.urlTags[urlKey] ?? { tags: [], updatedAt: Date.now() };
-    if (!binding.tags.includes(tag) && binding.tags.length >= TAG_MAX_COUNT) {
-      throw new InvalidTargetError(`A URL can have at most ${TAG_MAX_COUNT} tags`);
-    }
-    const nextTags = binding.tags.includes(tag)
-      ? binding.tags
-      : [...binding.tags, tag];
-    const next: AppState = {
-      ...state,
-      revision: state.revision + 1,
-      urlTags: {
-        ...state.urlTags,
-        [urlKey]: { tags: nextTags, updatedAt: Date.now() },
-      },
-    };
-    return withTagRegistry(next, [tag]);
-  }
+	if (isTab(node) && scope === "url") {
+		const urlKey = normalizeUrl(node.url);
+		if (!urlKey) throw new InvalidTargetError("Cannot tag an empty URL");
+		const binding = state.urlTags[urlKey] ?? {
+			tags: [],
+			updatedAt: Date.now(),
+		};
+		if (
+			!binding.tags.includes(tag) &&
+			binding.tags.length >= TAG_MAX_COUNT
+		) {
+			throw new InvalidTargetError(
+				`A URL can have at most ${TAG_MAX_COUNT} tags`,
+			);
+		}
+		const nextTags = binding.tags.includes(tag)
+			? binding.tags
+			: [...binding.tags, tag];
+		const next: AppState = {
+			...state,
+			revision: state.revision + 1,
+			urlTags: {
+				...state.urlTags,
+				[urlKey]: { tags: nextTags, updatedAt: Date.now() },
+			},
+		};
+		return withTagRegistry(next, [tag]);
+	}
 
-  const nextTags = addTag(node.tags, tag);
-  if (nextTags === node.tags) return state;
-  const nextTree = setNodeTags(tree, nodeId, nextTags);
-  return withTagRegistry(withWindowTree(state, windowKey, nextTree), [tag]);
+	const nextTags = addTag(node.tags, tag);
+	if (nextTags === node.tags) return state;
+	const nextTree = setNodeTags(tree, nodeId, nextTags);
+	return withTagRegistry(withWindowTree(state, windowKey, nextTree), [tag]);
 }
 
 export function removeTagFromNode(
-  state: AppState,
-  windowKey: WindowKey,
-  nodeId: NodeId,
-  raw: string,
-  scope: TagScope = "tab",
+	state: AppState,
+	windowKey: WindowKey,
+	nodeId: NodeId,
+	raw: string,
+	scope: TagScope = "tab",
 ): AppState {
-  const tree = state.windows[windowKey];
-  if (!tree) throw new InvalidTargetError(`Window ${windowKey} not found`);
-  const node = getNode(tree, nodeId);
-  if (!node) throw new InvalidTargetError(`Node ${nodeId} not found`);
-  const tag = normalizeTag(raw);
-  if (!tag) return state;
+	const tree = state.windows[windowKey];
+	if (!tree) throw new InvalidTargetError(`Window ${windowKey} not found`);
+	const node = getNode(tree, nodeId);
+	if (!node) throw new InvalidTargetError(`Node ${nodeId} not found`);
+	const tag = normalizeTag(raw);
+	if (!tag) return state;
 
-  if (isTab(node) && scope === "url") {
-    const urlKey = normalizeUrl(node.url);
-    const binding = state.urlTags[urlKey];
-    if (!binding || !binding.tags.includes(tag)) return state;
-    return {
-      ...state,
-      revision: state.revision + 1,
-      urlTags: {
-        ...state.urlTags,
-        [urlKey]: {
-          tags: binding.tags.filter((existing) => existing !== tag),
-          updatedAt: Date.now(),
-        },
-      },
-    };
-  }
+	if (isTab(node) && scope === "url") {
+		const urlKey = normalizeUrl(node.url);
+		const binding = state.urlTags[urlKey];
+		if (!binding || !binding.tags.includes(tag)) return state;
+		return {
+			...state,
+			revision: state.revision + 1,
+			urlTags: {
+				...state.urlTags,
+				[urlKey]: {
+					tags: binding.tags.filter((existing) => existing !== tag),
+					updatedAt: Date.now(),
+				},
+			},
+		};
+	}
 
-  const nextTags = removeTag(node.tags, tag);
-  if (nextTags.length === node.tags.length) return state;
-  const nextTree = setNodeTags(tree, nodeId, nextTags);
-  return withWindowTree(state, windowKey, nextTree);
+	const nextTags = removeTag(node.tags, tag);
+	if (nextTags.length === node.tags.length) return state;
+	const nextTree = setNodeTags(tree, nodeId, nextTags);
+	return withWindowTree(state, windowKey, nextTree);
 }
 
 function replaceNodeTags(
-  node: TreeNode,
-  oldTag: string,
-  nextTag: string | null,
+	node: TreeNode,
+	oldTag: string,
+	nextTag: string | null,
 ): TreeNode {
-  if (!node.tags.includes(oldTag)) return node;
-  const tags = nextTag
-    ? unique(node.tags.map((tag) => (tag === oldTag ? nextTag : tag)))
-    : node.tags.filter((tag) => tag !== oldTag);
-  return { ...node, tags, updatedAt: Date.now(), revision: node.revision + 1 };
+	if (!node.tags.includes(oldTag)) return node;
+	const tags = nextTag
+		? unique(node.tags.map((tag) => (tag === oldTag ? nextTag : tag)))
+		: node.tags.filter((tag) => tag !== oldTag);
+	return {
+		...node,
+		tags,
+		updatedAt: Date.now(),
+		revision: node.revision + 1,
+	};
 }
 
 export function renameTag(
-  state: AppState,
-  oldRaw: string,
-  newRaw: string,
+	state: AppState,
+	oldRaw: string,
+	newRaw: string,
 ): AppState {
-  const oldTag = normalizeTag(oldRaw);
-  const newTag = normalizeTag(newRaw);
-  if (!oldTag || !newTag || oldTag === newTag) return state;
+	const oldTag = normalizeTag(oldRaw);
+	const newTag = normalizeTag(newRaw);
+	if (!oldTag || !newTag || oldTag === newTag) return state;
 
-  let changed = false;
-  const windows: AppState["windows"] = {};
-  for (const [windowKey, tree] of Object.entries(state.windows)) {
-    const nodes: WindowTree["nodes"] = {};
-    let treeChanged = false;
-    for (const [nodeId, node] of Object.entries(tree.nodes)) {
-      const next = replaceNodeTags(node, oldTag, newTag);
-      nodes[nodeId] = next;
-      if (next !== node) treeChanged = true;
-    }
-    windows[windowKey] = treeChanged
-      ? { ...tree, nodes, revision: tree.revision + 1 }
-      : tree;
-    if (treeChanged) changed = true;
-  }
+	let changed = false;
+	const windows: AppState["windows"] = {};
+	for (const [windowKey, tree] of Object.entries(state.windows)) {
+		const nodes: WindowTree["nodes"] = {};
+		let treeChanged = false;
+		for (const [nodeId, node] of Object.entries(tree.nodes)) {
+			const next = replaceNodeTags(node, oldTag, newTag);
+			nodes[nodeId] = next;
+			if (next !== node) treeChanged = true;
+		}
+		windows[windowKey] = treeChanged
+			? { ...tree, nodes, revision: tree.revision + 1 }
+			: tree;
+		if (treeChanged) changed = true;
+	}
 
-  const urlTags: AppState["urlTags"] = {};
-  for (const [urlKey, binding] of Object.entries(state.urlTags)) {
-    if (!binding.tags.includes(oldTag)) {
-      urlTags[urlKey] = binding;
-      continue;
-    }
-    changed = true;
-    urlTags[urlKey] = {
-      tags: unique(binding.tags.map((tag) => (tag === oldTag ? newTag : tag))),
-      updatedAt: Date.now(),
-    };
-  }
+	const urlTags: AppState["urlTags"] = {};
+	for (const [urlKey, binding] of Object.entries(state.urlTags)) {
+		if (!binding.tags.includes(oldTag)) {
+			urlTags[urlKey] = binding;
+			continue;
+		}
+		changed = true;
+		urlTags[urlKey] = {
+			tags: unique(
+				binding.tags.map((tag) => (tag === oldTag ? newTag : tag)),
+			),
+			updatedAt: Date.now(),
+		};
+	}
 
-  if (!changed) return state;
-  const tagRegistry = { ...state.tagRegistry };
-  const oldMeta = tagRegistry[oldTag];
-  delete tagRegistry[oldTag];
-  if (tagRegistry[newTag]) {
-    tagRegistry[newTag] = {
-      ...tagRegistry[newTag],
-      updatedAt: Date.now(),
-    };
-  } else {
-    tagRegistry[newTag] = {
-      name: newTag,
-      color: oldMeta?.color ?? tagColor(newTag),
-      createdAt: oldMeta?.createdAt ?? Date.now(),
-      updatedAt: Date.now(),
-    };
-  }
-  return {
-    ...state,
-    revision: state.revision + 1,
-    windows,
-    urlTags,
-    tagRegistry,
-  };
+	if (!changed) return state;
+	const tagRegistry = { ...state.tagRegistry };
+	const oldMeta = tagRegistry[oldTag];
+	delete tagRegistry[oldTag];
+	if (tagRegistry[newTag]) {
+		tagRegistry[newTag] = {
+			...tagRegistry[newTag],
+			updatedAt: Date.now(),
+		};
+	} else {
+		tagRegistry[newTag] = {
+			name: newTag,
+			color: oldMeta?.color ?? tagColor(newTag),
+			createdAt: oldMeta?.createdAt ?? Date.now(),
+			updatedAt: Date.now(),
+		};
+	}
+	return {
+		...state,
+		revision: state.revision + 1,
+		windows,
+		urlTags,
+		tagRegistry,
+	};
 }
 
 export function mergeTags(
-  state: AppState,
-  sourceRaw: string,
-  targetRaw: string,
+	state: AppState,
+	sourceRaw: string,
+	targetRaw: string,
 ): AppState {
-  return renameTag(state, sourceRaw, targetRaw);
+	return renameTag(state, sourceRaw, targetRaw);
 }
 
 export function deleteTag(state: AppState, raw: string): AppState {
-  const tag = normalizeTag(raw);
-  if (!tag) return state;
+	const tag = normalizeTag(raw);
+	if (!tag) return state;
 
-  let changed = false;
-  const windows: AppState["windows"] = {};
-  for (const [windowKey, tree] of Object.entries(state.windows)) {
-    const nodes: WindowTree["nodes"] = {};
-    let treeChanged = false;
-    for (const [nodeId, node] of Object.entries(tree.nodes)) {
-      const next = replaceNodeTags(node, tag, null);
-      nodes[nodeId] = next;
-      if (next !== node) treeChanged = true;
-    }
-    windows[windowKey] = treeChanged
-      ? { ...tree, nodes, revision: tree.revision + 1 }
-      : tree;
-    if (treeChanged) changed = true;
-  }
+	let changed = false;
+	const windows: AppState["windows"] = {};
+	for (const [windowKey, tree] of Object.entries(state.windows)) {
+		const nodes: WindowTree["nodes"] = {};
+		let treeChanged = false;
+		for (const [nodeId, node] of Object.entries(tree.nodes)) {
+			const next = replaceNodeTags(node, tag, null);
+			nodes[nodeId] = next;
+			if (next !== node) treeChanged = true;
+		}
+		windows[windowKey] = treeChanged
+			? { ...tree, nodes, revision: tree.revision + 1 }
+			: tree;
+		if (treeChanged) changed = true;
+	}
 
-  const urlTags: AppState["urlTags"] = {};
-  for (const [urlKey, binding] of Object.entries(state.urlTags)) {
-    if (!binding.tags.includes(tag)) {
-      urlTags[urlKey] = binding;
-      continue;
-    }
-    changed = true;
-    urlTags[urlKey] = {
-      tags: binding.tags.filter((existing) => existing !== tag),
-      updatedAt: Date.now(),
-    };
-  }
+	const urlTags: AppState["urlTags"] = {};
+	for (const [urlKey, binding] of Object.entries(state.urlTags)) {
+		if (!binding.tags.includes(tag)) {
+			urlTags[urlKey] = binding;
+			continue;
+		}
+		changed = true;
+		urlTags[urlKey] = {
+			tags: binding.tags.filter((existing) => existing !== tag),
+			updatedAt: Date.now(),
+		};
+	}
 
-  const tagRegistry = { ...state.tagRegistry };
-  delete tagRegistry[tag];
-  return changed
-    ? {
-        ...state,
-        revision: state.revision + 1,
-        windows,
-        urlTags,
-        tagRegistry,
-      }
-    : { ...state, tagRegistry };
+	const tagRegistry = { ...state.tagRegistry };
+	delete tagRegistry[tag];
+	return changed
+		? {
+				...state,
+				revision: state.revision + 1,
+				windows,
+				urlTags,
+				tagRegistry,
+			}
+		: { ...state, tagRegistry };
 }
 
 export function getTagSuggestions(
-  state: AppState,
-  prefixRaw: string,
-  limit = 20,
+	state: AppState,
+	prefixRaw: string,
+	limit = 20,
 ): string[] {
-  const prefix = normalizeTag(prefixRaw) ?? "";
-  return Object.keys(state.tagRegistry)
-    .filter((tag) => tag.startsWith(prefix))
-    .sort((a, b) => a.localeCompare(b))
-    .slice(0, limit);
+	const prefix = normalizeTag(prefixRaw) ?? "";
+	return Object.keys(state.tagRegistry)
+		.filter((tag) => tag.startsWith(prefix))
+		.sort((a, b) => a.localeCompare(b))
+		.slice(0, limit);
 }
 
 export function collectTags(state: AppState): string[] {
-  const tags = new Set<string>(Object.keys(state.tagRegistry));
-  for (const tree of Object.values(state.windows)) {
-    for (const node of Object.values(tree.nodes)) {
-      for (const tag of node.tags) tags.add(tag);
-    }
-  }
-  for (const binding of Object.values(state.urlTags)) {
-    for (const tag of binding.tags) tags.add(tag);
-  }
-  return [...tags].sort((a, b) => a.localeCompare(b));
+	const tags = new Set<string>(Object.keys(state.tagRegistry));
+	for (const tree of Object.values(state.windows)) {
+		for (const node of Object.values(tree.nodes)) {
+			for (const tag of node.tags) tags.add(tag);
+		}
+	}
+	for (const binding of Object.values(state.urlTags)) {
+		for (const tag of binding.tags) tags.add(tag);
+	}
+	return [...tags].sort((a, b) => a.localeCompare(b));
 }
 
 export function tagSwatchColor(name: string): GroupColor {
-  let hash = 0;
-  for (let i = 0; i < name.length; i += 1) {
-    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  }
-  return GROUP_COLORS[hash % GROUP_COLORS.length];
+	let hash = 0;
+	for (let i = 0; i < name.length; i += 1) {
+		hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+	}
+	return GROUP_COLORS[hash % GROUP_COLORS.length];
 }
 
 export function isTabScope(value: unknown): value is TagScope {
-  return value === "tab" || value === "url";
+	return value === "tab" || value === "url";
 }
 
 export function isTabNode(node: TreeNode): node is TabNode {
-  return isTab(node);
+	return isTab(node);
 }

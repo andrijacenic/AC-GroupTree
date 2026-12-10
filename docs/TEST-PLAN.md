@@ -1,16 +1,16 @@
 # AC-GroupTree Test Plan
 
-| Field | Value |
-| --- | --- |
-| Status | Draft v0.1 |
-| Date | 2026-12-05 |
-| Applies to | AC-GroupTree v0.1 |
-| Test runner | Vitest |
-| Component testing | `@solidjs/testing-library` + happy-dom |
-| Property testing | fast-check |
-| End-to-end | Selenium WebDriver for Firefox + geckodriver |
-| Extension build | Vite + `web-ext` |
-| CI | GitHub Actions on Linux with xvfb |
+| Field             | Value                                        |
+| ----------------- | -------------------------------------------- |
+| Status            | Draft v0.1                                   |
+| Date              | 2026-12-05                                   |
+| Applies to        | AC-GroupTree v0.1                            |
+| Test runner       | Vitest                                       |
+| Component testing | `@solidjs/testing-library` + happy-dom       |
+| Property testing  | fast-check                                   |
+| End-to-end        | Selenium WebDriver for Firefox + geckodriver |
+| Extension build   | Vite + `web-ext`                             |
+| CI                | GitHub Actions on Linux with xvfb            |
 
 This plan is the detailed companion to section 17 of [SPEC.md](../SPEC.md). It covers pure unit tests, property tests, component tests, real-Firefox end-to-end tests, manual QA, accessibility, performance, and privacy.
 
@@ -34,13 +34,13 @@ builds use `acgrouptree@andrijacenic.github.io`.
 
 ## 2. Test levels
 
-| Level | Scope | Speed | Runs on |
-| --- | --- | --- | --- |
-| Unit | Pure functions in `src/core` | Milliseconds | Every save and CI |
-| Property | Random trees and operations | Seconds | CI and nightly |
-| Component | SolidJS components with fake state | Hundreds of milliseconds | Every save and CI |
-| Integration | Real Firefox, real extension | Tens of seconds | CI and release |
-| Manual | Visual, theme, screen reader, edge cases | Minutes | Release and Firefox changes |
+| Level       | Scope                                    | Speed                    | Runs on                     |
+| ----------- | ---------------------------------------- | ------------------------ | --------------------------- |
+| Unit        | Pure functions in `src/core`             | Milliseconds             | Every save and CI           |
+| Property    | Random trees and operations              | Seconds                  | CI and nightly              |
+| Component   | SolidJS components with fake state       | Hundreds of milliseconds | Every save and CI           |
+| Integration | Real Firefox, real extension             | Tens of seconds          | CI and release              |
+| Manual      | Visual, theme, screen reader, edge cases | Minutes                  | Release and Firefox changes |
 
 The test pyramid is intentionally top-light. Most behaviour is covered by unit and component tests. End-to-end tests focus on the native API seams that fakes cannot prove.
 
@@ -91,208 +91,208 @@ The test harness is never shipped to the user.
 
 ### 4.1 Tree operations (`src/core/tree.ts`)
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| U-TREE-001 | Create a top-level group | Group appears once at the end of the root. |
-| U-TREE-002 | Create a subgroup | Group appears once at the end of the parent's children. |
-| U-TREE-003 | Add a tab to a group | Tab appears once in the target group and is removed from its old parent. |
-| U-TREE-004 | Move a tab before a sibling | Order changes, parent unchanged. |
-| U-TREE-005 | Move a tab after a sibling | Order changes, parent unchanged. |
-| U-TREE-006 | Move a tab into a group | Parent changes, order appended or inserted at the requested index. |
-| U-TREE-007 | Move a group into another group | Parent changes, subtree moves as a block. |
-| U-TREE-008 | Move a group into its own descendant | Throws `CycleError`, state unchanged. |
-| U-TREE-009 | Move a node to its current position | No-op, revision unchanged. |
-| U-TREE-010 | Reorder multiple selected nodes | Relative order preserved, all nodes moved. |
-| U-TREE-011 | Delete an empty group | Node removed, parent order updated. |
-| U-TREE-012 | Delete a group with children and reparent | Children promoted to the parent at the group's index. |
-| U-TREE-013 | Delete a group with children and delete | Whole subtree removed. |
-| U-TREE-014 | Collapse a group | `collapsed` true, descendants hidden by selector, children unchanged. |
-| U-TREE-015 | Expand a group | `collapsed` false. |
-| U-TREE-016 | Group selected tabs with a common parent | New group created under that parent. |
-| U-TREE-017 | Group selected tabs across parents | New group created at the root. |
-| U-TREE-018 | Path generation | Returns `Work / Project Alpha` with stable separators. |
-| U-TREE-019 | Descendant tab count | Counts tabs only, not subgroups. |
-| U-TREE-020 | Deep copy safety | Operations do not mutate the input state. |
+| ID         | Case                                      | Expected                                                                 |
+| ---------- | ----------------------------------------- | ------------------------------------------------------------------------ |
+| U-TREE-001 | Create a top-level group                  | Group appears once at the end of the root.                               |
+| U-TREE-002 | Create a subgroup                         | Group appears once at the end of the parent's children.                  |
+| U-TREE-003 | Add a tab to a group                      | Tab appears once in the target group and is removed from its old parent. |
+| U-TREE-004 | Move a tab before a sibling               | Order changes, parent unchanged.                                         |
+| U-TREE-005 | Move a tab after a sibling                | Order changes, parent unchanged.                                         |
+| U-TREE-006 | Move a tab into a group                   | Parent changes, order appended or inserted at the requested index.       |
+| U-TREE-007 | Move a group into another group           | Parent changes, subtree moves as a block.                                |
+| U-TREE-008 | Move a group into its own descendant      | Throws `CycleError`, state unchanged.                                    |
+| U-TREE-009 | Move a node to its current position       | No-op, revision unchanged.                                               |
+| U-TREE-010 | Reorder multiple selected nodes           | Relative order preserved, all nodes moved.                               |
+| U-TREE-011 | Delete an empty group                     | Node removed, parent order updated.                                      |
+| U-TREE-012 | Delete a group with children and reparent | Children promoted to the parent at the group's index.                    |
+| U-TREE-013 | Delete a group with children and delete   | Whole subtree removed.                                                   |
+| U-TREE-014 | Collapse a group                          | `collapsed` true, descendants hidden by selector, children unchanged.    |
+| U-TREE-015 | Expand a group                            | `collapsed` false.                                                       |
+| U-TREE-016 | Group selected tabs with a common parent  | New group created under that parent.                                     |
+| U-TREE-017 | Group selected tabs across parents        | New group created at the root.                                           |
+| U-TREE-018 | Path generation                           | Returns `Work / Project Alpha` with stable separators.                   |
+| U-TREE-019 | Descendant tab count                      | Counts tabs only, not subgroups.                                         |
+| U-TREE-020 | Deep copy safety                          | Operations do not mutate the input state.                                |
 
 ### 4.2 Invariants (`src/core/invariants.ts`)
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| U-INV-001 | Node appears in two children arrays | `DuplicateNodeError`. |
-| U-INV-002 | Node missing from all parents | `OrphanNodeError`. |
-| U-INV-003 | Parent ID mismatch | `ParentMismatchError`. |
-| U-INV-004 | Group cycle | `CycleError`. |
-| U-INV-005 | Pinned tab inside a group | `PinnedTabGroupedError`. |
-| U-INV-006 | Split pair separated | `SplitViewSeparatedError`. |
-| U-INV-007 | Duplicate native group ID | `DuplicateNativeGroupError`. |
-| U-INV-008 | Valid tree | No error. |
+| ID        | Case                                | Expected                     |
+| --------- | ----------------------------------- | ---------------------------- |
+| U-INV-001 | Node appears in two children arrays | `DuplicateNodeError`.        |
+| U-INV-002 | Node missing from all parents       | `OrphanNodeError`.           |
+| U-INV-003 | Parent ID mismatch                  | `ParentMismatchError`.       |
+| U-INV-004 | Group cycle                         | `CycleError`.                |
+| U-INV-005 | Pinned tab inside a group           | `PinnedTabGroupedError`.     |
+| U-INV-006 | Split pair separated                | `SplitViewSeparatedError`.   |
+| U-INV-007 | Duplicate native group ID           | `DuplicateNativeGroupError`. |
+| U-INV-008 | Valid tree                          | No error.                    |
 
 ### 4.3 Projection (`src/core/projection.ts`)
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| U-PROJ-001 | Top-level group with direct tabs | One native group containing those tabs in order. |
+| ID         | Case                                               | Expected                                                              |
+| ---------- | -------------------------------------------------- | --------------------------------------------------------------------- |
+| U-PROJ-001 | Top-level group with direct tabs                   | One native group containing those tabs in order.                      |
 | U-PROJ-002 | Top-level group with direct tabs and nested groups | One native group containing all descendant tabs in depth-first order. |
-| U-PROJ-003 | Nested group only | No separate native group. Tabs belong to the top-level ancestor. |
-| U-PROJ-004 | Empty top-level group | No native group. |
-| U-PROJ-005 | Loose tabs at root | Ungrouped, interleaved in root order. |
-| U-PROJ-006 | Pinned tab at root | Excluded from native groups. |
-| U-PROJ-007 | Pinned tab inside a group in state | Invariant error before projection. |
-| U-PROJ-008 | Split-view pair | Both tabs stay adjacent in the same native group. |
-| U-PROJ-009 | Group moved from nested to root | New native group created. |
-| U-PROJ-010 | Group moved from root to nested | Its native group is dissolved and tabs join the new ancestor. |
-| U-PROJ-011 | Two adjacent top-level groups | Two native groups in root order. |
-| U-PROJ-012 | Native group order mismatch | Move plan reorders the groups. |
-| U-PROJ-013 | Native tab order mismatch | Move plan reorders tabs. |
-| U-PROJ-014 | Projection run twice | Second run produces zero operations. |
-| U-PROJ-015 | 500 tabs, 50 groups | Projection completes under 1 second in the benchmark. |
+| U-PROJ-003 | Nested group only                                  | No separate native group. Tabs belong to the top-level ancestor.      |
+| U-PROJ-004 | Empty top-level group                              | No native group.                                                      |
+| U-PROJ-005 | Loose tabs at root                                 | Ungrouped, interleaved in root order.                                 |
+| U-PROJ-006 | Pinned tab at root                                 | Excluded from native groups.                                          |
+| U-PROJ-007 | Pinned tab inside a group in state                 | Invariant error before projection.                                    |
+| U-PROJ-008 | Split-view pair                                    | Both tabs stay adjacent in the same native group.                     |
+| U-PROJ-009 | Group moved from nested to root                    | New native group created.                                             |
+| U-PROJ-010 | Group moved from root to nested                    | Its native group is dissolved and tabs join the new ancestor.         |
+| U-PROJ-011 | Two adjacent top-level groups                      | Two native groups in root order.                                      |
+| U-PROJ-012 | Native group order mismatch                        | Move plan reorders the groups.                                        |
+| U-PROJ-013 | Native tab order mismatch                          | Move plan reorders tabs.                                              |
+| U-PROJ-014 | Projection run twice                               | Second run produces zero operations.                                  |
+| U-PROJ-015 | 500 tabs, 50 groups                                | Projection completes under 1 second in the benchmark.                 |
 
 ### 4.4 Native order adoption (`src/core/native-order.ts`)
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| U-ORD-001 | Native tab reorder inside the same subgroup range | Tab order updates within the subgroup. |
-| U-ORD-002 | Tab moved into another subgroup's range | Tab moves into that subgroup. |
-| U-ORD-003 | Tab moved between subgroups | Tab becomes a direct child of the top-level group. |
-| U-ORD-004 | Subgroup range moved as a block | Subgroup order updates. |
-| U-ORD-005 | Native group order change | Root order updates. |
-| U-ORD-006 | Native ungroup of one tab | Tab moves to root at the native index. |
-| U-ORD-007 | Native grouping of a nested tab into a new group | Tab is promoted to the new top-level group. |
+| ID        | Case                                              | Expected                                           |
+| --------- | ------------------------------------------------- | -------------------------------------------------- |
+| U-ORD-001 | Native tab reorder inside the same subgroup range | Tab order updates within the subgroup.             |
+| U-ORD-002 | Tab moved into another subgroup's range           | Tab moves into that subgroup.                      |
+| U-ORD-003 | Tab moved between subgroups                       | Tab becomes a direct child of the top-level group. |
+| U-ORD-004 | Subgroup range moved as a block                   | Subgroup order updates.                            |
+| U-ORD-005 | Native group order change                         | Root order updates.                                |
+| U-ORD-006 | Native ungroup of one tab                         | Tab moves to root at the native index.             |
+| U-ORD-007 | Native grouping of a nested tab into a new group  | Tab is promoted to the new top-level group.        |
 
 ### 4.5 Tags (`src/core/tags.ts`)
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| U-TAG-001 | Normalize `Read Later` | `read-later`. |
-| U-TAG-002 | Normalize `#Project/Alpha` | `project/alpha`. |
-| U-TAG-003 | Normalize `C++` | `c`. |
-| U-TAG-004 | Normalize whitespace | Trimmed and collapsed. |
-| U-TAG-005 | Reject empty tag | Returns validation error. |
-| U-TAG-006 | Reject tag over 32 characters | Returns validation error. |
-| U-TAG-007 | Reject more than 20 tags | Returns validation error. |
-| U-TAG-008 | Deduplicate tags | Only one instance stored. |
-| U-TAG-009 | Add URL-scoped tag | URL registry updated, tab not directly tagged. |
-| U-TAG-010 | Add tab-scoped tag | Tab node updated. |
-| U-TAG-011 | Inherited group tags | Effective tags include ancestors. |
-| U-TAG-012 | Inherited URL tags | Effective tags include URL tags when enabled. |
-| U-TAG-013 | Rename tag | Every binding updated in one transaction. |
-| U-TAG-014 | Merge tag | Source bindings become destination, duplicates removed. |
-| U-TAG-015 | Delete tag | Every binding removed. |
-| U-TAG-016 | Deterministic tag colour | Same tag name yields same colour. |
-| U-TAG-017 | Tag with Unicode letters | Accepted and normalized. |
-| U-TAG-018 | Tag with emoji | Rejected or stripped consistently. |
+| ID        | Case                          | Expected                                                |
+| --------- | ----------------------------- | ------------------------------------------------------- |
+| U-TAG-001 | Normalize `Read Later`        | `read-later`.                                           |
+| U-TAG-002 | Normalize `#Project/Alpha`    | `project/alpha`.                                        |
+| U-TAG-003 | Normalize `C++`               | `c`.                                                    |
+| U-TAG-004 | Normalize whitespace          | Trimmed and collapsed.                                  |
+| U-TAG-005 | Reject empty tag              | Returns validation error.                               |
+| U-TAG-006 | Reject tag over 32 characters | Returns validation error.                               |
+| U-TAG-007 | Reject more than 20 tags      | Returns validation error.                               |
+| U-TAG-008 | Deduplicate tags              | Only one instance stored.                               |
+| U-TAG-009 | Add URL-scoped tag            | URL registry updated, tab not directly tagged.          |
+| U-TAG-010 | Add tab-scoped tag            | Tab node updated.                                       |
+| U-TAG-011 | Inherited group tags          | Effective tags include ancestors.                       |
+| U-TAG-012 | Inherited URL tags            | Effective tags include URL tags when enabled.           |
+| U-TAG-013 | Rename tag                    | Every binding updated in one transaction.               |
+| U-TAG-014 | Merge tag                     | Source bindings become destination, duplicates removed. |
+| U-TAG-015 | Delete tag                    | Every binding removed.                                  |
+| U-TAG-016 | Deterministic tag colour      | Same tag name yields same colour.                       |
+| U-TAG-017 | Tag with Unicode letters      | Accepted and normalized.                                |
+| U-TAG-018 | Tag with emoji                | Rejected or stripped consistently.                      |
 
 ### 4.6 Query parser (`src/core/query-parser.ts`)
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| U-QP-001 | `react hooks` | Two plain terms. |
-| U-QP-002 | `@read-later` | Tag term `read-later`. |
-| U-QP-003 | `tag:read-later` | Tag term `read-later`. |
+| ID       | Case                    | Expected                      |
+| -------- | ----------------------- | ----------------------------- |
+| U-QP-001 | `react hooks`           | Two plain terms.              |
+| U-QP-002 | `@read-later`           | Tag term `read-later`.        |
+| U-QP-003 | `tag:read-later`        | Tag term `read-later`.        |
 | U-QP-004 | `group:"project alpha"` | Group phrase `project alpha`. |
-| U-QP-005 | `site:github.com` | Site term. |
-| U-QP-006 | `is:tab` | Type filter tab. |
-| U-QP-007 | `is:pinned` | Flag filter pinned. |
-| U-QP-008 | `-@done` | Excluded tag. |
-| U-QP-009 | `"design doc"` | Phrase term. |
-| U-QP-010 | `foo:bar` | Plain text, not an error. |
-| U-QP-011 | Unclosed quote | Treated as text, no crash. |
-| U-QP-012 | Whitespace only | Empty query. |
+| U-QP-005 | `site:github.com`       | Site term.                    |
+| U-QP-006 | `is:tab`                | Type filter tab.              |
+| U-QP-007 | `is:pinned`             | Flag filter pinned.           |
+| U-QP-008 | `-@done`                | Excluded tag.                 |
+| U-QP-009 | `"design doc"`          | Phrase term.                  |
+| U-QP-010 | `foo:bar`               | Plain text, not an error.     |
+| U-QP-011 | Unclosed quote          | Treated as text, no crash.    |
+| U-QP-012 | Whitespace only         | Empty query.                  |
 
 ### 4.7 Search (`src/core/search.ts`)
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| U-SRCH-001 | Exact title match | Ranked first. |
-| U-SRCH-002 | Title prefix | Ranked above fuzzy. |
-| U-SRCH-003 | Tag exact match | Tab returned. |
-| U-SRCH-004 | Group tag match | Group returned. |
-| U-SRCH-005 | Group path match | Tab returned with breadcrumb. |
-| U-SRCH-006 | URL match | Tab returned. |
-| U-SRCH-007 | Site filter | Only matching hosts. |
-| U-SRCH-008 | Fuzzy typo | Correct tab returned. |
-| U-SRCH-009 | Exclusion | Excluded tag absent. |
-| U-SRCH-010 | `is:group` | Only groups returned. |
-| U-SRCH-011 | All-windows scope | Results from both windows. |
-| U-SRCH-012 | Current-window scope | Only current window results. |
-| U-SRCH-013 | Result limit | At most the configured limit. |
-| U-SRCH-014 | Deterministic tie-break | Same order across runs. |
-| U-SRCH-015 | Empty query | No search performed, tree shown. |
-| U-SRCH-016 | No matches | Empty result list, no error. |
-| U-SRCH-017 | 5,000 tabs benchmark | Under 50ms after index build. |
+| ID         | Case                    | Expected                         |
+| ---------- | ----------------------- | -------------------------------- |
+| U-SRCH-001 | Exact title match       | Ranked first.                    |
+| U-SRCH-002 | Title prefix            | Ranked above fuzzy.              |
+| U-SRCH-003 | Tag exact match         | Tab returned.                    |
+| U-SRCH-004 | Group tag match         | Group returned.                  |
+| U-SRCH-005 | Group path match        | Tab returned with breadcrumb.    |
+| U-SRCH-006 | URL match               | Tab returned.                    |
+| U-SRCH-007 | Site filter             | Only matching hosts.             |
+| U-SRCH-008 | Fuzzy typo              | Correct tab returned.            |
+| U-SRCH-009 | Exclusion               | Excluded tag absent.             |
+| U-SRCH-010 | `is:group`              | Only groups returned.            |
+| U-SRCH-011 | All-windows scope       | Results from both windows.       |
+| U-SRCH-012 | Current-window scope    | Only current window results.     |
+| U-SRCH-013 | Result limit            | At most the configured limit.    |
+| U-SRCH-014 | Deterministic tie-break | Same order across runs.          |
+| U-SRCH-015 | Empty query             | No search performed, tree shown. |
+| U-SRCH-016 | No matches              | Empty result list, no error.     |
+| U-SRCH-017 | 5,000 tabs benchmark    | Under 50ms after index build.    |
 
 ### 4.8 Persistence (`src/core/persistence.ts`)
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| U-PERS-001 | Serialize and deserialize a tree | Deep equal, runtime fields removed. |
-| U-PERS-002 | Serialize a tree with tags | Tags preserved. |
-| U-PERS-003 | Migrate v1 to v2 | New fields defaulted, old data preserved. |
-| U-PERS-004 | Unknown future schema | Refuse to write, show warning, keep backup. |
-| U-PERS-005 | Corrupt JSON | Backup and start fresh, no crash. |
-| U-PERS-006 | Missing window key | Create a new tree. |
-| U-PERS-007 | Export format | Versioned and self-describing. |
-| U-PERS-008 | Import merge | Existing nodes preserved, imported nodes added. |
-| U-PERS-009 | Import replace | Existing data replaced after confirmation. |
-| U-PERS-010 | Import invalid file | Rejected with a clear error, no partial write. |
-| U-PERS-011 | Private window not persisted | Storage write spy not called. |
-| U-PERS-012 | Quota error | Error surfaced, export offered. |
+| ID         | Case                             | Expected                                        |
+| ---------- | -------------------------------- | ----------------------------------------------- |
+| U-PERS-001 | Serialize and deserialize a tree | Deep equal, runtime fields removed.             |
+| U-PERS-002 | Serialize a tree with tags       | Tags preserved.                                 |
+| U-PERS-003 | Migrate v1 to v2                 | New fields defaulted, old data preserved.       |
+| U-PERS-004 | Unknown future schema            | Refuse to write, show warning, keep backup.     |
+| U-PERS-005 | Corrupt JSON                     | Backup and start fresh, no crash.               |
+| U-PERS-006 | Missing window key               | Create a new tree.                              |
+| U-PERS-007 | Export format                    | Versioned and self-describing.                  |
+| U-PERS-008 | Import merge                     | Existing nodes preserved, imported nodes added. |
+| U-PERS-009 | Import replace                   | Existing data replaced after confirmation.      |
+| U-PERS-010 | Import invalid file              | Rejected with a clear error, no partial write.  |
+| U-PERS-011 | Private window not persisted     | Storage write spy not called.                   |
+| U-PERS-012 | Quota error                      | Error surfaced, export offered.                 |
 
 ### 4.9 Undo (`src/core/undo.ts`)
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| U-UNDO-001 | Undo move tab | Tab returns to original parent and index. |
-| U-UNDO-002 | Redo move tab | Move re-applied. |
-| U-UNDO-003 | Undo rename group | Title restored. |
-| U-UNDO-004 | Undo colour change | Colour restored. |
-| U-UNDO-005 | Undo add tag | Tag removed. |
-| U-UNDO-006 | Undo delete group | Group and children restored. |
-| U-UNDO-007 | Undo after new command | Redo stack cleared. |
-| U-UNDO-008 | Undo stack limit | Oldest entry dropped at 50. |
-| U-UNDO-009 | Undo expired close | Returns an error and explains why. |
+| ID         | Case                   | Expected                                  |
+| ---------- | ---------------------- | ----------------------------------------- |
+| U-UNDO-001 | Undo move tab          | Tab returns to original parent and index. |
+| U-UNDO-002 | Redo move tab          | Move re-applied.                          |
+| U-UNDO-003 | Undo rename group      | Title restored.                           |
+| U-UNDO-004 | Undo colour change     | Colour restored.                          |
+| U-UNDO-005 | Undo add tag           | Tag removed.                              |
+| U-UNDO-006 | Undo delete group      | Group and children restored.              |
+| U-UNDO-007 | Undo after new command | Redo stack cleared.                       |
+| U-UNDO-008 | Undo stack limit       | Oldest entry dropped at 50.               |
+| U-UNDO-009 | Undo expired close     | Returns an error and explains why.        |
 
 ### 4.10 Store and commands (`src/background/app.ts`)
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| U-STORE-001 | Valid command | State updated, revision incremented. |
-| U-STORE-002 | Invalid command payload | Rejected by Zod, no state change. |
-| U-STORE-003 | Unknown command type | Typed error. |
-| U-STORE-004 | Optimistic update then native failure | Rollback to the previous state. |
-| U-STORE-005 | Command while sync is paused | Rejected with a clear error. |
-| U-STORE-006 | Two windows | State isolated by window key. |
-| U-STORE-007 | Private window command | Works in memory, never persisted. |
-| U-STORE-008 | Sidebar reconnect | Snapshot sent, no duplicate state. |
+| ID          | Case                                  | Expected                             |
+| ----------- | ------------------------------------- | ------------------------------------ |
+| U-STORE-001 | Valid command                         | State updated, revision incremented. |
+| U-STORE-002 | Invalid command payload               | Rejected by Zod, no state change.    |
+| U-STORE-003 | Unknown command type                  | Typed error.                         |
+| U-STORE-004 | Optimistic update then native failure | Rollback to the previous state.      |
+| U-STORE-005 | Command while sync is paused          | Rejected with a clear error.         |
+| U-STORE-006 | Two windows                           | State isolated by window key.        |
+| U-STORE-007 | Private window command                | Works in memory, never persisted.    |
+| U-STORE-008 | Sidebar reconnect                     | Snapshot sent, no duplicate state.   |
 
 ### 4.11 Native reconciliation (`src/background/sync.ts`)
 
 These tests use the fake browser API.
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| U-SYNC-001 | Native group created outside AC-GroupTree | Adopted as a top-level group with its tabs. |
-| U-SYNC-002 | Native group renamed | Tree title updated. |
-| U-SYNC-003 | Native group colour changed | Tree colour updated. |
-| U-SYNC-004 | Native group collapsed | Tree collapsed updated. |
-| U-SYNC-005 | Native group moved | Root order updated. |
-| U-SYNC-006 | Native group ungrouped | Tab moves to root, group becomes virtual if empty. |
-| U-SYNC-007 | Native group removed | Tree group becomes virtual, children preserved. |
-| U-SYNC-008 | Tab grouped natively | Tab moves into the mapped top-level group. |
-| U-SYNC-009 | Tab ungrouped natively | Tab moves to root. |
-| U-SYNC-010 | Tab moved between native groups | Tree parent updated. |
-| U-SYNC-011 | Extension creates a group | Native group created exactly once. |
-| U-SYNC-012 | Extension moves a group | Native tabs move in one batch. |
-| U-SYNC-013 | Echo suppression | Extension-originated events do not re-enter reconciliation. |
-| U-SYNC-014 | Event storm | Multiple events produce one reconciliation pass. |
-| U-SYNC-015 | Native operation failure | Tree rolls back, error toast emitted. |
-| U-SYNC-016 | Restart with changed group IDs | Fingerprint matching reattaches groups. |
-| U-SYNC-017 | Restart with missing session values | Fallback matching by URL and position. |
-| U-SYNC-018 | Pinned tab grouping attempt | Blocked with a confirmation request. |
-| U-SYNC-019 | Split-view pair | Both tabs move together. |
-| U-SYNC-020 | Window close | Tree persisted or discarded according to privacy mode. |
-| U-SYNC-021 | Tab detach and attach | Tree node moves between window trees. |
-| U-SYNC-022 | Sidebar closed during sync | State still reconciles, patch dropped. |
+| ID         | Case                                      | Expected                                                    |
+| ---------- | ----------------------------------------- | ----------------------------------------------------------- |
+| U-SYNC-001 | Native group created outside AC-GroupTree | Adopted as a top-level group with its tabs.                 |
+| U-SYNC-002 | Native group renamed                      | Tree title updated.                                         |
+| U-SYNC-003 | Native group colour changed               | Tree colour updated.                                        |
+| U-SYNC-004 | Native group collapsed                    | Tree collapsed updated.                                     |
+| U-SYNC-005 | Native group moved                        | Root order updated.                                         |
+| U-SYNC-006 | Native group ungrouped                    | Tab moves to root, group becomes virtual if empty.          |
+| U-SYNC-007 | Native group removed                      | Tree group becomes virtual, children preserved.             |
+| U-SYNC-008 | Tab grouped natively                      | Tab moves into the mapped top-level group.                  |
+| U-SYNC-009 | Tab ungrouped natively                    | Tab moves to root.                                          |
+| U-SYNC-010 | Tab moved between native groups           | Tree parent updated.                                        |
+| U-SYNC-011 | Extension creates a group                 | Native group created exactly once.                          |
+| U-SYNC-012 | Extension moves a group                   | Native tabs move in one batch.                              |
+| U-SYNC-013 | Echo suppression                          | Extension-originated events do not re-enter reconciliation. |
+| U-SYNC-014 | Event storm                               | Multiple events produce one reconciliation pass.            |
+| U-SYNC-015 | Native operation failure                  | Tree rolls back, error toast emitted.                       |
+| U-SYNC-016 | Restart with changed group IDs            | Fingerprint matching reattaches groups.                     |
+| U-SYNC-017 | Restart with missing session values       | Fallback matching by URL and position.                      |
+| U-SYNC-018 | Pinned tab grouping attempt               | Blocked with a confirmation request.                        |
+| U-SYNC-019 | Split-view pair                           | Both tabs move together.                                    |
+| U-SYNC-020 | Window close                              | Tree persisted or discarded according to privacy mode.      |
+| U-SYNC-021 | Tab detach and attach                     | Tree node moves between window trees.                       |
+| U-SYNC-022 | Sidebar closed during sync                | State still reconciles, patch dropped.                      |
 
 ---
 
@@ -304,62 +304,62 @@ Use fast-check with a fixed seed in CI for reproducibility. Run at least 100 cas
 
 ```ts
 fc.assert(
-  fc.property(
-    arbitraryTree(),
-    arbitraryTreeOperation(),
-    (tree, operation) => {
-      const next = applyOperation(tree, operation);
-      expectNoInvariantViolations(next);
-      return true;
-    }
-  ),
-  { numRuns: 500, seed: 20261205 }
+	fc.property(
+		arbitraryTree(),
+		arbitraryTreeOperation(),
+		(tree, operation) => {
+			const next = applyOperation(tree, operation);
+			expectNoInvariantViolations(next);
+			return true;
+		},
+	),
+	{ numRuns: 500, seed: 20261205 },
 );
 ```
 
 Properties:
 
-| ID | Property |
-| --- | --- |
-| P-TREE-001 | Every valid operation leaves a valid tree. |
-| P-TREE-002 | Every node appears exactly once after any operation. |
-| P-TREE-003 | No operation creates a cycle. |
-| P-TREE-004 | Moving a node preserves its subtree. |
+| ID         | Property                                                                               |
+| ---------- | -------------------------------------------------------------------------------------- |
+| P-TREE-001 | Every valid operation leaves a valid tree.                                             |
+| P-TREE-002 | Every node appears exactly once after any operation.                                   |
+| P-TREE-003 | No operation creates a cycle.                                                          |
+| P-TREE-004 | Moving a node preserves its subtree.                                                   |
 | P-TREE-005 | Deleting a node removes its entire subtree or promotes children according to the mode. |
-| P-TREE-006 | Reordering siblings preserves the set of children. |
+| P-TREE-006 | Reordering siblings preserves the set of children.                                     |
 
 ### 5.2 Projection
 
-| ID | Property |
-| --- | --- |
+| ID         | Property                                                                    |
+| ---------- | --------------------------------------------------------------------------- |
 | P-PROJ-001 | Every live unpinned tab appears exactly once in the projected native order. |
-| P-PROJ-002 | Every top-level group's tabs are contiguous in the native order. |
-| P-PROJ-003 | Two adjacent top-level groups never interleave in the native order. |
-| P-PROJ-004 | Projection is idempotent. |
-| P-PROJ-005 | Pinned tabs never appear inside a native group. |
+| P-PROJ-002 | Every top-level group's tabs are contiguous in the native order.            |
+| P-PROJ-003 | Two adjacent top-level groups never interleave in the native order.         |
+| P-PROJ-004 | Projection is idempotent.                                                   |
+| P-PROJ-005 | Pinned tabs never appear inside a native group.                             |
 
 ### 5.3 Persistence
 
-| ID | Property |
-| --- | --- |
+| ID         | Property                                                      |
+| ---------- | ------------------------------------------------------------- |
 | P-PERS-001 | Serialize then deserialize is deep-equal for all valid trees. |
-| P-PERS-002 | Migration is idempotent. |
-| P-PERS-003 | Export then import with replace is deep-equal. |
+| P-PERS-002 | Migration is idempotent.                                      |
+| P-PERS-003 | Export then import with replace is deep-equal.                |
 
 ### 5.4 Undo
 
-| ID | Property |
-| --- | --- |
+| ID         | Property                                                            |
+| ---------- | ------------------------------------------------------------------- |
 | P-UNDO-001 | Applying a command and then its inverse returns the original state. |
-| P-UNDO-002 | Undo then redo returns the post-command state. |
+| P-UNDO-002 | Undo then redo returns the post-command state.                      |
 
 ### 5.5 Search
 
-| ID | Property |
-| --- | --- |
-| P-SRCH-001 | Random queries never throw. |
+| ID         | Property                                                          |
+| ---------- | ----------------------------------------------------------------- |
+| P-SRCH-001 | Random queries never throw.                                       |
 | P-SRCH-002 | A query containing an exact tag returns every node with that tag. |
-| P-SRCH-003 | Excluding a tag removes all nodes whose only match was that tag. |
+| P-SRCH-003 | Excluding a tag removes all nodes whose only match was that tag.  |
 
 ---
 
@@ -369,105 +369,105 @@ Components are rendered with a fake port client that supplies a deterministic sn
 
 ### 6.1 Tree rendering
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| C-TREE-001 | Render a tree with three levels | Rows in depth-first order with correct indentation. |
-| C-TREE-002 | Collapsed group | Descendant rows not rendered. |
-| C-TREE-003 | Expand a collapsed group | Descendants appear. |
-| C-TREE-004 | Active tab | Active styling and `aria-current`. |
-| C-TREE-005 | Selected rows | Selection styling and count in footer. |
-| C-TREE-006 | Empty group | Empty state row. |
-| C-TREE-007 | 1,000 rows | Only visible rows plus overscan are in the DOM. |
-| C-TREE-008 | Tag chips overflow | At most two chips plus `+N`. |
-| C-TREE-009 | Narrow sidebar | URL hidden, tag chips stay visible. |
-| C-TREE-010 | Wide sidebar | URL and full chips shown. |
-| C-TREE-011 | Header actions | App icon, search, new tab, new group, settings, and close share one row. |
-| C-TREE-012 | New tab icon | Rounded open rectangle with a larger plus in the top-right gap, clear of the rectangle strokes. |
-| C-TREE-013 | Click the app icon | GitHub repository opens in a new tab. |
-| C-TREE-014 | Click the close button | Firefox sidebar closes. |
-| C-TREE-015 | Native sidebar headers | Firefox's classic and revamped sidebar headers are hidden while AC-GroupTree is open. |
+| ID         | Case                            | Expected                                                                                        |
+| ---------- | ------------------------------- | ----------------------------------------------------------------------------------------------- |
+| C-TREE-001 | Render a tree with three levels | Rows in depth-first order with correct indentation.                                             |
+| C-TREE-002 | Collapsed group                 | Descendant rows not rendered.                                                                   |
+| C-TREE-003 | Expand a collapsed group        | Descendants appear.                                                                             |
+| C-TREE-004 | Active tab                      | Active styling and `aria-current`.                                                              |
+| C-TREE-005 | Selected rows                   | Selection styling and count in footer.                                                          |
+| C-TREE-006 | Empty group                     | Empty state row.                                                                                |
+| C-TREE-007 | 1,000 rows                      | Only visible rows plus overscan are in the DOM.                                                 |
+| C-TREE-008 | Tag chips overflow              | At most two chips plus `+N`.                                                                    |
+| C-TREE-009 | Narrow sidebar                  | URL hidden, tag chips stay visible.                                                             |
+| C-TREE-010 | Wide sidebar                    | URL and full chips shown.                                                                       |
+| C-TREE-011 | Header actions                  | App icon, search, new tab, new group, settings, and close share one row.                        |
+| C-TREE-012 | New tab icon                    | Rounded open rectangle with a larger plus in the top-right gap, clear of the rectangle strokes. |
+| C-TREE-013 | Click the app icon              | GitHub repository opens in a new tab.                                                           |
+| C-TREE-014 | Click the close button          | Firefox sidebar closes.                                                                         |
+| C-TREE-015 | Native sidebar headers          | Firefox's classic and revamped sidebar headers are hidden while AC-GroupTree is open.           |
 
 ### 6.2 Group and tab actions
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| C-ACT-001 | Click a tab | `tab.activate` command sent. |
-| C-ACT-002 | Middle click a tab | `tab.close` command sent. |
-| C-ACT-003 | Click a group chevron | Collapse command sent. |
-| C-ACT-004 | Double-click a group | Rename editor opens. |
-| C-ACT-005 | Press F2 on a group | Rename editor opens. |
-| C-ACT-006 | Rename and press Enter | `group.rename` command sent. |
-| C-ACT-007 | Rename and press Escape | No command, original title. |
-| C-ACT-008 | Click close on a tab | `tab.close` command sent. |
-| C-ACT-009 | Click new group | `group.create` command sent. |
-| C-ACT-010 | Click new subgroup | `group.create` with parent ID sent. |
-| C-ACT-011 | Click header new tab | `tab.create` command sent. |
-| C-ACT-012 | Collapse all children | Every descendant group collapses, the parent stays expanded, and sibling groups are unchanged. |
-| C-ACT-013 | Collapse all groups | Every group in the window collapses, including nested groups. |
-| C-ACT-014 | Group details icon order | Collapse, new tab, new subgroup, native sync, then keep-tabs and close-tabs delete actions. |
-| C-ACT-015 | Tab details icon order | Activate, new tab in group, then close last. |
-| C-ACT-016 | Custom tab context menu | Root tabs show pin, mute, group assignment, details, and close actions in order. |
-| C-ACT-017 | Grouped tab context menu | Nested tabs add new-tab, remove-from-group, and omit group actions when pinned. |
+| ID        | Case                     | Expected                                                                                       |
+| --------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
+| C-ACT-001 | Click a tab              | `tab.activate` command sent.                                                                   |
+| C-ACT-002 | Middle click a tab       | `tab.close` command sent.                                                                      |
+| C-ACT-003 | Click a group chevron    | Collapse command sent.                                                                         |
+| C-ACT-004 | Double-click a group     | Rename editor opens.                                                                           |
+| C-ACT-005 | Press F2 on a group      | Rename editor opens.                                                                           |
+| C-ACT-006 | Rename and press Enter   | `group.rename` command sent.                                                                   |
+| C-ACT-007 | Rename and press Escape  | No command, original title.                                                                    |
+| C-ACT-008 | Click close on a tab     | `tab.close` command sent.                                                                      |
+| C-ACT-009 | Click new group          | `group.create` command sent.                                                                   |
+| C-ACT-010 | Click new subgroup       | `group.create` with parent ID sent.                                                            |
+| C-ACT-011 | Click header new tab     | `tab.create` command sent.                                                                     |
+| C-ACT-012 | Collapse all children    | Every descendant group collapses, the parent stays expanded, and sibling groups are unchanged. |
+| C-ACT-013 | Collapse all groups      | Every group in the window collapses, including nested groups.                                  |
+| C-ACT-014 | Group details icon order | Collapse, new tab, new subgroup, native sync, then keep-tabs and close-tabs delete actions.    |
+| C-ACT-015 | Tab details icon order   | Activate, new tab in group, then close last.                                                   |
+| C-ACT-016 | Custom tab context menu  | Root tabs show pin, mute, group assignment, details, and close actions in order.               |
+| C-ACT-017 | Grouped tab context menu | Nested tabs add new-tab, remove-from-group, and omit group actions when pinned.                |
 
 ### 6.3 Drag reducer
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| C-DND-001 | Drag tab over tab top half | Drop zone `before`. |
-| C-DND-002 | Drag tab over tab bottom half | Drop zone `after`. |
-| C-DND-003 | Drag tab over group center | Drop zone `into`. |
-| C-DND-004 | Drag group into its descendant | Drop rejected. |
-| C-DND-005 | Drag pinned tab into a group | Confirmation required. |
-| C-DND-006 | Drag split pair apart | Drop rejected. |
-| C-DND-007 | Hover collapsed group | Auto-expand after 500ms. |
-| C-DND-008 | Drag near top edge | Auto-scroll up. |
-| C-DND-009 | Drag near bottom edge | Auto-scroll down. |
-| C-DND-010 | Multi-select drag | All selected nodes moved in order. |
-| C-DND-011 | Drop on root area | Move to root. |
-| C-DND-012 | Escape during drag | Drag cancelled, no command. |
+| ID        | Case                           | Expected                           |
+| --------- | ------------------------------ | ---------------------------------- |
+| C-DND-001 | Drag tab over tab top half     | Drop zone `before`.                |
+| C-DND-002 | Drag tab over tab bottom half  | Drop zone `after`.                 |
+| C-DND-003 | Drag tab over group center     | Drop zone `into`.                  |
+| C-DND-004 | Drag group into its descendant | Drop rejected.                     |
+| C-DND-005 | Drag pinned tab into a group   | Confirmation required.             |
+| C-DND-006 | Drag split pair apart          | Drop rejected.                     |
+| C-DND-007 | Hover collapsed group          | Auto-expand after 500ms.           |
+| C-DND-008 | Drag near top edge             | Auto-scroll up.                    |
+| C-DND-009 | Drag near bottom edge          | Auto-scroll down.                  |
+| C-DND-010 | Multi-select drag              | All selected nodes moved in order. |
+| C-DND-011 | Drop on root area              | Move to root.                      |
+| C-DND-012 | Escape during drag             | Drag cancelled, no command.        |
 
 ### 6.4 Quick search UI
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| C-SEARCH-001 | Press `Ctrl+Alt+F` | Search tab opens with a focused input. |
-| C-SEARCH-002 | No results | Empty state for the current query. |
-| C-SEARCH-003 | Arrow down | Selection moves to the next result. |
-| C-SEARCH-004 | Enter on a tab result | Tab activates and the search tab closes. |
-| C-SEARCH-005 | Escape | Search tab closes. |
-| C-SEARCH-006 | `@tag` query | Matching tagged tabs are returned. |
-| C-SEARCH-007 | All windows | Tabs from other windows are included. |
-| C-SEARCH-008 | Result icons | Every row has a favicon or page fallback. |
-| C-SEARCH-009 | Result tags | Matching `@tag` chips are shown. |
-| C-SEARCH-010 | 200 results | Virtualized, no layout explosion. |
-| C-SEARCH-011 | Click the sidebar search button | Search tab opens with a focused input. |
+| ID           | Case                            | Expected                                  |
+| ------------ | ------------------------------- | ----------------------------------------- |
+| C-SEARCH-001 | Press `Ctrl+Alt+F`              | Search tab opens with a focused input.    |
+| C-SEARCH-002 | No results                      | Empty state for the current query.        |
+| C-SEARCH-003 | Arrow down                      | Selection moves to the next result.       |
+| C-SEARCH-004 | Enter on a tab result           | Tab activates and the search tab closes.  |
+| C-SEARCH-005 | Escape                          | Search tab closes.                        |
+| C-SEARCH-006 | `@tag` query                    | Matching tagged tabs are returned.        |
+| C-SEARCH-007 | All windows                     | Tabs from other windows are included.     |
+| C-SEARCH-008 | Result icons                    | Every row has a favicon or page fallback. |
+| C-SEARCH-009 | Result tags                     | Matching `@tag` chips are shown.          |
+| C-SEARCH-010 | 200 results                     | Virtualized, no layout explosion.         |
+| C-SEARCH-011 | Click the sidebar search button | Search tab opens with a focused input.    |
 
 ### 6.5 Tag editor
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| C-TAG-001 | Add a tag | `tag.add` command sent with normalized tag. |
-| C-TAG-002 | Remove a tag | `tag.remove` command sent. |
-| C-TAG-003 | URL scope checked | Command includes `scope: "url"`. |
-| C-TAG-004 | Invalid tag | Inline error, no command. |
-| C-TAG-005 | Tag limit reached | Input disabled with explanation. |
-| C-TAG-006 | Bulk edit | Command targets all selected nodes. |
-| C-TAG-007 | Inherited tag | Outlined chip, remove action disabled. |
+| ID        | Case              | Expected                                    |
+| --------- | ----------------- | ------------------------------------------- |
+| C-TAG-001 | Add a tag         | `tag.add` command sent with normalized tag. |
+| C-TAG-002 | Remove a tag      | `tag.remove` command sent.                  |
+| C-TAG-003 | URL scope checked | Command includes `scope: "url"`.            |
+| C-TAG-004 | Invalid tag       | Inline error, no command.                   |
+| C-TAG-005 | Tag limit reached | Input disabled with explanation.            |
+| C-TAG-006 | Bulk edit         | Command targets all selected nodes.         |
+| C-TAG-007 | Inherited tag     | Outlined chip, remove action disabled.      |
 
 ### 6.6 Accessibility
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| C-A11Y-001 | Tree role | `role="tree"` and `role="treeitem"`. |
-| C-A11Y-002 | Level | `aria-level` matches depth. |
-| C-A11Y-003 | Expanded | `aria-expanded` matches group state. |
-| C-A11Y-004 | Selected | `aria-selected` matches selection. |
-| C-A11Y-005 | Keyboard focus | Focus ring visible on the focused row. |
-| C-A11Y-006 | Announcement | Move and delete actions announce a status message. |
-| C-A11Y-007 | Reduced motion | No height animation when reduced motion is set. |
-| C-A11Y-008 | Forced colours | System colours used, no invisible text. |
-| C-A11Y-009 | Contrast | Group text meets 4.5:1 for normal text. |
-| C-A11Y-010 | Dialog focus | Tag editor and confirmations trap focus and restore it on close. |
+| ID         | Case           | Expected                                                         |
+| ---------- | -------------- | ---------------------------------------------------------------- |
+| C-A11Y-001 | Tree role      | `role="tree"` and `role="treeitem"`.                             |
+| C-A11Y-002 | Level          | `aria-level` matches depth.                                      |
+| C-A11Y-003 | Expanded       | `aria-expanded` matches group state.                             |
+| C-A11Y-004 | Selected       | `aria-selected` matches selection.                               |
+| C-A11Y-005 | Keyboard focus | Focus ring visible on the focused row.                           |
+| C-A11Y-006 | Announcement   | Move and delete actions announce a status message.               |
+| C-A11Y-007 | Reduced motion | No height animation when reduced motion is set.                  |
+| C-A11Y-008 | Forced colours | System colours used, no invisible text.                          |
+| C-A11Y-009 | Contrast       | Group text meets 4.5:1 for normal text.                          |
+| C-A11Y-010 | Dialog focus   | Tag editor and confirmations trap focus and restore it on close. |
 
 ---
 
@@ -479,20 +479,20 @@ The test build adds a content script on `http://localhost:<port>/*`. The content
 
 ```js
 window.addEventListener("message", async (event) => {
-  if (event.source !== window) return;
-  if (event.data?.channel !== "tabnest-test") return;
-  if (event.data?.token !== TEST_TOKEN) return;
+	if (event.source !== window) return;
+	if (event.data?.channel !== "tabnest-test") return;
+	if (event.data?.token !== TEST_TOKEN) return;
 
-  const response = await browser.runtime.sendMessage({
-    type: "test.command",
-    token: TEST_TOKEN,
-    command: event.data.command,
-  });
+	const response = await browser.runtime.sendMessage({
+		type: "test.command",
+		token: TEST_TOKEN,
+		command: event.data.command,
+	});
 
-  window.postMessage(
-    { channel: "tabnest-test", id: event.data.id, response },
-    event.origin
-  );
+	window.postMessage(
+		{ channel: "tabnest-test", id: event.data.id, response },
+		event.origin,
+	);
 });
 ```
 
@@ -516,17 +516,17 @@ import { Builder } from "selenium-webdriver";
 import firefox from "selenium-webdriver/firefox.js";
 
 const options = new firefox.Options()
-  .setBinary("/usr/bin/firefox")
-  .setPreference("browser.startup.page", 3)
-  .setPreference("sidebar.revamp", true)
-  .setPreference("sidebar.verticalTabs", false)
-  .setPreference("browser.nova.enabled", true)
-  .setPreference("xpinstall.signatures.required", false);
+	.setBinary("/usr/bin/firefox")
+	.setPreference("browser.startup.page", 3)
+	.setPreference("sidebar.revamp", true)
+	.setPreference("sidebar.verticalTabs", false)
+	.setPreference("browser.nova.enabled", true)
+	.setPreference("xpinstall.signatures.required", false);
 
 const driver = await new Builder()
-  .forBrowser("firefox")
-  .setFirefoxOptions(options)
-  .build();
+	.forBrowser("firefox")
+	.setFirefoxOptions(options)
+	.build();
 
 await driver.installAddon("/abs/path/tabnest-test.xpi", true);
 await driver.get("http://localhost:8765/blank.html");
@@ -560,7 +560,8 @@ Restart-persistence tests need a persistent extension install. Release Firefox r
 
 ```js
 await driver.setContext("chrome");
-await driver.executeScript(`
+await driver.executeScript(
+	`
   return (async () => {
     const { AddonManager } = ChromeUtils.importESModule(
       "resource://gre/modules/AddonManager.sys.mjs"
@@ -579,7 +580,9 @@ await driver.executeScript(`
       install.install();
     });
   })();
-`, "/abs/path/tabnest-test.xpi");
+`,
+	"/abs/path/tabnest-test.xpi",
+);
 ```
 
 The extension sidebar command ID follows the pattern `<extension id with @ replaced by _>-sidebar-action`. For `tabnest-test@local`, it is `tabnest-test_local-sidebar-action`. Use this with `SidebarController.show()` in chrome-context tests.
@@ -909,11 +912,11 @@ Expected:
 - Wait for reconciliation with an explicit `waitFor` helper, not fixed sleeps.
 - Every test has a timeout of 60 seconds.
 - On failure, capture:
-  - Sidebar screenshot.
-  - Native tab strip screenshot.
-  - Extension console log.
-  - Browser console log.
-  - Harness state dump.
+    - Sidebar screenshot.
+    - Native tab strip screenshot.
+    - Extension console log.
+    - Browser console log.
+    - Harness state dump.
 - Retry flaky scenarios up to two times, but record the flake. A scenario that needs a retry twice in a row is a bug.
 
 ---
@@ -1015,16 +1018,16 @@ operation, focus visibility, and colour contrast remain in scope.
 
 ### 9.1 Benchmarks
 
-| ID | Scenario | Target |
-| --- | --- | --- |
-| PERF-001 | Build tree and index for 1,000 tabs, 100 groups | Under 500ms |
-| PERF-002 | Initial sidebar render for 1,000 tabs | Under 500ms |
-| PERF-003 | Search 5,000 tabs | Under 50ms |
-| PERF-004 | Project 500 tabs, 50 groups | Under 1s excluding browser animation |
-| PERF-005 | Reconcile 100 native events | Under 200ms after debounce |
-| PERF-006 | Persist 1,000 tabs | Under 100ms |
-| PERF-007 | Memory with 5,000 tabs | Under 150MB additional |
-| PERF-008 | Drag a group of 100 tabs | Under 300ms to update UI |
+| ID       | Scenario                                        | Target                               |
+| -------- | ----------------------------------------------- | ------------------------------------ |
+| PERF-001 | Build tree and index for 1,000 tabs, 100 groups | Under 500ms                          |
+| PERF-002 | Initial sidebar render for 1,000 tabs           | Under 500ms                          |
+| PERF-003 | Search 5,000 tabs                               | Under 50ms                           |
+| PERF-004 | Project 500 tabs, 50 groups                     | Under 1s excluding browser animation |
+| PERF-005 | Reconcile 100 native events                     | Under 200ms after debounce           |
+| PERF-006 | Persist 1,000 tabs                              | Under 100ms                          |
+| PERF-007 | Memory with 5,000 tabs                          | Under 150MB additional               |
+| PERF-008 | Drag a group of 100 tabs                        | Under 300ms to update UI             |
 
 ### 9.2 Methodology
 
@@ -1065,12 +1068,12 @@ The fixture generator is a pure function and is checked in as a seed plus a scri
 - Orca on Linux with Firefox.
 - Keyboard-only navigation with all focusable elements reachable.
 - Screen reader announcement for:
-  - Group expanded or collapsed.
-  - Tab activated.
-  - Node moved.
-  - Tag added or removed.
-  - Search result count.
-  - Sync error.
+    - Group expanded or collapsed.
+    - Tab activated.
+    - Node moved.
+    - Tag added or removed.
+    - Search result count.
+    - Sync error.
 - High contrast and forced colours.
 - Zoom to 200% without loss of function.
 
@@ -1086,18 +1089,18 @@ The fixture generator is a pure function and is checked in as a seed plus a scri
 
 ## 11. Privacy and security tests
 
-| ID | Case | Expected |
-| --- | --- | --- |
-| SEC-001 | Network requests | No requests to external hosts during normal use. |
-| SEC-002 | Remote code | No `eval`, no remote scripts, CSP unchanged. |
-| SEC-003 | Message validation | Invalid port messages are rejected without state changes. |
-| SEC-004 | Test harness in production | Not present in the production manifest or bundle. |
-| SEC-005 | Private window persistence | No storage writes from private windows. |
-| SEC-006 | Export file | Clearly warns that it contains URLs and titles. |
-| SEC-007 | Favicon loading | Uses `referrerpolicy="no-referrer"` and lazy loading. |
-| SEC-008 | XSS in titles and tags | Rendered as text, never as HTML. |
-| SEC-009 | Malicious import file | Schema-validated, size-limited, no prototype pollution. |
-| SEC-010 | Permission review | Only `tabs`, `tabGroups`, `storage`, `sessions`, `menus`, `unlimitedStorage`. |
+| ID      | Case                       | Expected                                                                      |
+| ------- | -------------------------- | ----------------------------------------------------------------------------- |
+| SEC-001 | Network requests           | No requests to external hosts during normal use.                              |
+| SEC-002 | Remote code                | No `eval`, no remote scripts, CSP unchanged.                                  |
+| SEC-003 | Message validation         | Invalid port messages are rejected without state changes.                     |
+| SEC-004 | Test harness in production | Not present in the production manifest or bundle.                             |
+| SEC-005 | Private window persistence | No storage writes from private windows.                                       |
+| SEC-006 | Export file                | Clearly warns that it contains URLs and titles.                               |
+| SEC-007 | Favicon loading            | Uses `referrerpolicy="no-referrer"` and lazy loading.                         |
+| SEC-008 | XSS in titles and tags     | Rendered as text, never as HTML.                                              |
+| SEC-009 | Malicious import file      | Schema-validated, size-limited, no prototype pollution.                       |
+| SEC-010 | Permission review          | Only `tabs`, `tabGroups`, `storage`, `sessions`, `menus`, `unlimitedStorage`. |
 
 ---
 
@@ -1162,11 +1165,11 @@ A test helper builds scenarios fluently:
 
 ```ts
 const scenario = new FakeScenario()
-  .window("main", { tabs: 5 })
-  .nativeGroup("Work", [0, 1])
-  .treeGroup("Work", { children: ["nested"] })
-  .nestedGroup("nested", { tabs: [2] })
-  .tag("read-later", { scope: "tab", target: 2 });
+	.window("main", { tabs: 5 })
+	.nativeGroup("Work", [0, 1])
+	.treeGroup("Work", { children: ["nested"] })
+	.nestedGroup("nested", { tabs: [2] })
+	.tag("read-later", { scope: "tab", target: 2 });
 
 await scenario.start();
 ```
@@ -1250,12 +1253,12 @@ Target duration: under 20 minutes.
 
 ### 14.3 Coverage thresholds
 
-| Area | Lines | Branches |
-| --- | --- | --- |
-| `src/core` | 90% | 90% |
-| `src/background` | 85% | 85% |
-| `src/sidebar` | 75% | 75% |
-| Overall | 80% | 80% |
+| Area             | Lines | Branches |
+| ---------------- | ----- | -------- |
+| `src/core`       | 90%   | 90%      |
+| `src/background` | 85%   | 85%      |
+| `src/sidebar`    | 75%   | 75%      |
+| Overall          | 80%   | 80%      |
 
 Coverage is a floor, not a goal. A critical path with 100% coverage but no assertions is not acceptable.
 
@@ -1268,37 +1271,44 @@ Coverage is a floor, not a goal. A critical path with 100% coverage but no asser
 ```ts
 import { describe, expect, it } from "vitest";
 import {
-  createEmptyTree,
-  createGroup,
-  moveNode,
-  getChildren,
+	createEmptyTree,
+	createGroup,
+	moveNode,
+	getChildren,
 } from "../../src/core/tree";
 import { expectValidTree } from "../../src/core/invariants";
 
 describe("tree nesting", () => {
-  it("nests a group under another group", () => {
-    let tree = createEmptyTree("window-1");
-    tree = createGroup(tree, { title: "Work" });
-    tree = createGroup(tree, { title: "Project Alpha", parentId: "g-work" });
+	it("nests a group under another group", () => {
+		let tree = createEmptyTree("window-1");
+		tree = createGroup(tree, { title: "Work" });
+		tree = createGroup(tree, {
+			title: "Project Alpha",
+			parentId: "g-work",
+		});
 
-    expect(getChildren(tree, "g-work")).toEqual(["g-project-alpha"]);
-    expectValidTree(tree);
-  });
+		expect(getChildren(tree, "g-work")).toEqual(["g-project-alpha"]);
+		expectValidTree(tree);
+	});
 
-  it("rejects moving a group into its own descendant", () => {
-    let tree = createEmptyTree("window-1");
-    tree = createGroup(tree, { id: "g-parent", title: "Parent" });
-    tree = createGroup(tree, {
-      id: "g-child",
-      title: "Child",
-      parentId: "g-parent",
-    });
+	it("rejects moving a group into its own descendant", () => {
+		let tree = createEmptyTree("window-1");
+		tree = createGroup(tree, { id: "g-parent", title: "Parent" });
+		tree = createGroup(tree, {
+			id: "g-child",
+			title: "Child",
+			parentId: "g-parent",
+		});
 
-    expect(() =>
-      moveNode(tree, { nodeId: "g-parent", targetId: "g-child", position: "into" })
-    ).toThrowError(/cycle/i);
-    expectValidTree(tree);
-  });
+		expect(() =>
+			moveNode(tree, {
+				nodeId: "g-parent",
+				targetId: "g-child",
+				position: "into",
+			}),
+		).toThrowError(/cycle/i);
+		expectValidTree(tree);
+	});
 });
 ```
 
@@ -1310,25 +1320,28 @@ import { projectWindow } from "../../src/core/projection";
 import { scenario } from "../helpers/scenario";
 
 describe("native projection", () => {
-  it("projects nested tabs into the top-level native group in depth-first order", () => {
-    const { tree, native } = scenario()
-      .treeGroup("g-work", { title: "Work" })
-      .nestedGroup("g-alpha", { parentId: "g-work", title: "Project Alpha" })
-      .tab("t-1", { parentId: "g-work" })
-      .tab("t-2", { parentId: "g-alpha" })
-      .tab("t-3", { parentId: "g-alpha" })
-      .build();
+	it("projects nested tabs into the top-level native group in depth-first order", () => {
+		const { tree, native } = scenario()
+			.treeGroup("g-work", { title: "Work" })
+			.nestedGroup("g-alpha", {
+				parentId: "g-work",
+				title: "Project Alpha",
+			})
+			.tab("t-1", { parentId: "g-work" })
+			.tab("t-2", { parentId: "g-alpha" })
+			.tab("t-3", { parentId: "g-alpha" })
+			.build();
 
-    const plan = projectWindow(tree, native);
+		const plan = projectWindow(tree, native);
 
-    expect(plan.groups).toEqual([
-      expect.objectContaining({
-        treeGroupId: "g-work",
-        tabIds: ["tab-1", "tab-2", "tab-3"],
-      }),
-    ]);
-    expect(plan.groups).toHaveLength(1);
-  });
+		expect(plan.groups).toEqual([
+			expect.objectContaining({
+				treeGroupId: "g-work",
+				tabIds: ["tab-1", "tab-2", "tab-3"],
+			}),
+		]);
+		expect(plan.groups).toHaveLength(1);
+	});
 });
 ```
 
@@ -1337,20 +1350,28 @@ describe("native projection", () => {
 ```ts
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { applyOperation, arbitraryOperation, arbitraryTree } from "../helpers/arb";
+import {
+	applyOperation,
+	arbitraryOperation,
+	arbitraryTree,
+} from "../helpers/arb";
 import { expectValidTree } from "../../src/core/invariants";
 
 describe("tree invariants", () => {
-  it("keeps the tree valid after arbitrary operations", () => {
-    fc.assert(
-      fc.property(arbitraryTree(), arbitraryOperation(), (tree, operation) => {
-        const next = applyOperation(tree, operation);
-        expectValidTree(next);
-        return true;
-      }),
-      { numRuns: 500, seed: 20261205 }
-    );
-  });
+	it("keeps the tree valid after arbitrary operations", () => {
+		fc.assert(
+			fc.property(
+				arbitraryTree(),
+				arbitraryOperation(),
+				(tree, operation) => {
+					const next = applyOperation(tree, operation);
+					expectValidTree(next);
+					return true;
+				},
+			),
+			{ numRuns: 500, seed: 20261205 },
+		);
+	});
 });
 ```
 
@@ -1364,21 +1385,21 @@ import { TreeView } from "../../src/sidebar/components/TreeView";
 import { makeSnapshot } from "../helpers/snapshot";
 
 describe("TreeView", () => {
-  it("sends an activate command when a tab is clicked", async () => {
-    const send = vi.fn();
-    const snapshot = makeSnapshot()
-      .group("g-work", { title: "Work" })
-      .tab("t-jira", { title: "Jira board", parentId: "g-work" })
-      .build();
+	it("sends an activate command when a tab is clicked", async () => {
+		const send = vi.fn();
+		const snapshot = makeSnapshot()
+			.group("g-work", { title: "Work" })
+			.tab("t-jira", { title: "Jira board", parentId: "g-work" })
+			.build();
 
-    render(<TreeView snapshot={snapshot} send={send} />);
-    await userEvent.click(screen.getByText("Jira board"));
+		render(<TreeView snapshot={snapshot} send={send} />);
+		await userEvent.click(screen.getByText("Jira board"));
 
-    expect(send).toHaveBeenCalledWith({
-      type: "tab.activate",
-      tabId: 42,
-    });
-  });
+		expect(send).toHaveBeenCalledWith({
+			type: "tab.activate",
+			tabId: 42,
+		});
+	});
 });
 ```
 
@@ -1391,61 +1412,61 @@ import firefox from "selenium-webdriver/firefox.js";
 import { dispatch, getState, waitFor } from "./harness.js";
 
 describe("native projection", function () {
-  this.timeout(60_000);
+	this.timeout(60_000);
 
-  let driver;
+	let driver;
 
-  before(async () => {
-    const options = new firefox.Options()
-      .setBinary("/usr/bin/firefox")
-      .setPreference("sidebar.revamp", true)
-      .setPreference("sidebar.verticalTabs", false)
-      .setPreference("browser.nova.enabled", true)
-      .setPreference("xpinstall.signatures.required", false);
+	before(async () => {
+		const options = new firefox.Options()
+			.setBinary("/usr/bin/firefox")
+			.setPreference("sidebar.revamp", true)
+			.setPreference("sidebar.verticalTabs", false)
+			.setPreference("browser.nova.enabled", true)
+			.setPreference("xpinstall.signatures.required", false);
 
-    driver = await new Builder()
-      .forBrowser("firefox")
-      .setFirefoxOptions(options)
-      .build();
+		driver = await new Builder()
+			.forBrowser("firefox")
+			.setFirefoxOptions(options)
+			.build();
 
-    await driver.installAddon(process.env.ACGROUPTREE_XPI, true);
-    await driver.get("http://localhost:8765/blank.html");
-  });
+		await driver.installAddon(process.env.ACGROUPTREE_XPI, true);
+		await driver.get("http://localhost:8765/blank.html");
+	});
 
-  after(async () => {
-    await driver?.quit();
-  });
+	after(async () => {
+		await driver?.quit();
+	});
 
-  it("projects a nested group into one native group", async () => {
-    await dispatch("group.create", { title: "Work" });
-    await dispatch("group.create", {
-      title: "Project Alpha",
-      parentId: "g-work",
-    });
-    await dispatch("tab.move", {
-      tabId: 2,
-      targetId: "g-project-alpha",
-      position: "into",
-    });
+	it("projects a nested group into one native group", async () => {
+		await dispatch("group.create", { title: "Work" });
+		await dispatch("group.create", {
+			title: "Project Alpha",
+			parentId: "g-work",
+		});
+		await dispatch("tab.move", {
+			tabId: 2,
+			targetId: "g-project-alpha",
+			position: "into",
+		});
 
-    await waitFor(async () => {
-      const state = await getState();
-      const group = Object.values(state.nodes).find(
-        (node) => node.title === "Project Alpha"
-      );
-      return group?.children?.length === 1;
-    });
+		await waitFor(async () => {
+			const state = await getState();
+			const group = Object.values(state.nodes).find(
+				(node) => node.title === "Project Alpha",
+			);
+			return group?.children?.length === 1;
+		});
 
-    await driver.setContext("chrome");
-    const groups = await driver.executeScript(`
+		await driver.setContext("chrome");
+		const groups = await driver.executeScript(`
       return [...window.gBrowser.tabGroups].map(g => ({
         label: g.label,
         tabCount: g.tabs.length,
       }));
     `);
 
-    expect(groups).to.deep.equal([{ label: "Work", tabCount: 1 }]);
-  });
+		expect(groups).to.deep.equal([{ label: "Work", tabCount: 1 }]);
+	});
 });
 ```
 

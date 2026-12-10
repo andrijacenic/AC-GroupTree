@@ -60,22 +60,22 @@ NATIVE_TABS=show npm run start:tabstrip  # keep native tabs beside AC-GroupTree
 
 1. Install Node.js 22 or later, then run:
 
-   ```bash
-   npm ci
-   npm run build
-   ```
+    ```bash
+    npm ci
+    npm run build
+    ```
 
 2. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary
    Add-on**, and select `dist/manifest.json`.
 
 3. Apply the vertical tab strip stylesheet:
 
-   ```bash
-   npm run install:userchrome
-   ```
+    ```bash
+    npm run install:userchrome
+    ```
 
-   The installer backs up an existing `userChrome.css`, writes a marked block,
-   and enables the required `user.js` preference.
+    The installer backs up an existing `userChrome.css`, writes a marked block,
+    and enables the required `user.js` preference.
 
 4. Restart Firefox. AC-GroupTree opens when the sidebar is shown from the
    toolbar button, `Alt+Shift+T`, or the options page.
@@ -108,18 +108,18 @@ and keyboard shortcut.
 
 ## Documentation
 
-| Document | Contents |
-| --- | --- |
-| [docs/INSTALL.md](docs/INSTALL.md) | Demo, temporary and persistent installs, userChrome setup, updates, uninstall, troubleshooting |
-| [docs/USAGE.md](docs/USAGE.md) | Tree interactions, context menus, details panel, tags, search, shortcuts, native sync |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Firefox constraints, two-surface design, native group model, code layout |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Local setup, commands, tests, CI, packaging, manual QA |
-| [docs/RELEASE.md](docs/RELEASE.md) | AMO listing copy, manual GitHub release workflow, signing, and release checklist |
-| [docs/PRIVACY.md](docs/PRIVACY.md) | Local data handling and permissions |
-| [SPEC.md](SPEC.md) | Full product and technical specification |
-| [docs/TEST-PLAN.md](docs/TEST-PLAN.md) | Unit, integration, end-to-end, and manual test plan |
-| [docs/FEASIBILITY.md](docs/FEASIBILITY.md) | Firefox API research and feasibility findings |
-| [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md) | Live Firefox results for the riskiest assumptions |
+| Document                                       | Contents                                                                                       |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [docs/INSTALL.md](docs/INSTALL.md)             | Demo, temporary and persistent installs, userChrome setup, updates, uninstall, troubleshooting |
+| [docs/USAGE.md](docs/USAGE.md)                 | Tree interactions, context menus, details panel, tags, search, shortcuts, native sync          |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)   | Firefox constraints, two-surface design, native group model, code layout                       |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)     | Local setup, commands, tests, CI, packaging, manual QA                                         |
+| [docs/RELEASE.md](docs/RELEASE.md)             | AMO listing copy, manual GitHub release workflow, signing, and release checklist               |
+| [docs/PRIVACY.md](docs/PRIVACY.md)             | Local data handling and permissions                                                            |
+| [SPEC.md](SPEC.md)                             | Full product and technical specification                                                       |
+| [docs/TEST-PLAN.md](docs/TEST-PLAN.md)         | Unit, integration, end-to-end, and manual test plan                                            |
+| [docs/FEASIBILITY.md](docs/FEASIBILITY.md)     | Firefox API research and feasibility findings                                                  |
+| [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md) | Live Firefox results for the riskiest assumptions                                              |
 
 ## Project status
 

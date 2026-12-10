@@ -14,34 +14,38 @@
 
 /* AC-GroupTree is a vertical-tabs replacement, not a horizontal-tabs add-on. */
 :root:not(:has(#vertical-tabs[visible]))
-  #sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"] {
-  display: none !important;
+	#sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"] {
+	display: none !important;
 }
 
 /* Hide Firefox's native vertical strip while AC-GroupTree is open. */
-:root:has(#sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"][checked])
-  #sidebar-container:has(#vertical-tabs[visible]) {
-  display: none !important;
+:root:has(
+		#sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"][checked]
+	)
+	#sidebar-container:has(#vertical-tabs[visible]) {
+	display: none !important;
 }
 
 /* AC-GroupTree provides its own header and close control. */
 #sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"]
-  #sidebar-header,
+	#sidebar-header,
 #sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"]
-  #sidebar-panel-header {
-  display: none !important;
+	#sidebar-panel-header {
+	display: none !important;
 }
 
 /* Open at a compact 200px by default, but leave Firefox's splitter in charge.
  * The default width only applies until Firefox records a user-chosen width.
  * A fixed width or flex basis here would lock the splitter. */
 :root:has(#vertical-tabs[visible])
-  #sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"][checked] {
-  min-width: 160px !important;
+	#sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"][checked] {
+	min-width: 160px !important;
 }
 
 :root:has(#vertical-tabs[visible])
-  #sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"][checked]:not([width]):not([style*="; width:"]):not([style*=";width:"]):not([style^="width:"]) {
-  width: 200px !important;
+	#sidebar-box[sidebarcommand="acgrouptree_andrijacenic_github_io-sidebar-action"][checked]:not(
+		[width]
+	):not([style*="; width:"]):not([style*=";width:"]):not([style^="width:"]) {
+	width: 200px !important;
 }
 /* === AC-GroupTree vertical tab strip END === */

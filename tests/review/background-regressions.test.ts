@@ -1,0 +1,451 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ACGroupTreeController } from "@/background/controller";
+import { syncWindowToNative, takeNativeSnapshot } from "@/background/sync";
+import { FakeBrowser } from "@/browser/fake/FakeBrowser";
+import { hydrateTreeFromNative } from "@/core/native";
+import { createGroup, findTabByTabId, moveNodeToParent } from "@/core/tree";
+import { isTab } from "@/core/types";
+import type { PublicState } from "@/shared/messages";
+import { knownBug } from "./known-bug";
+
+async function command(
+	controller: ACGroupTreeController,
+	name: string,
+	args: Record<string, unknown> = {},
+) {
+	return controller.handleCommand({
+		type: "acgrouptree:command",
+		command: name,
+		args,
+	});
+}
+
+async function publicState(
+	controller: ACGroupTreeController,
+	windowId = 1,
+): Promise<PublicState> {
+	const response = await command(controller, "state:get", { windowId });
+	if (!response.ok || !response.publicState) {
+		throw new Error(response.ok ? "missing public state" : response.error);
+	}
+	return response.publicState;
+}
+
+function controllerFor(api: FakeBrowser): ACGroupTreeController {
+	return new ACGroupTreeController({
+		api,
+		refreshDelayMs: 0,
+		persistDelayMs: 0,
+	});
+}
+
+const controllers: ACGroupTreeController[] = [];
+
+afterEach(async () => {
+	while (controllers.length > 0) {
+		await controllers.pop()?.shutdown();
+	}
+});
+
+function makeWindowFixture(): {
+	api: FakeBrowser;
+	tab: ReturnType<FakeBrowser["addTab"]>;
+} {
+	const api = new FakeBrowser();
+	api.addWindow({ id: 1, focused: true });
+	const tab = api.addTab({
+		windowId: 1,
+		title: "Docs",
+		url: "https://example.com/docs",
+	});
+	return { api, tab };
+}
+
+describe("issue #6 background regressions", () => {
+	it("CR-1: a tab tag survives a restart with new native tab IDs", async () => {
+		const { api, tab: oldTab } = makeWindowFixture();
+		let controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const before = await publicState(controller);
+		const tree = before.state.windows[before.windowKey];
+		const node = Object.values(tree.nodes).find(isTab);
+		if (!node) throw new Error("missing tab node");
+
+		const tagged = await command(controller, "tag:add", {
+			windowKey: before.windowKey,
+			nodeId: node.id,
+			tag: "docs",
+		});
+		expect(tagged.ok).toBe(true);
+		await controller.shutdown();
+
+		await api.tabs.remove([oldTab.id]);
+		api.addTab({
+			windowId: 1,
+			title: "Docs",
+			url: "https://example.com/docs",
+		});
+
+		controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const after = await publicState(controller);
+		const restored = Object.values(
+			after.state.windows[after.windowKey].nodes,
+		).find(isTab);
+
+		expect(restored?.tags).toContain("docs");
+	});
+
+	it("CR-3: a private URL tag is not persisted or exposed to normal windows", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		api.addTab({
+			windowId: 1,
+			title: "Normal",
+			url: "https://normal.example/",
+		});
+		api.addWindow({ id: 2, focused: true, incognito: true });
+		const privateTab = api.addTab({
+			windowId: 2,
+			title: "Secret",
+			url: "https://private.example/secret",
+		});
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+
+		const privateState = await publicState(controller, 2);
+		const privateTree = privateState.state.windows[privateState.windowKey];
+		const node = findTabByTabId(privateTree, privateTab.id);
+		if (!node) throw new Error("missing private tab node");
+		const tagged = await command(controller, "tag:add", {
+			windowKey: privateState.windowKey,
+			nodeId: node.id,
+			tag: "secret",
+			scope: "url",
+		});
+		expect(tagged.ok).toBe(true);
+		await controller.flush();
+
+		const normal = await publicState(controller, 1);
+		expect(
+			normal.state.urlTags["https://private.example/secret"],
+		).toBeUndefined();
+
+		const stored = await api.storage.local.get("acgrouptree.state.v1");
+		expect(String(stored["acgrouptree.state.v1"])).not.toContain(
+			"private.example",
+		);
+	});
+
+	it("HI-1: a tab event during initialization keeps the persisted window tree", async () => {
+		const { api } = makeWindowFixture();
+		let controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const before = await publicState(controller);
+		const tree = before.state.windows[before.windowKey];
+		const node = Object.values(tree.nodes).find(isTab);
+		if (!node) throw new Error("missing tab node");
+		await command(controller, "tag:add", {
+			windowKey: before.windowKey,
+			nodeId: node.id,
+			tag: "docs",
+		});
+		await controller.shutdown();
+
+		let storageStarted!: () => void;
+		const storageStartedPromise = new Promise<void>((resolve) => {
+			storageStarted = resolve;
+		});
+		let releaseStorage!: () => void;
+		const storageGate = new Promise<void>((resolve) => {
+			releaseStorage = resolve;
+		});
+		let windowStarted!: () => void;
+		const windowStartedPromise = new Promise<void>((resolve) => {
+			windowStarted = resolve;
+		});
+		let releaseWindow!: () => void;
+		const windowGate = new Promise<void>((resolve) => {
+			releaseWindow = resolve;
+		});
+
+		const originalStorageGet = api.storage.local.get.bind(
+			api.storage.local,
+		);
+		let storageCalls = 0;
+		api.storage.local.get = async (keys) => {
+			storageCalls += 1;
+			if (storageCalls === 1) {
+				storageStarted();
+				await storageGate;
+			}
+			return originalStorageGet(keys);
+		};
+		const originalWindowGet = api.windows.get.bind(api.windows);
+		let windowCalls = 0;
+		api.windows.get = async (windowId) => {
+			windowCalls += 1;
+			if (windowCalls === 1) {
+				windowStarted();
+				await windowGate;
+			}
+			return originalWindowGet(windowId);
+		};
+
+		controller = controllerFor(api);
+		controllers.push(controller);
+		const initialization = controller.initialize();
+		await storageStartedPromise;
+		api.tabs.onUpdated.emit(1, { title: "trigger" }, {
+			windowId: 1,
+		} as never);
+		await windowStartedPromise;
+		releaseStorage();
+		await initialization;
+		releaseWindow();
+
+		await vi.waitFor(() => {
+			expect(
+				controller.getState().windows[before.windowKey],
+			).toBeDefined();
+		});
+		const restored = controller.getState().windows[before.windowKey];
+		const restoredTab = Object.values(restored.nodes).find(isTab);
+
+		expect(restoredTab?.tags).toContain("docs");
+	});
+
+	it("HI-3: a failed initialize is retried by the next command", async () => {
+		const { api } = makeWindowFixture();
+		const originalGet = api.storage.local.get.bind(api.storage.local);
+		let attempts = 0;
+		api.storage.local.get = async (keys) => {
+			attempts += 1;
+			if (attempts === 1) throw new Error("transient storage failure");
+			return originalGet(keys);
+		};
+		const controller = controllerFor(api);
+		controllers.push(controller);
+
+		await expect(controller.initialize()).rejects.toThrow(
+			"transient storage failure",
+		);
+		const response = await command(controller, "state:get", {
+			windowId: 1,
+		});
+		expect(response.ok).toBe(true);
+	});
+
+	it("HI-4a: native grey groups are normalized to the internal gray color", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1 });
+		const group = api.addGroup({
+			windowId: 1,
+			title: "Grey",
+			color: "grey",
+		});
+		const tab = api.addTab({ windowId: 1 });
+		api.assignTabToGroup(tab.id, group.id);
+
+		const snapshot = await takeNativeSnapshot(api, 1);
+
+		expect(snapshot.groups[0]?.color).toBe("gray");
+	});
+
+	it("HI-4b: internal gray groups are written to native as grey", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1 });
+		const tab = api.addTab({ windowId: 1 });
+		const snapshot = await takeNativeSnapshot(api, 1);
+		let tree = hydrateTreeFromNative("w1", snapshot).tree;
+		const created = createGroup(tree, {
+			id: "g1",
+			title: "Gray",
+			color: "gray",
+		});
+		tree = created.tree;
+		const tabNode = findTabByTabId(tree, tab.id);
+		if (!tabNode) throw new Error("missing tab");
+		tree = moveNodeToParent(tree, tabNode.id, "g1", 0);
+
+		const updates: Array<{ color?: unknown }> = [];
+		const originalUpdate = api.tabGroups.update;
+		api.tabGroups.update = async (groupId, props) => {
+			updates.push(props);
+			return originalUpdate(groupId, props);
+		};
+
+		await syncWindowToNative(api, tree, 1, {
+			syncNativeTitles: true,
+			syncNativeCollapse: true,
+		});
+
+		expect(updates.some((props) => props.color === "grey")).toBe(true);
+	});
+
+	it("HI-4c: color changes survive refresh when native sync is off", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true });
+		const nativeGroup = api.addGroup({
+			windowId: 1,
+			title: "Work",
+			color: "blue",
+		});
+		const tab = api.addTab({ windowId: 1 });
+		api.assignTabToGroup(tab.id, nativeGroup.id);
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+
+		const before = await publicState(controller);
+		const group = Object.values(
+			before.state.windows[before.windowKey].nodes,
+		).find((node) => node.kind === "group");
+		if (!group) throw new Error("missing group");
+
+		const settings = structuredClone(before.state.settings);
+		settings.behavior.syncNativeGroups = false;
+		const updated = await command(controller, "settings:update", {
+			settings,
+		});
+		expect(updated.ok).toBe(true);
+		const colored = await command(controller, "group:color", {
+			windowKey: before.windowKey,
+			groupId: group.id,
+			color: "red",
+		});
+		expect(colored.ok).toBe(true);
+
+		await controller.refreshWindow(1);
+		const after = await publicState(controller);
+
+		expect(
+			after.state.windows[after.windowKey].nodes[group.id],
+		).toMatchObject({
+			color: "red",
+		});
+	});
+
+	it("ME-10: search:close finds the existing search tab after a restart", async () => {
+		const { api } = makeWindowFixture();
+		let controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		await command(controller, "search:open");
+		const searchUrl = api.runtime.getURL("search.html");
+		const searchTab = (await api.tabs.query({})).find(
+			(tab) => tab.url === searchUrl,
+		);
+		if (!searchTab) throw new Error("missing search tab");
+		await controller.shutdown();
+
+		controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		await command(controller, "search:close");
+
+		const remaining = (await api.tabs.query({})).find(
+			(tab) => tab.url === searchUrl,
+		);
+		expect(remaining).toBeUndefined();
+	});
+
+	it("LO-3: closing a tab writes a recovery tombstone", async () => {
+		const { api } = makeWindowFixture();
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const before = await publicState(controller);
+		const node = Object.values(
+			before.state.windows[before.windowKey].nodes,
+		).find(isTab);
+		if (!node) throw new Error("missing tab node");
+
+		await command(controller, "tab:close", {
+			windowKey: before.windowKey,
+			nodeId: node.id,
+		});
+		const after = await publicState(controller);
+
+		expect(Object.keys(after.state.tombstones)).toHaveLength(1);
+	});
+
+	it("LO-8: private windows are not projected into native groups", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1, focused: true, incognito: true });
+		const tab = api.addTab({
+			windowId: 1,
+			title: "Private",
+			url: "https://private.example/",
+		});
+		const controller = controllerFor(api);
+		controllers.push(controller);
+		await controller.initialize();
+		const before = await publicState(controller);
+		const node = findTabByTabId(
+			before.state.windows[before.windowKey],
+			tab.id,
+		);
+		if (!node) throw new Error("missing private tab node");
+
+		const created = await command(controller, "group:create", {
+			windowKey: before.windowKey,
+			tabIds: [node.id],
+			title: "Private group",
+		});
+		expect(created.ok).toBe(true);
+
+		const nativeGroups = await api.tabGroups.query({ windowId: 1 });
+		expect(nativeGroups).toHaveLength(0);
+	});
+
+	it("ME-15: native drag order inside a mixed nested group is preserved", async () => {
+		const api = new FakeBrowser();
+		api.addWindow({ id: 1 });
+		const nativeGroup = api.addGroup({
+			windowId: 1,
+			title: "Mixed",
+			color: "blue",
+		});
+		const first = api.addTab({ windowId: 1, title: "One" });
+		const direct = api.addTab({ windowId: 1, title: "Direct" });
+		const second = api.addTab({ windowId: 1, title: "Two" });
+		api.assignTabToGroup(first.id, nativeGroup.id);
+		api.assignTabToGroup(direct.id, nativeGroup.id);
+		api.assignTabToGroup(second.id, nativeGroup.id);
+		const snapshot = await takeNativeSnapshot(api, 1);
+		let tree = hydrateTreeFromNative("w1", snapshot).tree;
+		const nativeTop = Object.values(tree.nodes).find(
+			(node) =>
+				node.kind === "group" && node.nativeGroupId === nativeGroup.id,
+		);
+		if (!nativeTop) throw new Error("missing hydrated native group");
+		const nested = createGroup(tree, {
+			id: "g2",
+			title: "Nested",
+			parentId: nativeTop.id,
+		});
+		tree = nested.tree;
+		const firstNode = findTabByTabId(tree, first.id);
+		const secondNode = findTabByTabId(tree, second.id);
+		if (!firstNode || !secondNode) throw new Error("missing tabs");
+		tree = moveNodeToParent(tree, firstNode.id, "g2", 0);
+		tree = moveNodeToParent(tree, secondNode.id, "g2", 1);
+
+		await syncWindowToNative(api, tree, 1, {
+			syncNativeTitles: true,
+			syncNativeCollapse: true,
+		});
+
+		const tabs = await api.tabs.query({ windowId: 1 });
+		expect(tabs.map((tab) => tab.id)).toEqual([
+			first.id,
+			direct.id,
+			second.id,
+		]);
+	});
+});
