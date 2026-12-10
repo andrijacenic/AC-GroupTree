@@ -83,6 +83,7 @@ function QuickSearch() {
 		"window" | "all-windows"
 	>("window");
 	const [showSearchHistory, setShowSearchHistory] = createSignal(false);
+	const [privateWindow, setPrivateWindow] = createSignal(false);
 	const [history, setHistory] = createSignal<string[]>(loadSearchHistory());
 	let input: HTMLInputElement | undefined;
 	let searchTimer: number | undefined;
@@ -142,14 +143,25 @@ function QuickSearch() {
 		);
 	}
 
+	function applyPrivacy(publicState: PublicState | undefined): void {
+		if (!publicState) return;
+		setPrivateWindow(
+			publicState.state.windows[publicState.windowKey]?.isPrivate ===
+				true,
+		);
+	}
+
 	function historyVisible(): boolean {
 		return (
-			showSearchHistory() && query().trim() === "" && history().length > 0
+			!privateWindow() &&
+			showSearchHistory() &&
+			query().trim() === "" &&
+			history().length > 0
 		);
 	}
 
 	function rememberQuery(): void {
-		if (!showSearchHistory()) return;
+		if (privateWindow() || !showSearchHistory()) return;
 		const value = query().trim();
 		if (!value) return;
 		const next = recordSearchHistory(history(), value);
@@ -200,6 +212,7 @@ function QuickSearch() {
 			return;
 		}
 		applySettings(outcome.publicState);
+		applyPrivacy(outcome.publicState);
 		const data = outcome.data;
 		if (!Array.isArray(data) && data?.scope) setActiveScope(data.scope);
 		const matches = Array.isArray(data) ? data : (data?.results ?? []);
@@ -246,6 +259,7 @@ function QuickSearch() {
 		if (boundWindowId !== null && publicState.windowId !== boundWindowId) {
 			return;
 		}
+		if (boundWindowId !== null) applyPrivacy(publicState);
 		requestRefresh();
 	}
 

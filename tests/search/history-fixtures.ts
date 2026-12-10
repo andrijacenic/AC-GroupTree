@@ -1,12 +1,16 @@
 import { createInitialState } from "@/core/persistence";
 import type { PublicState } from "@/shared/messages";
+import { emptyTree } from "../core/helpers";
 import {
 	mountSearch,
 	type SearchHarness,
 	tabSearchFixture,
 } from "../review/search-harness";
 
-export function historyPublicState(enabled: boolean): PublicState {
+export function historyPublicState(
+	enabled: boolean,
+	isPrivate = false,
+): PublicState {
 	const state = createInitialState();
 	state.settings = {
 		...state.settings,
@@ -15,6 +19,9 @@ export function historyPublicState(enabled: boolean): PublicState {
 			showSearchHistory: enabled,
 		},
 	};
+	if (isPrivate) {
+		state.windows.w1 = { ...emptyTree("w1", 1), isPrivate: true };
+	}
 	return {
 		state,
 		windowKey: "w1",
@@ -25,9 +32,10 @@ export function historyPublicState(enabled: boolean): PublicState {
 
 export async function mountHistorySearch(
 	enabled: boolean,
+	isPrivate = false,
 ): Promise<SearchHarness> {
 	const fixture = tabSearchFixture();
-	const publicState = historyPublicState(enabled);
+	const publicState = historyPublicState(enabled, isPrivate);
 	return mountSearch({
 		resultsFor: fixture.resultsFor,
 		requestSearch: (query) => ({
