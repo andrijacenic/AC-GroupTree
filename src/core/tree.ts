@@ -342,7 +342,7 @@ function assertDoesNotSplitPair(
 	let insertAt: number;
 	if (node.parentId === parentId) {
 		const oldIndex = indexOfNode(tree, nodeId);
-		const targetIndex = clampIndex(index, siblings.length - 1);
+		const targetIndex = clampIndex(index, siblings.length);
 		insertAt = oldIndex < targetIndex ? targetIndex - 1 : targetIndex;
 		list = siblings.filter((id) => id !== nodeId);
 	} else {

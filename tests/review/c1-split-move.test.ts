@@ -93,6 +93,25 @@ describe("split view moves", () => {
 		expect(splitViewOf(tree, "a")).toBe(7);
 		expect(validateTree(tree)).toEqual([]);
 	});
+
+	it("allows moving a tab after a trailing split pair", () => {
+		let tree = withTab(emptyTree(), { id: "a", tabId: 1 }).tree;
+		tree = withTab(tree, {
+			id: "b",
+			tabId: 2,
+			splitViewId: 7,
+		}).tree;
+		tree = withTab(tree, {
+			id: "c",
+			tabId: 3,
+			splitViewId: 7,
+		}).tree;
+
+		moveNode(tree, { nodeId: "a", targetId: "c", position: "after" });
+
+		expect(tree.root).toEqual(["b", "c", "a"]);
+		expect(validateTree(tree)).toEqual([]);
+	});
 });
 
 async function command(
