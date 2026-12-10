@@ -81,6 +81,7 @@ export interface ControllerOptions {
 
 const WINDOW_KEY = "acgrouptree.windowKey";
 const SEARCH_TAB_KEY = "acgrouptree.searchTab.v1";
+const SESSION_ID_KEY = "acgrouptree.sessionId.v1";
 const MOVED_TAB_TTL_MS = 2 * 60 * 1000;
 const MOVED_TAB_LIMIT = 100;
 const AUTO_BACKUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -238,6 +239,7 @@ export class ACGroupTreeController {
 	>();
 	private readonly explicitNewTabIds = new Set<number>();
 	private lastAutoBackupAt = 0;
+	private sessionId = "";
 
 	constructor(options: ControllerOptions) {
 		this.api = options.api;
@@ -263,6 +265,7 @@ export class ACGroupTreeController {
 	private async doInitialize(): Promise<void> {
 		this.registerListeners();
 		this.state = await this.loadState();
+		this.sessionId = await this.loadSessionId();
 		this.lastAutoBackupAt = await this.pruneAutoBackups();
 		await this.resolveSearchTab();
 		const windows = await this.api.windows.getAll({
@@ -384,6 +387,7 @@ export class ACGroupTreeController {
 		tree = this.applyNewTabOpenerHints(tree);
 		tree.windowId = windowId;
 		tree.isPrivate = window.incognito;
+		tree.sessionId = this.sessionId;
 		if (result.warnings.length > 0) {
 			console.warn("[AC-GroupTree] reconcile warnings", result.warnings);
 		}
@@ -1215,7 +1219,35 @@ export class ACGroupTreeController {
 			syncNativeCollapse: this.state.settings.behavior.syncNativeCollapse,
 			keepVirtualGroups: this.state.settings.behavior.keepVirtualGroups,
 			maxGroupDepth: this.state.settings.behavior.maxGroupDepth,
+			sessionId: this.sessionId,
 		};
+	}
+
+	private async loadSessionId(): Promise<string> {
+		try {
+			const stored = await this.api.storage.session.get({
+				[SESSION_ID_KEY]: null,
+			});
+			const existing = stored[SESSION_ID_KEY];
+			if (typeof existing === "string" && existing) return existing;
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] could not read the session identity",
+				error,
+			);
+		}
+		const generated = `sess-${crypto.randomUUID()}`;
+		try {
+			await this.api.storage.session.set({
+				[SESSION_ID_KEY]: generated,
+			});
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] could not store the session identity",
+				error,
+			);
+		}
+		return generated;
 	}
 
 	private async loadState(): Promise<AppState> {

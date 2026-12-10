@@ -33,6 +33,13 @@ export interface ReconcileOptions {
 	syncNativeCollapse: boolean;
 	keepVirtualGroups: boolean;
 	maxGroupDepth: number;
+	/**
+	 * Identity of the browser session currently running. When set, the numeric
+	 * tabId fallback only applies to trees stamped with the same identity, so
+	 * a tree restored from a previous session cannot claim an unrelated tab
+	 * that Firefox happened to give the same numeric id.
+	 */
+	sessionId?: string;
 }
 
 export const DEFAULT_RECONCILE_OPTIONS: ReconcileOptions = {
@@ -557,6 +564,7 @@ function fingerprintScore(node: TabNode, native: NativeTab): number {
 function matchTabsToNodes(
 	tree: WindowTree,
 	sortedTabs: NativeTab[],
+	allowNumericTabIds: boolean,
 ): {
 	nodeIdByNativeId: Map<number, NodeId>;
 	matchedNodeIds: Set<NodeId>;
@@ -582,11 +590,13 @@ function matchTabsToNodes(
 	for (const node of tabNodes) {
 		if (!nodeByTabId.has(node.tabId)) nodeByTabId.set(node.tabId, node);
 	}
-	for (const nativeTab of sortedTabs) {
-		if (nodeIdByNativeId.has(nativeTab.id)) continue;
-		const node = nodeByTabId.get(nativeTab.id);
-		if (node && !matchedNodeIds.has(node.id)) {
-			match(nativeTab.id, node);
+	if (allowNumericTabIds) {
+		for (const nativeTab of sortedTabs) {
+			if (nodeIdByNativeId.has(nativeTab.id)) continue;
+			const node = nodeByTabId.get(nativeTab.id);
+			if (node && !matchedNodeIds.has(node.id)) {
+				match(nativeTab.id, node);
+			}
 		}
 	}
 
@@ -627,8 +637,13 @@ export function reconcileTree(
 	const nativeGroupById = new Map(
 		snapshot.groups.map((group) => [group.id, group]),
 	);
+	const allowNumericTabIds =
+		options.sessionId === undefined || tree.sessionId === options.sessionId;
 	const { nodeIdByNativeId: tabNodeIdByNativeId, matchedNodeIds } =
-		matchTabsToNodes(next, sortedTabs);
+		matchTabsToNodes(next, sortedTabs, allowNumericTabIds);
+	if (options.sessionId !== undefined) {
+		next.sessionId = options.sessionId;
+	}
 
 	for (const node of Object.values(next.nodes)) {
 		if (!isTab(node)) continue;

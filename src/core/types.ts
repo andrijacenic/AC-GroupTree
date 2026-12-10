@@ -65,6 +65,7 @@ export interface WindowTree {
 	windowKey: WindowKey;
 	windowId: number;
 	isPrivate: boolean;
+	sessionId?: string;
 	root: NodeId[];
 	nodes: Record<NodeId, TreeNode>;
 	nativeGroupMap: Record<number, NodeId>;

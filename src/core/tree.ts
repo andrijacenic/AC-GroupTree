@@ -63,11 +63,13 @@ export function createWindowTree(
 	windowKey: string,
 	windowId = -1,
 	isPrivate = false,
+	sessionId?: string,
 ): WindowTree {
 	return {
 		windowKey,
 		windowId,
 		isPrivate,
+		sessionId,
 		root: [],
 		nodes: {},
 		nativeGroupMap: {},

@@ -164,6 +164,9 @@ function normalizeTree(windowKey: WindowKey, raw: unknown): WindowTree {
 		throw new PersistenceError("Private windows must not be persisted");
 	}
 	const tree = createWindowTree(windowKey, asNumber(raw.windowId, -1), false);
+	if (typeof raw.sessionId === "string" && raw.sessionId) {
+		tree.sessionId = raw.sessionId;
+	}
 	tree.root = asStringArray(raw.root);
 	tree.revision = asNumber(raw.revision, 0);
 	if (!isRecord(raw.nodes)) {
