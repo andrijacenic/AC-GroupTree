@@ -7,11 +7,13 @@ import {
 	deleteTag,
 	getEffectiveTagsForNode,
 	getTagSuggestions,
+	getUrlTagsForTree,
 	normalizeTag,
 	removeTag,
 	removeTagFromNode,
 	renameTag,
 } from "@/core/tags";
+import { createWindowTree } from "@/core/tree";
 import type { AppState } from "@/core/types";
 import { emptyTree, withGroup, withTab } from "./helpers";
 
@@ -163,5 +165,70 @@ describe("tag registry operations", () => {
 		const suggestions = getTagSuggestions(state, "wor");
 		expect(suggestions).toContain("workflow");
 		expect(collectTags(state)).toContain("workflow");
+	});
+});
+
+describe("private tag scoping", () => {
+	const NORMAL_URL = "https://normal.example.com/a";
+	const PRIVATE_URL = "https://private.example.com/a";
+
+	function privateAndNormalState(): AppState {
+		let normal = withTab(emptyTree("w1", 1), {
+			id: "t-normal",
+			tabId: 1,
+			title: "Normal",
+			url: NORMAL_URL,
+		}).tree;
+		const privateTree = withTab(createWindowTree("private-9", 9, true), {
+			id: "t-private",
+			tabId: 9,
+			title: "Private",
+			url: PRIVATE_URL,
+		}).tree;
+		const state = createInitialState();
+		state.windows = { w1: normal, "private-9": privateTree };
+		let next = addTagToNode(state, "w1", "t-normal", "alpha", "url");
+		next = addTagToNode(next, "private-9", "t-private", "alpha", "url");
+		return next;
+	}
+
+	it("scopes a private rename and leaves the public tag and registry alone", () => {
+		const state = privateAndNormalState();
+		const next = renameTag(state, "alpha", "private-name", "private-9");
+
+		expect(
+			getUrlTagsForTree(next, next.windows["private-9"], PRIVATE_URL),
+		).toEqual(["private-name"]);
+		expect(getUrlTagsForTree(next, next.windows.w1, NORMAL_URL)).toEqual([
+			"alpha",
+		]);
+		expect(next.tagRegistry.alpha).toBeDefined();
+		expect(next.tagRegistry["private-name"]).toBeUndefined();
+	});
+
+	it("scopes a private delete and keeps the public tag and registry", () => {
+		const state = privateAndNormalState();
+		const next = deleteTag(state, "alpha", "private-9");
+
+		expect(
+			getUrlTagsForTree(next, next.windows["private-9"], PRIVATE_URL),
+		).toEqual([]);
+		expect(getUrlTagsForTree(next, next.windows.w1, NORMAL_URL)).toEqual([
+			"alpha",
+		]);
+		expect(next.tagRegistry.alpha).toBeDefined();
+	});
+
+	it("keeps the global behavior for a public window scope", () => {
+		const state = privateAndNormalState();
+		const next = renameTag(state, "alpha", "beta", "w1");
+
+		expect(
+			getUrlTagsForTree(next, next.windows["private-9"], PRIVATE_URL),
+		).toEqual(["beta"]);
+		expect(getUrlTagsForTree(next, next.windows.w1, NORMAL_URL)).toEqual([
+			"beta",
+		]);
+		expect(next.tagRegistry.beta).toBeDefined();
 	});
 });

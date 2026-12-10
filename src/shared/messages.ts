@@ -162,10 +162,12 @@ export interface TagNodeArgs {
 export interface RenameTagArgs {
 	oldTag: string;
 	newTag: string;
+	windowKey?: WindowKey;
 }
 
 export interface DeleteTagArgs {
 	tag: string;
+	windowKey?: WindowKey;
 }
 
 export interface UpdateSettingsArgs {

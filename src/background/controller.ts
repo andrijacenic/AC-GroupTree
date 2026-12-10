@@ -564,9 +564,15 @@ export class ACGroupTreeController {
 					case "tag:remove":
 						return await this.commandRemoveTag(args);
 					case "tag:rename":
-						return await this.commandRenameTag(args);
+						return await this.commandRenameTag(
+							args,
+							senderWindowId,
+						);
 					case "tag:delete":
-						return await this.commandDeleteTag(args);
+						return await this.commandDeleteTag(
+							args,
+							senderWindowId,
+						);
 					case "settings:update":
 						return await this.commandUpdateSettings(args);
 					case "search":
@@ -1086,25 +1092,29 @@ export class ACGroupTreeController {
 
 	private async commandRenameTag(
 		args: Record<string, unknown>,
+		senderWindowId?: number,
 	): Promise<CommandResponse> {
 		const oldTag = requireString(args, "oldTag");
 		const newTag = requireString(args, "newTag");
-		this.state = renameTag(this.state, oldTag, newTag);
-		return this.finishStateMutation(
-			optionalString(args, "windowKey") ??
-				(await this.currentWindowKey()),
+		const windowKey = await this.resolveCommandWindowKey(
+			args,
+			senderWindowId,
 		);
+		this.state = renameTag(this.state, oldTag, newTag, windowKey);
+		return this.finishStateMutation(windowKey);
 	}
 
 	private async commandDeleteTag(
 		args: Record<string, unknown>,
+		senderWindowId?: number,
 	): Promise<CommandResponse> {
 		const tag = requireString(args, "tag");
-		this.state = deleteTag(this.state, tag);
-		return this.finishStateMutation(
-			optionalString(args, "windowKey") ??
-				(await this.currentWindowKey()),
+		const windowKey = await this.resolveCommandWindowKey(
+			args,
+			senderWindowId,
 		);
+		this.state = deleteTag(this.state, tag, windowKey);
+		return this.finishStateMutation(windowKey);
 	}
 
 	private async commandUpdateSettings(
@@ -1467,6 +1477,21 @@ export class ACGroupTreeController {
 		const key = await this.ensureWindowKey(window);
 		if (!this.state.windows[key]) await this.refreshWindow(window.id);
 		return key;
+	}
+
+	private async resolveCommandWindowKey(
+		args: Record<string, unknown>,
+		senderWindowId?: number,
+	): Promise<WindowKey> {
+		const requested = optionalString(args, "windowKey");
+		if (requested) return requested;
+		if (senderWindowId !== undefined) {
+			const window = await this.api.windows.get(senderWindowId);
+			const key = await this.ensureWindowKey(window);
+			if (!this.state.windows[key]) await this.refreshWindow(window.id);
+			return key;
+		}
+		return this.currentWindowKey();
 	}
 
 	private async resolvePublicState(windowId?: number): Promise<PublicState> {

@@ -2162,6 +2162,137 @@ describe("ACGroupTreeController", () => {
 		const data = search.data as SearchCommandResult;
 		expect(data.results).toEqual([]);
 	});
+
+	it("M-2: scopes a private tag rename to the private window", async () => {
+		const { api, controller } = await initializedFixture();
+		const normal = await publicState(controller);
+		const normalTab = Object.values(
+			normal.state.windows[normal.windowKey].nodes,
+		).find((node) => isTab(node));
+		if (!normalTab) throw new Error("missing normal tab");
+		const normalTagged = await command(controller, "tag:add", {
+			windowKey: normal.windowKey,
+			nodeId: normalTab.id,
+			tag: "alpha",
+		});
+		expect(normalTagged.ok).toBe(true);
+
+		api.addWindow({ id: 2, incognito: true });
+		api.addTab({
+			windowId: 2,
+			title: "Secret",
+			url: "https://secret.test",
+		});
+		await controller.refreshWindow(2, { broadcast: false });
+		const privateState = await publicStateFor(controller, 2);
+		const privateTree = privateState.state.windows[privateState.windowKey];
+		const privateTab = Object.values(privateTree.nodes).find((node) =>
+			isTab(node),
+		);
+		if (!privateTab) throw new Error("missing private tab");
+		const privateTagged = await command(controller, "tag:add", {
+			windowKey: privateState.windowKey,
+			nodeId: privateTab.id,
+			tag: "alpha",
+		});
+		expect(privateTagged.ok).toBe(true);
+
+		const response = await controller.handleCommand(
+			{
+				type: "acgrouptree:command",
+				command: "tag:rename",
+				args: { oldTag: "alpha", newTag: "private-name" },
+			},
+			{ windowId: 2 },
+		);
+		expect(response.ok).toBe(true);
+
+		const afterNormal = await publicState(controller);
+		const normalNode =
+			afterNormal.state.windows[afterNormal.windowKey].nodes[
+				normalTab.id
+			];
+		expect(normalNode?.kind === "tab" ? normalNode.tags : []).toEqual([
+			"alpha",
+		]);
+		const afterPrivate =
+			controller.getState().windows[privateState.windowKey];
+		const privateNode = afterPrivate.nodes[privateTab.id];
+		expect(privateNode?.kind === "tab" ? privateNode.tags : []).toEqual([
+			"private-name",
+		]);
+		expect(controller.getState().tagRegistry.alpha).toBeDefined();
+		expect(
+			controller.getState().tagRegistry["private-name"],
+		).toBeUndefined();
+
+		await controller.flush();
+		const raw = String(
+			(await api.storage.local.get("acgrouptree.state.v1"))[
+				"acgrouptree.state.v1"
+			],
+		);
+		expect(raw).not.toContain("private-name");
+	});
+
+	it("M-2: scopes a private tag delete to the private window", async () => {
+		const { api, controller } = await initializedFixture();
+		const normal = await publicState(controller);
+		const normalTab = Object.values(
+			normal.state.windows[normal.windowKey].nodes,
+		).find((node) => isTab(node));
+		if (!normalTab) throw new Error("missing normal tab");
+		const normalTagged = await command(controller, "tag:add", {
+			windowKey: normal.windowKey,
+			nodeId: normalTab.id,
+			tag: "alpha",
+		});
+		expect(normalTagged.ok).toBe(true);
+
+		api.addWindow({ id: 2, incognito: true });
+		api.addTab({
+			windowId: 2,
+			title: "Secret",
+			url: "https://secret.test",
+		});
+		await controller.refreshWindow(2, { broadcast: false });
+		const privateState = await publicStateFor(controller, 2);
+		const privateTree = privateState.state.windows[privateState.windowKey];
+		const privateTab = Object.values(privateTree.nodes).find((node) =>
+			isTab(node),
+		);
+		if (!privateTab) throw new Error("missing private tab");
+		const privateTagged = await command(controller, "tag:add", {
+			windowKey: privateState.windowKey,
+			nodeId: privateTab.id,
+			tag: "alpha",
+		});
+		expect(privateTagged.ok).toBe(true);
+
+		const response = await controller.handleCommand(
+			{
+				type: "acgrouptree:command",
+				command: "tag:delete",
+				args: { tag: "alpha" },
+			},
+			{ windowId: 2 },
+		);
+		expect(response.ok).toBe(true);
+
+		const afterNormal = await publicState(controller);
+		const normalNode =
+			afterNormal.state.windows[afterNormal.windowKey].nodes[
+				normalTab.id
+			];
+		expect(normalNode?.kind === "tab" ? normalNode.tags : []).toEqual([
+			"alpha",
+		]);
+		const afterPrivate =
+			controller.getState().windows[privateState.windowKey];
+		const privateNode = afterPrivate.nodes[privateTab.id];
+		expect(privateNode?.kind === "tab" ? privateNode.tags : []).toEqual([]);
+		expect(controller.getState().tagRegistry.alpha).toBeDefined();
+	});
 });
 
 const AUTO_BACKUP_INTERVAL_MS = 60 * 60 * 1000;
