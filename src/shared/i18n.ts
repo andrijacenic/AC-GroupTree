@@ -11,14 +11,14 @@ interface I18nApi {
 const bundle = messages as Record<string, MessageEntry>;
 
 function resolveBrowserI18n(): I18nApi | null {
-	const browser = (
-		globalThis as {
-			browser?: { i18n?: Partial<I18nApi> };
+	const globals = globalThis as {
+		browser?: { i18n?: Partial<I18nApi> };
+		chrome?: { i18n?: Partial<I18nApi> };
+	};
+	for (const candidate of [globals.browser?.i18n, globals.chrome?.i18n]) {
+		if (candidate && typeof candidate.getMessage === "function") {
+			return candidate as I18nApi;
 		}
-	).browser;
-	const i18n = browser?.i18n;
-	if (i18n && typeof i18n.getMessage === "function") {
-		return i18n as I18nApi;
 	}
 	return null;
 }

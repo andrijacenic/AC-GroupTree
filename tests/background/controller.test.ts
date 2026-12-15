@@ -1757,7 +1757,7 @@ describe("ACGroupTreeController", () => {
 		expect((await api.tabs.get(1)).groupId).toBe(-1);
 	});
 
-	it("flushes a pending persist on runtime suspend", async () => {
+	it("keeps a durably persisted command result across runtime suspend", async () => {
 		const { api, controller } = await initializedFixture();
 		const state = await publicState(controller);
 		const tree = state.state.windows[state.windowKey];
@@ -1772,7 +1772,7 @@ describe("ACGroupTreeController", () => {
 
 		const key = "acgrouptree.state.v1";
 		const before = await api.storage.local.get(key);
-		expect(String(before[key])).not.toContain("Suspended");
+		expect(String(before[key])).toContain("Suspended");
 
 		api.runtime.onSuspend.emit();
 		await vi.waitFor(async () => {

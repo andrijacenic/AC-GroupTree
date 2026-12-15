@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	clearNativeGroupBindings,
 	DEFAULT_RECONCILE_OPTIONS,
 	hydrateTreeFromNative,
 	reconcileTree,
@@ -608,5 +609,29 @@ describe("reconcileTree", () => {
 		});
 		expect(result.tree.nativeGroupMap[10]).toBe("root");
 		expect(result.tree.nativeGroupMap[11]).toBeUndefined();
+	});
+});
+
+describe("clearNativeGroupBindings", () => {
+	it("removes native group IDs and map entries without mutating the input", () => {
+		const created = withGroup(emptyTree(), {
+			id: "g1",
+			title: "Work",
+			nativeGroupId: 10,
+		});
+
+		const cleared = clearNativeGroupBindings(created.tree);
+
+		expect(cleared).not.toBe(created.tree);
+		expect(cleared.nodes.g1).toMatchObject({ nativeGroupId: null });
+		expect(cleared.nativeGroupMap).toEqual({});
+		expect(created.tree.nodes.g1).toMatchObject({ nativeGroupId: 10 });
+		expect(created.tree.nativeGroupMap[10]).toBe("g1");
+	});
+
+	it("returns the same tree when no native group bindings exist", () => {
+		const tree = withGroup(emptyTree(), { id: "g1", title: "Work" }).tree;
+
+		expect(clearNativeGroupBindings(tree)).toBe(tree);
 	});
 });

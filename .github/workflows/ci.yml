@@ -76,3 +76,32 @@ jobs:
                   name: e2e-newtab-result
                   path: artifacts/newtab-inheritance.json
                   if-no-files-found: ignore
+
+    e2e-chrome:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        needs: verify
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+            - run: npm ci
+            - uses: browser-actions/setup-chrome@v2
+              id: chrome
+              with:
+                  chrome-version: stable
+                  install-chromedriver: true
+                  install-dependencies: true
+            - run: npm run test:e2e:chrome
+              env:
+                  CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+                  CHROMEDRIVER: ${{ steps.chrome.outputs.chromedriver-path }}
+                  E2E_HEADLESS: "1"
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: chrome-e2e-result
+                  path: artifacts/chrome-e2e-result.json
+                  if-no-files-found: ignore

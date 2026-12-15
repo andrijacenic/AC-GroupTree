@@ -163,7 +163,10 @@ describe("data portability commands", () => {
 		expect(cleared.ok).toBe(true);
 
 		const local = await api.storage.local.get(null);
-		expect(local[STATE_KEY]).toBeUndefined();
+		const resetState = JSON.parse(String(local[STATE_KEY])) as {
+			windows: Record<string, unknown>;
+		};
+		expect(resetState.windows).toEqual({});
 		expect(local[AUTO_BACKUP_KEY]).toBeUndefined();
 		expect(local[RECOVERY_BACKUP_KEY]).toBeUndefined();
 		expect(local["acgrouptree.searchTab.v1"]).toBeUndefined();

@@ -1,6 +1,11 @@
 import { createSignal, onMount, Show } from "solid-js";
 import { render } from "solid-js/web";
-import { getBrowserApi, type BrowserCommand } from "@/browser/api";
+import {
+	getApiCapabilities,
+	getApiPanel,
+	getBrowserApi,
+	type BrowserCommand,
+} from "@/browser";
 import { normalizeSettings } from "@/core/settings";
 import { DEFAULT_SETTINGS, type Settings } from "@/core/types";
 import { clearSearchHistory } from "@/search/history";
@@ -31,6 +36,8 @@ type LoadState = "loading" | "ready" | "error";
 
 function OptionsApp() {
 	const api = getBrowserApi();
+	const capabilities = getApiCapabilities(api);
+	const panelControl = getApiPanel(api);
 	async function sendCommand(
 		command: string,
 		args: Record<string, unknown> = {},
@@ -51,6 +58,7 @@ function OptionsApp() {
 	const [importMode, setImportMode] = createSignal<DataImportMode>("merge");
 	const [backups, setBackups] = createSignal<DataBackupInfo[] | null>(null);
 	let importFileInput: HTMLInputElement | undefined;
+	let panelWindowId: number | null = null;
 
 	async function loadSettings(): Promise<void> {
 		setLoadState("loading");
@@ -59,6 +67,7 @@ function OptionsApp() {
 			const window = await api.windows.getLastFocused({
 				windowTypes: ["normal"],
 			});
+			panelWindowId = window.id;
 			const response = await sendCommand("state:get", {
 				windowId: window.id,
 			});
@@ -83,7 +92,7 @@ function OptionsApp() {
 			try {
 				setShortcuts(await api.commands.getAll());
 			} catch {
-				// Shortcut display is optional. Firefox still handles the commands.
+				// Shortcut display is optional. The browser still handles commands.
 			}
 		})();
 	});
@@ -330,7 +339,10 @@ function OptionsApp() {
 					<button
 						type="button"
 						class="secondary"
-						onClick={() => void api.sidebarAction?.open()}
+						disabled={!panelControl}
+						onClick={() =>
+							void panelControl?.open(panelWindowId ?? undefined)
+						}
 					>
 						{t("optionsOpenTabStrip")}
 					</button>
@@ -376,134 +388,182 @@ function OptionsApp() {
 			>
 				{(current) => (
 					<div class="sections">
-						<section class="card setup-card" id="setup">
-							<div class="setup-heading">
-								<div>
-									<h2>{t("optionsSetup")}</h2>
-									<p class="hint">{t("optionsSetupHint")}</p>
+						<Show when={!capabilities.userChrome}>
+							<section
+								class="card setup-card"
+								id="chromium-setup"
+							>
+								<div class="setup-heading">
+									<div>
+										<h2>{t("optionsChromiumSetup")}</h2>
+										<p class="hint">
+											{t("optionsChromiumSetupHint")}
+										</p>
+									</div>
 								</div>
-								<Show
-									when={!current().onboarding.setupComplete}
-								>
-									<span class="setup-badge">
-										<WarningIcon size={14} />
-										{t("sidebarSetupIncomplete")}
-									</span>
-								</Show>
-							</div>
-							<ol class="setup-steps">
-								<li>
-									<strong>
-										{t("optionsSetupStep1Strong")}
-									</strong>{" "}
-									{t("optionsSetupStep1Text")}
-								</li>
-								<li>
-									<strong>
-										{t("optionsSetupStep2Strong")}
-									</strong>{" "}
-									{t("optionsSetupStep2Text1")}{" "}
-									<code>about:support</code>
-									{t("optionsSetupStep2Text2")}{" "}
-									<strong>{t("optionsOpenFolder")}</strong>{" "}
-									{t("optionsSetupStep2Text3")}{" "}
-									<code>chrome/userChrome.css</code>{" "}
-									{t("optionsSetupStep2Text4")}
-									<div class="card-actions">
-										<button
-											type="button"
-											class="secondary"
-											onClick={() => void copyChromeCss()}
-										>
-											{t("optionsCopyChrome")}
-										</button>
-										<button
-											type="button"
-											class="secondary"
-											onClick={downloadChromeCss}
-										>
-											{t("optionsDownloadChrome")}
-										</button>
+								<ol class="setup-steps">
+									<li>
+										<strong>
+											{t("optionsChromiumStep1Strong")}
+										</strong>{" "}
+										{t("optionsChromiumStep1Text")}
+									</li>
+									<li>
+										<strong>
+											{t("optionsChromiumStep2Strong")}
+										</strong>{" "}
+										{t("optionsChromiumStep2Text")}
+									</li>
+									<li>
+										<strong>
+											{t("optionsChromiumStep3Strong")}
+										</strong>{" "}
+										{t("optionsChromiumStep3Text")}
+									</li>
+								</ol>
+							</section>
+						</Show>
+						<Show when={capabilities.userChrome}>
+							<section class="card setup-card" id="setup">
+								<div class="setup-heading">
+									<div>
+										<h2>{t("optionsSetup")}</h2>
+										<p class="hint">
+											{t("optionsSetupHint")}
+										</p>
 									</div>
-									<p class="hint">
-										{t("optionsSetupPref1")}{" "}
-										<code>
-											toolkit.legacyUserProfileCustomizations.stylesheets
-										</code>{" "}
-										{t("optionsSetupPref2")}{" "}
-										<code>user.js</code>
-										{t("optionsSetupPref3")}{" "}
-										<code>true</code>{" "}
-										{t("optionsSetupPref4")}{" "}
-										<code>about:config</code>
-										{t("optionsSetupPref5")}
-									</p>
-									<div class="card-actions">
-										<button
-											type="button"
-											class="secondary"
-											onClick={() =>
-												void copyPreference()
+									<Show
+										when={
+											!current().onboarding.setupComplete
+										}
+									>
+										<span class="setup-badge">
+											<WarningIcon size={14} />
+											{t("sidebarSetupIncomplete")}
+										</span>
+									</Show>
+								</div>
+								<ol class="setup-steps">
+									<li>
+										<strong>
+											{t("optionsSetupStep1Strong")}
+										</strong>{" "}
+										{t("optionsSetupStep1Text")}
+									</li>
+									<li>
+										<strong>
+											{t("optionsSetupStep2Strong")}
+										</strong>{" "}
+										{t("optionsSetupStep2Text1")}{" "}
+										<code>about:support</code>
+										{t("optionsSetupStep2Text2")}{" "}
+										<strong>
+											{t("optionsOpenFolder")}
+										</strong>{" "}
+										{t("optionsSetupStep2Text3")}{" "}
+										<code>chrome/userChrome.css</code>{" "}
+										{t("optionsSetupStep2Text4")}
+										<div class="card-actions">
+											<button
+												type="button"
+												class="secondary"
+												onClick={() =>
+													void copyChromeCss()
+												}
+											>
+												{t("optionsCopyChrome")}
+											</button>
+											<button
+												type="button"
+												class="secondary"
+												onClick={downloadChromeCss}
+											>
+												{t("optionsDownloadChrome")}
+											</button>
+										</div>
+										<p class="hint">
+											{t("optionsSetupPref1")}{" "}
+											<code>
+												toolkit.legacyUserProfileCustomizations.stylesheets
+											</code>{" "}
+											{t("optionsSetupPref2")}{" "}
+											<code>user.js</code>
+											{t("optionsSetupPref3")}{" "}
+											<code>true</code>{" "}
+											{t("optionsSetupPref4")}{" "}
+											<code>about:config</code>
+											{t("optionsSetupPref5")}
+										</p>
+										<div class="card-actions">
+											<button
+												type="button"
+												class="secondary"
+												onClick={() =>
+													void copyPreference()
+												}
+											>
+												{t("optionsCopyPref")}
+											</button>
+											<button
+												type="button"
+												class="secondary"
+												onClick={downloadPreference}
+											>
+												{t("optionsDownloadPref")}
+											</button>
+										</div>
+									</li>
+									<li>
+										<strong>
+											{t("optionsSetupStep3Strong")}
+										</strong>{" "}
+										{t("optionsSetupStep3Text1")}{" "}
+										<strong>
+											Open previous windows and tabs
+										</strong>
+										{t("optionsSetupStep3Text2")}
+									</li>
+									<li>
+										<strong>
+											{t("optionsSetupStep4Strong")}
+										</strong>{" "}
+										{t("optionsSetupStep4Text1")}{" "}
+										<strong>{t("optionsSave")}</strong>{" "}
+										{t("optionsSetupStep4Text2")}
+										<Toggle
+											label={t(
+												"optionsSetupCompleteToggle",
+											)}
+											checked={
+												current().onboarding
+													.setupComplete
 											}
-										>
-											{t("optionsCopyPref")}
-										</button>
-										<button
-											type="button"
-											class="secondary"
-											onClick={downloadPreference}
-										>
-											{t("optionsDownloadPref")}
-										</button>
-									</div>
-								</li>
-								<li>
-									<strong>
-										{t("optionsSetupStep3Strong")}
-									</strong>{" "}
-									{t("optionsSetupStep3Text1")}{" "}
-									<strong>
-										Open previous windows and tabs
-									</strong>
-									{t("optionsSetupStep3Text2")}
-								</li>
-								<li>
-									<strong>
-										{t("optionsSetupStep4Strong")}
-									</strong>{" "}
-									{t("optionsSetupStep4Text1")}{" "}
-									<strong>{t("optionsSave")}</strong>{" "}
-									{t("optionsSetupStep4Text2")}
-									<Toggle
-										label={t("optionsSetupCompleteToggle")}
-										checked={
-											current().onboarding.setupComplete
-										}
-										onChange={(value) =>
-											updateSection("onboarding", {
-												setupComplete: value,
-											})
-										}
-									/>
-								</li>
-							</ol>
-							<Show when={chromeCssStatus()}>
-								<p class="hint">{chromeCssStatus()}</p>
-							</Show>
-							<p class="hint">
-								{t("optionsFullInstructions")}{" "}
-								<a
-									href={SETUP_GUIDE_URL}
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									{t("optionsSetupGuide")}
-								</a>
-								{t("optionsSetupDevBefore")}{" "}
-								<code>npm run install:userchrome</code>{" "}
-								{t("optionsSetupDevAfter")}
-							</p>
-						</section>
+											onChange={(value) =>
+												updateSection("onboarding", {
+													setupComplete: value,
+												})
+											}
+										/>
+									</li>
+								</ol>
+								<Show when={chromeCssStatus()}>
+									<p class="hint">{chromeCssStatus()}</p>
+								</Show>
+								<p class="hint">
+									{t("optionsFullInstructions")}{" "}
+									<a
+										href={SETUP_GUIDE_URL}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										{t("optionsSetupGuide")}
+									</a>
+									{t("optionsSetupDevBefore")}{" "}
+									<code>npm run install:userchrome</code>{" "}
+									{t("optionsSetupDevAfter")}
+								</p>
+							</section>
+						</Show>
 
 						<section class="card">
 							<h2>{t("optionsAppearance")}</h2>
@@ -609,7 +669,11 @@ function OptionsApp() {
 									})
 								}
 							/>
-							<p class="hint">{t("optionsAppearanceHint")}</p>
+							<p class="hint">
+								{capabilities.userChrome
+									? t("optionsAppearanceHint")
+									: t("optionsAppearanceHintChromium")}
+							</p>
 							<Toggle
 								label={t("optionsShowFavicons")}
 								checked={current().appearance.showFavicons}
@@ -639,119 +703,144 @@ function OptionsApp() {
 							/>
 						</section>
 
-						<section class="card">
-							<h2>{t("optionsNativeTabs")}</h2>
-							<p class="hint">
-								{t("optionsNativeTabsHint1")}{" "}
-								<code>chrome/userChrome.css</code>
-								{t("optionsNativeTabsHint2")}
-							</p>
-							<Toggle
-								label={t("optionsHideNativeTabs")}
-								checked={current().appearance.hideNativeTabs}
-								onChange={(value) =>
-									updateSection("appearance", {
-										hideNativeTabs: value,
-									})
-								}
-							/>
-							<p class="hint">
-								{t("optionsNativeTabsHint3")}{" "}
-								<code>chrome/userChrome.css</code>
-								{t("optionsNativeTabsHint4")}
-							</p>
-							<div class="card-actions">
-								<button
-									type="button"
-									class="secondary"
-									onClick={() => void copyChromeCss()}
-								>
-									{t("optionsCopyChrome")}
-								</button>
-								<button
-									type="button"
-									class="secondary"
-									onClick={downloadChromeCss}
-								>
-									{t("optionsDownloadChrome")}
-								</button>
-							</div>
-							<Show when={chromeCssStatus()}>
-								<p class="hint">{chromeCssStatus()}</p>
-							</Show>
-							<details class="css-preview">
-								<summary>{t("optionsPreviewChrome")}</summary>
-								<pre>{selectedChromeCss(current())}</pre>
-							</details>
-						</section>
+						<Show when={capabilities.userChrome}>
+							<section class="card">
+								<h2>{t("optionsNativeTabs")}</h2>
+								<p class="hint">
+									{t("optionsNativeTabsHint1")}{" "}
+									<code>chrome/userChrome.css</code>
+									{t("optionsNativeTabsHint2")}
+								</p>
+								<Toggle
+									label={t("optionsHideNativeTabs")}
+									checked={
+										current().appearance.hideNativeTabs
+									}
+									onChange={(value) =>
+										updateSection("appearance", {
+											hideNativeTabs: value,
+										})
+									}
+								/>
+								<p class="hint">
+									{t("optionsNativeTabsHint3")}{" "}
+									<code>chrome/userChrome.css</code>
+									{t("optionsNativeTabsHint4")}
+								</p>
+								<div class="card-actions">
+									<button
+										type="button"
+										class="secondary"
+										onClick={() => void copyChromeCss()}
+									>
+										{t("optionsCopyChrome")}
+									</button>
+									<button
+										type="button"
+										class="secondary"
+										onClick={downloadChromeCss}
+									>
+										{t("optionsDownloadChrome")}
+									</button>
+								</div>
+								<Show when={chromeCssStatus()}>
+									<p class="hint">{chromeCssStatus()}</p>
+								</Show>
+								<details class="css-preview">
+									<summary>
+										{t("optionsPreviewChrome")}
+									</summary>
+									<pre>{selectedChromeCss(current())}</pre>
+								</details>
+							</section>
+						</Show>
 
-						<section class="card">
-							<h2>{t("optionsNativeGroups")}</h2>
-							<p class="hint">{t("optionsNativeGroupsHint")}</p>
-							<Toggle
-								label={t("optionsSyncGroups")}
-								checked={current().behavior.syncNativeGroups}
-								onChange={(value) =>
-									updateSection("behavior", {
-										syncNativeGroups: value,
-									})
-								}
-							/>
-							<Toggle
-								label={t("optionsSyncTitles")}
-								checked={current().behavior.syncNativeTitles}
-								onChange={(value) =>
-									updateSection("behavior", {
-										syncNativeTitles: value,
-									})
-								}
-							/>
-							<Toggle
-								label={t("optionsSyncCollapse")}
-								checked={current().behavior.syncNativeCollapse}
-								onChange={(value) =>
-									updateSection("behavior", {
-										syncNativeCollapse: value,
-									})
-								}
-							/>
-							<Toggle
-								label={t("optionsKeepVirtual")}
-								checked={current().behavior.keepVirtualGroups}
-								onChange={(value) =>
-									updateSection("behavior", {
-										keepVirtualGroups: value,
-									})
-								}
-							/>
-							<div class="grid">
-								<NumberField
-									label={t("optionsMaxDepth")}
-									value={current().behavior.maxGroupDepth}
-									min={2}
-									max={8}
+						<Show when={capabilities.nativeTabGroups}>
+							<section class="card">
+								<h2>{t("optionsNativeGroups")}</h2>
+								<p class="hint">
+									{capabilities.userChrome
+										? t("optionsNativeGroupsHint")
+										: t("optionsNativeGroupsHintChromium")}
+								</p>
+								<Toggle
+									label={
+										capabilities.userChrome
+											? t("optionsSyncGroups")
+											: t("optionsSyncGroupsChromium")
+									}
+									checked={
+										current().behavior.syncNativeGroups
+									}
 									onChange={(value) =>
 										updateSection("behavior", {
-											maxGroupDepth: value,
+											syncNativeGroups: value,
 										})
 									}
 								/>
-								<NumberField
-									label={t("optionsCloseThreshold")}
-									value={
-										current().behavior
-											.closeGroupConfirmThreshold
+								<Toggle
+									label={t("optionsSyncTitles")}
+									checked={
+										current().behavior.syncNativeTitles
 									}
-									min={1}
-									max={50}
 									onChange={(value) =>
 										updateSection("behavior", {
-											closeGroupConfirmThreshold: value,
+											syncNativeTitles: value,
 										})
 									}
 								/>
-							</div>
-						</section>
+								<Toggle
+									label={t("optionsSyncCollapse")}
+									checked={
+										current().behavior.syncNativeCollapse
+									}
+									onChange={(value) =>
+										updateSection("behavior", {
+											syncNativeCollapse: value,
+										})
+									}
+								/>
+								<Toggle
+									label={t("optionsKeepVirtual")}
+									checked={
+										current().behavior.keepVirtualGroups
+									}
+									onChange={(value) =>
+										updateSection("behavior", {
+											keepVirtualGroups: value,
+										})
+									}
+								/>
+								<div class="grid">
+									<NumberField
+										label={t("optionsMaxDepth")}
+										value={current().behavior.maxGroupDepth}
+										min={2}
+										max={8}
+										onChange={(value) =>
+											updateSection("behavior", {
+												maxGroupDepth: value,
+											})
+										}
+									/>
+									<NumberField
+										label={t("optionsCloseThreshold")}
+										value={
+											current().behavior
+												.closeGroupConfirmThreshold
+										}
+										min={1}
+										max={50}
+										onChange={(value) =>
+											updateSection("behavior", {
+												closeGroupConfirmThreshold:
+													value,
+											})
+										}
+									/>
+								</div>
+							</section>
+						</Show>
 
 						<section class="card">
 							<h2>{t("optionsTags")}</h2>
@@ -859,26 +948,35 @@ function OptionsApp() {
 							<p class="hint">
 								<strong>{t("optionsShortcutOpenLabel")}</strong>{" "}
 								<code>
-									{shortcutFor("_execute_sidebar_action")}
+									{shortcutFor(capabilities.panelCommand)}
 								</code>{" "}
 								{t("optionsShortcutOpenAfter")}
 							</p>
-							<div class="card-actions">
-								<button
-									type="button"
-									class="secondary"
-									onClick={() =>
-										void api.commands.openShortcutSettings?.()
-									}
-								>
-									{t("optionsChangeShortcuts")}
-								</button>
-							</div>
-							<p class="hint">
-								{t("optionsShortcutsHint1")}{" "}
-								<code>about:addons</code>{" "}
-								{t("optionsShortcutsHint2")}
-							</p>
+							<Show when={capabilities.shortcutSettingsPage}>
+								<div class="card-actions">
+									<button
+										type="button"
+										class="secondary"
+										onClick={() =>
+											void api.commands.openShortcutSettings?.()
+										}
+									>
+										{t("optionsChangeShortcuts")}
+									</button>
+								</div>
+							</Show>
+							<Show when={capabilities.userChrome}>
+								<p class="hint">
+									{t("optionsShortcutsHint1")}{" "}
+									<code>about:addons</code>{" "}
+									{t("optionsShortcutsHint2")}
+								</p>
+							</Show>
+							<Show when={!capabilities.userChrome}>
+								<p class="hint">
+									{t("optionsShortcutsHintChromium")}
+								</p>
+							</Show>
 						</section>
 
 						<section class="card">

@@ -1,16 +1,18 @@
 # Installation
 
-AC-GroupTree runs as a Firefox sidebar. With the optional userChrome setup it
-also replaces the native vertical tab strip while the sidebar is open. This guide
-covers the public setup, the demo profile, temporary and persistent installs,
-updates, and uninstall steps.
+AC-GroupTree runs in the Firefox sidebar or in the Chrome and Edge side panel.
+With the optional Firefox userChrome setup it also replaces the native vertical
+tab strip while the sidebar is open. This guide covers the public setup, the
+demo profile, temporary and persistent installs, updates, and uninstall steps.
 
 ## Requirements
 
-- Firefox 161 or later. Tested on Firefox 161 release and Firefox 162 Developer
-  Edition.
+- Firefox 161 or later for the Firefox build. Tested on Firefox 161 release and
+  Firefox 162 Developer Edition.
+- Chrome or Edge 116 or later for the Chromium build. Older Chromium versions
+  lack `sidePanel.open()`.
 - Node.js 22 LTS or later and npm 10 or later to build from source.
-- Firefox's vertical-tabs mode for the full tab-strip experience.
+- Firefox's vertical-tabs mode for the full Firefox tab-strip experience.
 
 The add-on uses the extension ID `acgrouptree@andrijacenic.github.io`. It is a new
 ID, so it installs separately from the old TabNest build.
@@ -54,6 +56,35 @@ FIREFOX_BIN=/path/to/firefox npm run start:tabstrip
 The extension is installed temporarily by `web-ext`, so it disappears when
 Firefox closes. The profile itself remains for the next run.
 
+### Chrome and Edge demo
+
+For a disposable Chrome or Edge development profile, run:
+
+```bash
+npm install
+npm run start:tabstrip:chrome
+```
+
+The script builds the Chrome demo bundle, creates or reuses
+`artifacts/chrome-tabstrip-profile`, and launches the browser with
+AC-GroupTree loaded. Chrome keeps its native tab strip; open the side panel
+from the toolbar button or with `Alt+Shift+T`. The demo workspace is reseeded
+on each launch.
+
+Environment variants:
+
+```bash
+CHROME_BIN=/path/to/chrome npm run start:tabstrip:chrome
+HEADLESS=1 npm run start:tabstrip:chrome
+```
+
+Some branded Chrome builds ignore command-line extension loading. If the
+extension does not appear, use Chromium or Chrome for Testing with `CHROME_BIN`,
+or enable Developer mode in the launched profile and load `dist/chrome` once.
+The launcher opens `chrome://extensions` automatically when it detects branded
+Chrome without a loaded extension. The profile keeps unpacked extensions for
+later runs.
+
 ## Development: temporary install
 
 Use this when you want AC-GroupTree in your normal Firefox profile. The add-on
@@ -68,7 +99,7 @@ must be loaded again after every Firefox restart.
 
 2. Open `about:debugging#/runtime/this-firefox`.
 
-3. Choose **Load Temporary Add-on** and select `dist/manifest.json`.
+3. Choose **Load Temporary Add-on** and select `dist/firefox/manifest.json`.
 
 4. Install the userChrome stylesheet:
 
@@ -78,9 +109,33 @@ must be loaded again after every Firefox restart.
 
 5. Restart Firefox.
 
-6. Open the sidebar from the toolbar button, with `Alt+Shift+T`, or from the
-   options page's **Open tab strip** button. Firefox's native sidebar headers
+6. Open the panel from the toolbar button, with `Alt+Shift+T`, or from the
+   options page's **Open panel** button. Firefox's native sidebar headers
    are hidden while AC-GroupTree is open.
+
+## Install in Chrome or Edge
+
+1. Build the Chromium target:
+
+    ```bash
+    npm ci
+    npm run build:chrome
+    ```
+
+2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge and
+   enable **Developer mode**.
+3. Choose **Load unpacked** and select the `dist/chrome` directory.
+4. Pin AC-GroupTree from the extensions toolbar menu.
+5. Click the toolbar button, press `Alt+Shift+T`, or use **Open panel** in
+   options. The side panel does not open automatically on install.
+6. Optional: open the extension details and enable **Allow in Incognito** to use
+   AC-GroupTree in private windows. Chromium does not allow extension pages in
+   incognito tabs, so quick search is disabled in private windows there.
+
+Chrome and Edge keep their native tab strip. AC-GroupTree runs alongside it in
+the side panel; the Firefox userChrome setup below is not needed.
+For a disposable demo profile, use `npm run start:tabstrip:chrome` as described
+above.
 
 You can also run a temporary development session with:
 
@@ -98,21 +153,24 @@ To produce a package without installing it:
 npm run package
 ```
 
-The package script writes `artifacts/ac-grouptree-<version>.zip`. Firefox's AddonManager
-flow below expects an `.xpi`, so copy and rename the package first:
+The package script writes
+`artifacts/ac-grouptree-firefox-<version>.zip` and
+`artifacts/ac-grouptree-chrome-<version>.zip`. Firefox's AddonManager flow
+below expects an `.xpi`, so copy and rename the Firefox package first:
 
 ```bash
 VERSION=$(node -p "require('./package.json').version")
-cp "artifacts/ac-grouptree-$VERSION.zip" "artifacts/ac-grouptree-$VERSION.xpi"
+cp "artifacts/ac-grouptree-firefox-$VERSION.zip" "artifacts/ac-grouptree-firefox-$VERSION.xpi"
 ```
 
-## Set up the full tab strip
+## Set up the full Firefox tab strip
 
 Extensions cannot hide browser chrome, so the full vertical-strip experience
 needs a one-time userChrome setup. The AC-GroupTree options page contains the
 same checklist, copy buttons, and downloadable snippets.
 
-1. Open the AC-GroupTree options page and find **Setup**.
+1. Open the AC-GroupTree options page and find **Setup**. This section appears
+   only in the Firefox build.
 2. Enable Firefox's vertical-tabs mode.
 3. Open `about:support`, click **Open Folder** next to Profile Folder, and create
    `chrome/userChrome.css` if it does not exist.
@@ -207,9 +265,10 @@ For Developer Edition or Nightly:
 1. Build the package and give it an `.xpi` name:
 
     ```bash
-    npm run package
+    npm run build:firefox
+    npm run package:firefox
     VERSION=$(node -p "require('./package.json').version")
-    cp "artifacts/ac-grouptree-$VERSION.zip" "artifacts/ac-grouptree-$VERSION.xpi"
+    cp "artifacts/ac-grouptree-firefox-$VERSION.zip" "artifacts/ac-grouptree-firefox-$VERSION.xpi"
     ```
 
 2. In `about:config`, set:
@@ -255,11 +314,12 @@ spike details are in
 For a temporary install:
 
 1. `npm run build`
-2. Reload the add-on from `about:debugging`.
+2. Reload the add-on from `about:debugging`, or reload the unpacked extension in
+   Chrome or Edge.
 
 For a persistent install:
 
-1. `npm run package` and copy the zip to an `.xpi` as shown above.
+1. `npm run package` and copy the Firefox zip to an `.xpi` as shown above.
 2. Install a build with a higher manifest version to update in place.
 3. If you remove the old add-on first, its extension storage may be cleared.
 4. Rerun `npm run install:userchrome` if the stylesheet changed.
@@ -276,15 +336,17 @@ reinstalling can clear it, so keep a backup if the data matters.
 
 ## Troubleshooting
 
-| Symptom                                         | Fix                                                                                                    |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| AC-GroupTree is missing in horizontal-tabs mode | Expected. The userChrome block hides the panel unless Firefox is in vertical-tabs mode.                |
-| Native vertical tabs are still visible          | Run `npm run install:userchrome`, confirm the preference is enabled, and restart Firefox.              |
-| The sidebar is blank                            | The temporary add-on was removed by a restart. Load `dist/manifest.json` again from `about:debugging`. |
-| The installer cannot find a profile             | Pass `--profile /path/to/profile`. Find the path in `about:profiles`.                                  |
-| Release Firefox rejects the persistent XPI      | Release Firefox requires a signed build. Use Developer Edition or Nightly, or use a temporary install. |
-| The demo workspace reset                        | Expected. The demo reseeds on every launch.                                                            |
-| Changes disappear after restart                 | Temporary add-ons are not persistent. Use a persistent install or reload the add-on.                   |
+| Symptom                                         | Fix                                                                                                            |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| AC-GroupTree is missing in horizontal-tabs mode | Expected. The userChrome block hides the panel unless Firefox is in vertical-tabs mode.                        |
+| Native vertical tabs are still visible          | Run `npm run install:userchrome`, confirm the preference is enabled, and restart Firefox.                      |
+| The sidebar is blank                            | The temporary add-on was removed by a restart. Load `dist/firefox/manifest.json` again from `about:debugging`. |
+| The side panel does not open                    | Use Chrome or Edge 116 or later, pin the extension, and open it from the toolbar or `Alt+Shift+T`.             |
+| Quick search fails in a private window          | Chromium does not allow extension pages in incognito tabs. Use quick search in a normal window.                |
+| The installer cannot find a profile             | Pass `--profile /path/to/profile`. Find the path in `about:profiles`.                                          |
+| Release Firefox rejects the persistent XPI      | Release Firefox requires a signed build. Use Developer Edition or Nightly, or use a temporary install.         |
+| The demo workspace reset                        | Expected. The demo reseeds on every launch.                                                                    |
+| Changes disappear after restart                 | Temporary add-ons are not persistent. Use a persistent install or reload the add-on.                           |
 
 ## Related documents
 

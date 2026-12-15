@@ -77,7 +77,8 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
                   TAG: ${{ steps.metadata.outputs.tag }}
-                  ZIP: ${{ steps.metadata.outputs.zip }}
+                  ZIP_FIREFOX: ${{ steps.metadata.outputs.zip_firefox }}
+                  ZIP_CHROME: ${{ steps.metadata.outputs.zip_chrome }}
                   SOURCE: ${{ steps.metadata.outputs.source }}
                   NOTES: ${{ steps.metadata.outputs.notes }}
                   CHECKSUMS: ${{ steps.metadata.outputs.checksums }}
@@ -101,14 +102,14 @@ jobs:
                       echo "::error::Release $TAG is already published; bump the version or edit it manually."
                       exit 1
                     fi
-                    gh release upload "$TAG" "$ZIP" "$SOURCE" "$CHECKSUMS" --clobber
+                    gh release upload "$TAG" "$ZIP_FIREFOX" "$ZIP_CHROME" "$SOURCE" "$CHECKSUMS" --clobber
                     gh release edit "$TAG" \
                       --title "AC-GroupTree $TAG" \
                       --notes-file "$NOTES" \
                       --draft="$DRAFT" \
                       --prerelease="$PRERELEASE"
                   else
-                    gh release create "$TAG" "$ZIP" "$SOURCE" "$CHECKSUMS" \
+                    gh release create "$TAG" "$ZIP_FIREFOX" "$ZIP_CHROME" "$SOURCE" "$CHECKSUMS" \
                       --target "$RELEASE_SHA" \
                       --title "AC-GroupTree $TAG" \
                       --notes-file "$NOTES" \

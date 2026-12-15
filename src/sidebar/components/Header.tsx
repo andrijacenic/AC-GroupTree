@@ -46,7 +46,12 @@ export default function Header(props: HeaderProps) {
 				>
 					<SearchIcon />
 				</button>
-				<Show when={!store.settings().onboarding.setupComplete}>
+				<Show
+					when={
+						!store.settings().onboarding.setupComplete &&
+						(store.capabilities?.userChrome ?? true)
+					}
+				>
 					<button
 						type="button"
 						class="tn-icon-button tn-setup-warning"
@@ -85,15 +90,25 @@ export default function Header(props: HeaderProps) {
 				>
 					<SettingsIcon />
 				</button>
-				<button
-					type="button"
-					class="tn-icon-button tn-sidebar-close"
-					aria-label={t("sidebarCloseSidebar")}
-					title={t("sidebarCloseSidebar")}
-					onClick={() => store.closeSidebar()}
-				>
-					<CloseIcon />
-				</button>
+				<Show when={store.capabilities?.panelClose !== false}>
+					<button
+						type="button"
+						class="tn-icon-button tn-sidebar-close"
+						aria-label={
+							store.capabilities?.panel === "side-panel"
+								? t("sidebarClosePanel")
+								: t("sidebarCloseSidebar")
+						}
+						title={
+							store.capabilities?.panel === "side-panel"
+								? t("sidebarClosePanel")
+								: t("sidebarCloseSidebar")
+						}
+						onClick={() => store.closeSidebar()}
+					>
+						<CloseIcon />
+					</button>
+				</Show>
 			</div>
 		</header>
 	);

@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const DIST = path.resolve("dist");
+const DISTS = ["firefox", "chrome"].map((target) =>
+	path.resolve("dist", target),
+);
 const FORBIDDEN = [
 	"acgrouptree.demo.seeded.v1",
 	"https://app.slack.com/client",
@@ -17,17 +19,20 @@ function listScripts(dir) {
 	});
 }
 
-if (!fs.existsSync(DIST)) {
-	console.error("dist/ is missing. Run the production build first.");
-	process.exit(1);
-}
-
 const leaks = [];
-for (const file of listScripts(DIST)) {
-	const source = fs.readFileSync(file, "utf8");
-	for (const marker of FORBIDDEN) {
-		if (source.includes(marker)) {
-			leaks.push({ file: path.relative(DIST, file), marker });
+for (const DIST of DISTS) {
+	if (!fs.existsSync(DIST)) {
+		console.error(
+			`${path.relative(process.cwd(), DIST)}/ is missing. Run the production build first.`,
+		);
+		process.exit(1);
+	}
+	for (const file of listScripts(DIST)) {
+		const source = fs.readFileSync(file, "utf8");
+		for (const marker of FORBIDDEN) {
+			if (source.includes(marker)) {
+				leaks.push({ file: path.relative(DIST, file), marker });
+			}
 		}
 	}
 }

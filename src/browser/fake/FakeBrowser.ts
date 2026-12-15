@@ -1,12 +1,17 @@
-import type {
-	BrowserApi,
-	BrowserCommand,
-	BrowserEvent,
-	BrowserMessageListener,
-	BrowserMessageSender,
-	BrowserTab,
-	BrowserTabGroup,
-	BrowserWindow,
+import {
+	CHROMIUM_CAPABILITIES,
+	type BrowserApi,
+	type BrowserCapabilities,
+	type BrowserIdentityAdapter,
+	type BrowserCommand,
+	type BrowserEvent,
+	type BrowserMessageListener,
+	type BrowserMessageSender,
+	type BrowserPanelControl,
+	type BrowserTab,
+	type BrowserTabGroup,
+	type BrowserWindow,
+	type BrowserTarget,
 } from "../api";
 
 type Listener = (...args: never[]) => unknown;
@@ -123,7 +128,19 @@ function createStorageArea(values: Map<string, unknown>) {
 	};
 }
 
+export type FakeBrowserProfile = "firefox" | "chromium";
+
+export interface FakeBrowserOptions {
+	profile?: FakeBrowserProfile;
+	identity?: BrowserIdentityAdapter;
+}
+
 export class FakeBrowser implements BrowserApi {
+	readonly profile: FakeBrowserProfile;
+	readonly target: BrowserTarget;
+	readonly capabilities: BrowserCapabilities;
+	readonly panel: BrowserPanelControl;
+	readonly identity?: BrowserIdentityAdapter;
 	private readonly windowsById = new Map<number, BrowserWindow>();
 	private readonly tabsById = new Map<number, BrowserTab>();
 	private readonly groupsById = new Map<number, BrowserTabGroup>();
@@ -135,6 +152,47 @@ export class FakeBrowser implements BrowserApi {
 	private nextTabId = 1;
 	private nextGroupId = 1;
 	private nextWindowId = 1;
+
+	constructor(options: FakeBrowserOptions = {}) {
+		this.profile = options.profile ?? "firefox";
+		const chromium = this.profile === "chromium";
+		this.target = chromium ? "chromium" : "firefox";
+		this.capabilities = chromium
+			? { ...CHROMIUM_CAPABILITIES }
+			: {
+					target: "firefox",
+					nativeTabGroups: true,
+					panel: "sidebar",
+					panelCommand: "_execute_sidebar_action",
+					panelClose: true,
+					userChrome: true,
+					containers: true,
+					persistentTabIdentity: true,
+					serviceWorkerBackground: false,
+					shortcutSettingsPage: true,
+					incognitoSearchTab: true,
+				};
+		this.identity = options.identity;
+		const panel = (this.panel = {
+			kind: chromium ? "side-panel" : "sidebar",
+			commandName: chromium ? "open-panel" : "_execute_sidebar_action",
+			open: async (windowId?: number): Promise<void> => {
+				const targetWindow =
+					windowId ?? (await this.windows.getLastFocused()).id;
+				this.panelOpen = true;
+				this.panelWindowId = targetWindow;
+			},
+			close: async (windowId?: number): Promise<void> => {
+				this.panelOpen = false;
+				this.panelWindowId = windowId ?? null;
+			},
+		});
+		if (chromium) {
+			this.panel.configureAction = async (): Promise<void> => {
+				this.panelConfigured = true;
+			};
+		}
+	}
 
 	readonly windows = {
 		getAll: async (options?: {
@@ -571,6 +629,11 @@ export class FakeBrowser implements BrowserApi {
 			}
 
 			if (responded || pendingAsync) return response;
+			if (this.profile === "chromium") {
+				throw new Error(
+					"The message port closed before a response was received.",
+				);
+			}
 			return undefined;
 		},
 		onMessage: {
@@ -583,7 +646,13 @@ export class FakeBrowser implements BrowserApi {
 			hasListener: (listener: BrowserMessageListener): boolean =>
 				this.messageListeners.has(listener),
 		},
-		getURL: (path: string): string => `moz-extension://fake/${path}`,
+		notify: async (message: unknown): Promise<void> => {
+			this.sentMessages.push(message);
+		},
+		getURL: (path: string): string =>
+			this.profile === "chromium"
+				? `chrome-extension://fake/${path}`
+				: `moz-extension://fake/${path}`,
 		openOptionsPage: async (): Promise<void> => {
 			this.optionsPageOpened = true;
 		},
@@ -608,18 +677,32 @@ export class FakeBrowser implements BrowserApi {
 	};
 
 	readonly commands = {
-		getAll: async (): Promise<BrowserCommand[]> => [
-			{
-				name: "_execute_sidebar_action",
-				description: "Open the AC-GroupTree tab strip",
-				shortcut: "Alt+Shift+T",
-			},
-			{
-				name: "search-tabs",
-				description: "Search open tabs across windows",
-				shortcut: "Ctrl+Alt+F",
-			},
-		],
+		getAll: async (): Promise<BrowserCommand[]> =>
+			this.profile === "chromium"
+				? [
+						{
+							name: "open-panel",
+							description: "Open the AC-GroupTree panel",
+							shortcut: "Alt+Shift+T",
+						},
+						{
+							name: "search-tabs",
+							description: "Search open tabs across windows",
+							shortcut: "Ctrl+Shift+F",
+						},
+					]
+				: [
+						{
+							name: "_execute_sidebar_action",
+							description: "Open the AC-GroupTree panel",
+							shortcut: "Alt+Shift+T",
+						},
+						{
+							name: "search-tabs",
+							description: "Search open tabs across windows",
+							shortcut: "Ctrl+Alt+F",
+						},
+					],
 		openShortcutSettings: async (): Promise<void> => {
 			this.shortcutSettingsOpened = true;
 		},
@@ -629,6 +712,9 @@ export class FakeBrowser implements BrowserApi {
 	optionsPageOpened = false;
 	sidebarOpen = false;
 	shortcutSettingsOpened = false;
+	panelOpen = false;
+	panelWindowId: number | null = null;
+	panelConfigured = false;
 
 	addWindow(
 		overrides: Partial<
@@ -637,6 +723,11 @@ export class FakeBrowser implements BrowserApi {
 	): BrowserWindow {
 		const id = overrides.id ?? this.nextWindowId;
 		this.nextWindowId = Math.max(this.nextWindowId, id + 1);
+		if (overrides.focused) {
+			for (const other of this.windowsById.values()) {
+				other.focused = false;
+			}
+		}
 		const window: BrowserWindow = {
 			id,
 			focused: overrides.focused ?? this.windowsById.size === 0,

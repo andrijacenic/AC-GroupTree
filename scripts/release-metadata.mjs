@@ -70,13 +70,15 @@ function changesSection() {
 function main() {
 	const pkg = readJson("package.json");
 	const lock = readJson("package-lock.json");
-	const manifest = readJson("public/manifest.json");
-	const distManifest = readJson("dist/manifest.json");
+	const manifest = readJson("manifests/base.json");
+	const firefoxManifest = readJson("dist/firefox/manifest.json");
+	const chromeManifest = readJson("dist/chrome/manifest.json");
 	const version = pkg.version;
 	const versions = {
 		"package-lock.json": lock.packages?.[""]?.version,
-		"public/manifest.json": manifest.version,
-		"dist/manifest.json": distManifest.version,
+		"manifests/base.json": manifest.version,
+		"dist/firefox/manifest.json": firefoxManifest.version,
+		"dist/chrome/manifest.json": chromeManifest.version,
 	};
 
 	for (const [file, value] of Object.entries(versions)) {
@@ -89,9 +91,14 @@ function main() {
 
 	const assets = [
 		{
-			name: `ac-grouptree-${version}.zip`,
-			path: path.join(ARTIFACTS, `ac-grouptree-${version}.zip`),
-			description: "unsigned package for AMO submission",
+			name: `ac-grouptree-firefox-${version}.zip`,
+			path: path.join(ARTIFACTS, `ac-grouptree-firefox-${version}.zip`),
+			description: "unsigned Firefox package for AMO submission",
+		},
+		{
+			name: `ac-grouptree-chrome-${version}.zip`,
+			path: path.join(ARTIFACTS, `ac-grouptree-chrome-${version}.zip`),
+			description: "unsigned Chromium package for Chrome and Edge",
 		},
 		{
 			name: `ac-grouptree-${version}-source.zip`,
@@ -143,7 +150,7 @@ function main() {
 	const notes = [
 		`# AC-GroupTree ${tag}`,
 		"",
-		"Recursive tab groups, tags, and search for Firefox's vertical tab strip.",
+		"Recursive tab groups, tags, and search for Firefox, Chrome, and Edge.",
 		"",
 		"## Release assets",
 		"",
@@ -162,8 +169,11 @@ function main() {
 		changesSection(),
 		"## Install",
 		"",
-		"These are unsigned artifacts prepared for AMO submission. Install from",
-		"addons.mozilla.org once the listed build is available.",
+		"Firefox: load `dist/firefox` temporarily from `about:debugging` or install",
+		"the signed AMO package once available.",
+		"Chrome and Edge: load the unpacked `dist/chrome` build from the browser's",
+		"extensions page. These packages are unsigned and intended for development",
+		"and review unless a store listing is available.",
 		"",
 	].join("\n");
 	const notesPath = path.join(ARTIFACTS, "release-notes.md");
@@ -175,8 +185,9 @@ function main() {
 			[
 				`version=${version}`,
 				`tag=${tag}`,
-				`zip=${assets[0].path}`,
-				`source=${assets[1].path}`,
+				`zip_firefox=${assets[0].path}`,
+				`zip_chrome=${assets[1].path}`,
+				`source=${assets[2].path}`,
 				`notes=${notesPath}`,
 				`checksums=${checksumsPath}`,
 				`run_url=${runUrl ?? ""}`,

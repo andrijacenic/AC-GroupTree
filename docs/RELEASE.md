@@ -9,6 +9,7 @@ addons.mozilla.org (AMO) is pending review.
 - **First public version:** `1.0.0`
 - **License:** GNU GPL v3.0 only (`GPL-3.0-only`)
 - **Minimum Firefox:** 161
+- **Minimum Chrome and Edge:** 116
 - **Homepage:** <https://github.com/andrijacenic/AC-GroupTree>
 - **Support:** <https://github.com/andrijacenic/AC-GroupTree/issues>
 - **Privacy policy:** <https://github.com/andrijacenic/AC-GroupTree/blob/main/docs/PRIVACY.md>
@@ -29,7 +30,7 @@ The workflow:
 - runs `npm run verify`, `npm run lint`, `npm run package`, and
   `npm run package:source`;
 - creates a `v<version>` tag and a draft GitHub release by default;
-- uploads the extension zip, source archive, and `SHA256SUMS.txt`;
+- uploads the Firefox zip, Chromium zip, source archive, and `SHA256SUMS.txt`;
 - writes release notes with checksums, the commit link, and the workflow run
   link;
 - updates an existing draft release when rerun, but refuses to overwrite a
@@ -45,13 +46,14 @@ Run it only after CI is green on `main`.
 
 **Summary**
 
-Recursive tab groups, tags, and search for Firefox's vertical tab strip.
+Recursive tab groups, tags, and search for Firefox, Chrome, and Edge.
 
 **Description**
 
-AC-GroupTree turns Firefox's vertical tab strip into a repository-style tree.
-Groups can contain tabs and other groups, branches collapse recursively, and
-top-level groups sync with real Firefox tab groups.
+AC-GroupTree is a repository-style tab tree. In Firefox it can replace the
+vertical tab strip; in Chrome and Edge it runs in the side panel alongside the
+native tab strip. Groups can contain tabs and other groups, branches collapse
+recursively, and top-level groups sync with real browser tab groups.
 
 Tag groups once and descendants inherit the tag for search. Tab and URL tags are
 available for exceptions. Quick search covers every open tab across windows and
@@ -75,9 +77,11 @@ memory only.
 ## Reviewer notes
 
 - `tabs`: renders titles, URLs, pinned/mute/discarded state and controls tabs.
-- `tabGroups`: projects top-level tree groups into native Firefox tab groups.
+- `tabGroups`: projects top-level tree groups into native browser tab groups.
 - `storage`: persists the tree, tags, and settings locally.
-- `sessions`: stores one window identifier so a tree can recover after restart.
+- `sessions` (Firefox): stores one window identifier so a tree can recover after
+  restart.
+- `sidePanel` (Chrome and Edge): opens and closes the browser side panel.
 - The extension uses WebExtension APIs only and has no privileged browser chrome
   code.
 - The extension does not make network requests or execute remote code.
@@ -121,7 +125,7 @@ After the AMO listing exists, a listed-channel signing command is:
 ```bash
 WEB_EXT_API_KEY=... WEB_EXT_API_SECRET=... \
   npx web-ext sign \
-  --source-dir dist \
+  --source-dir dist/firefox \
   --artifacts-dir artifacts \
   --channel listed
 ```

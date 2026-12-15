@@ -3,10 +3,10 @@
 		"message": "AC-GroupTree"
 	},
 	"appDescription": {
-		"message": "AC-GroupTree: recursive tab groups, tags, and search for Firefox."
+		"message": "AC-GroupTree: recursive tab groups, tags, and search for Firefox, Chrome, and Edge."
 	},
 	"commandOpenStrip": {
-		"message": "Open the AC-GroupTree tab strip"
+		"message": "Open the AC-GroupTree panel"
 	},
 	"commandSearchTabs": {
 		"message": "Search open tabs across windows"
@@ -88,6 +88,9 @@
 	},
 	"sidebarCloseSidebar": {
 		"message": "Close sidebar"
+	},
+	"sidebarClosePanel": {
+		"message": "Close side panel"
 	},
 	"sidebarTabTree": {
 		"message": "Tab tree"
@@ -366,13 +369,13 @@
 		"message": "AC-GroupTree returned an unexpected response."
 	},
 	"errorNoBrowser": {
-		"message": "AC-GroupTree must run inside Firefox as an extension. The browser API is unavailable."
+		"message": "AC-GroupTree must run inside a supported browser as an extension. The browser API is unavailable."
 	},
 	"errorBackgroundUnreachable": {
 		"message": "AC-GroupTree could not reach the background page."
 	},
 	"errorCloseSidebar": {
-		"message": "AC-GroupTree cannot close the Firefox sidebar here."
+		"message": "AC-GroupTree cannot close the sidebar or side panel in this browser."
 	},
 	"searchScope": {
 		"message": "Search scope"
@@ -444,10 +447,10 @@
 		"message": "Search response came from a different window."
 	},
 	"optionsPageSubtitle": {
-		"message": "Firefox tab tree settings for this profile."
+		"message": "AC-GroupTree settings for this browser profile."
 	},
 	"optionsOpenTabStrip": {
-		"message": "Open tab strip"
+		"message": "Open panel"
 	},
 	"optionsResetDefaults": {
 		"message": "Reset defaults"
@@ -517,6 +520,30 @@
 	},
 	"optionsSetup": {
 		"message": "Setup"
+	},
+	"optionsChromiumSetup": {
+		"message": "Quick start"
+	},
+	"optionsChromiumSetupHint": {
+		"message": "AC-GroupTree runs in the Chrome and Edge side panel alongside the native tab strip. These steps get it ready for daily use."
+	},
+	"optionsChromiumStep1Strong": {
+		"message": "Open the side panel."
+	},
+	"optionsChromiumStep1Text": {
+		"message": "Click the AC-GroupTree toolbar button or press Alt+Shift+T. Pin the extension from the browser toolbar menu for quick access."
+	},
+	"optionsChromiumStep2Strong": {
+		"message": "Allow private windows (optional)."
+	},
+	"optionsChromiumStep2Text": {
+		"message": "Open the extension details and enable Allow in Incognito if you want AC-GroupTree in private windows. Private trees stay in memory only."
+	},
+	"optionsChromiumStep3Strong": {
+		"message": "Use native browser groups."
+	},
+	"optionsChromiumStep3Text": {
+		"message": "Top-level groups sync with browser tab groups. Nested groups, tags, and search stay inside the side panel."
 	},
 	"optionsSetupHint": {
 		"message": "One-time Firefox setup unlocks the full vertical tab-strip experience. Extensions cannot apply these settings for you."
@@ -612,7 +639,7 @@
 		"message": "Visual mode"
 	},
 	"optionsModeNova": {
-		"message": "Firefox Nova"
+		"message": "Nova"
 	},
 	"optionsModeClassic": {
 		"message": "Classic"
@@ -624,7 +651,7 @@
 		"message": "Theme"
 	},
 	"optionsThemeAuto": {
-		"message": "Follow Firefox"
+		"message": "Follow system"
 	},
 	"optionsThemeLight": {
 		"message": "Light"
@@ -662,6 +689,9 @@
 	"optionsAppearanceHint": {
 		"message": "AC-GroupTree is built for Firefox's native vertical-tabs mode. Enable vertical tabs in Firefox. While the panel is open it replaces the native vertical strip and opens at 200px. Drag the sidebar splitter to resize it. With horizontal tabs the panel is hidden. Apply the userChrome block from the Setup section, then restart Firefox."
 	},
+	"optionsAppearanceHintChromium": {
+		"message": "AC-GroupTree runs in the browser side panel and works alongside the native tab strip. Drag tabs onto groups to nest them, resize the panel from its edge, and choose the density and label style below."
+	},
 	"optionsShowFavicons": {
 		"message": "Show favicons"
 	},
@@ -698,8 +728,14 @@
 	"optionsNativeGroupsHint": {
 		"message": "Top-level AC-GroupTree groups are projected to Firefox native groups. Nested groups stay inside the AC-GroupTree sidebar."
 	},
+	"optionsNativeGroupsHintChromium": {
+		"message": "Top-level AC-GroupTree groups are projected to browser tab groups. Nested groups stay inside the AC-GroupTree side panel."
+	},
 	"optionsSyncGroups": {
 		"message": "Sync AC-GroupTree groups with native Firefox groups"
+	},
+	"optionsSyncGroupsChromium": {
+		"message": "Sync AC-GroupTree groups with native browser groups"
 	},
 	"optionsSyncTitles": {
 		"message": "Sync native group titles"
@@ -765,7 +801,7 @@
 		"message": "opens a focused quick search tab for every open tab. Type to filter, use the arrow keys, press Enter to switch, or Esc to close."
 	},
 	"optionsShortcutOpenLabel": {
-		"message": "Open tab strip:"
+		"message": "Open panel:"
 	},
 	"optionsShortcutOpenAfter": {
 		"message": "toggles the panel."
@@ -778,6 +814,9 @@
 	},
 	"optionsShortcutsHint2": {
 		"message": "shortcut settings, where you can assign a different key."
+	},
+	"optionsShortcutsHintChromium": {
+		"message": "The browser manages extension shortcuts on its extensions shortcuts page. Use the button to open it and assign a different key."
 	},
 	"optionsData": {
 		"message": "Data"

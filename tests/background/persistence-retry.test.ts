@@ -81,17 +81,15 @@ describe("state persistence retry", () => {
 			);
 			if (!tab) throw new Error("missing tab");
 
-			expect(
-				(
-					await controller.handleCommand({
-						type: "acgrouptree:command",
-						command: "tag:add",
-						args: { windowKey, nodeId: tab.id, tag: "urgent" },
-					})
-				).ok,
-			).toBe(true);
-
-			await expect(controller.flush()).rejects.toThrow("quota exceeded");
+			const tagged = await controller.handleCommand({
+				type: "acgrouptree:command",
+				command: "tag:add",
+				args: { windowKey, nodeId: tab.id, tag: "urgent" },
+			});
+			expect(tagged).toMatchObject({
+				ok: false,
+				error: "quota exceeded",
+			});
 
 			await vi.waitFor(async () => {
 				const stored = await api.storage.local.get(STATE_KEY);
@@ -137,15 +135,15 @@ describe("state persistence retry", () => {
 			);
 			if (!tab) throw new Error("missing tab");
 
-			expect(
-				(
-					await controller.handleCommand({
-						type: "acgrouptree:command",
-						command: "tag:add",
-						args: { windowKey, nodeId: tab.id, tag: "urgent" },
-					})
-				).ok,
-			).toBe(true);
+			const tagged = await controller.handleCommand({
+				type: "acgrouptree:command",
+				command: "tag:add",
+				args: { windowKey, nodeId: tab.id, tag: "urgent" },
+			});
+			expect(tagged).toMatchObject({
+				ok: false,
+				error: "quota exceeded",
+			});
 
 			await expect(controller.flush()).rejects.toThrow("quota exceeded");
 

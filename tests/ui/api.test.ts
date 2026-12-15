@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CHROMIUM_CAPABILITIES } from "@/browser/api";
 import { DEFAULT_SETTINGS } from "@/core/types";
 import { createWindowTree } from "@/core/tree";
 import type { PublicState } from "@/shared/messages";
@@ -24,6 +25,8 @@ class FakeBrowser implements SidebarBrowser {
 	listeners = new Set<(message: unknown) => void>();
 	response: unknown = { ok: true, publicState };
 	failWith: Error | null = null;
+	panel?: SidebarBrowser["panel"];
+	capabilities?: SidebarBrowser["capabilities"];
 
 	runtime = {
 		sendMessage: async (message: unknown): Promise<unknown> => {
@@ -103,7 +106,7 @@ describe("sidebar api client", () => {
 		const outcome = await api.send("state:get");
 		expect(outcome.ok).toBe(false);
 		if (!outcome.ok) {
-			expect(outcome.error).toMatch(/must run inside Firefox/i);
+			expect(outcome.error).toMatch(/supported browser/i);
 		}
 	});
 
@@ -148,5 +151,24 @@ describe("sidebar api client", () => {
 		expect(isPublicState(publicState)).toBe(true);
 		expect(isPublicState(null)).toBe(false);
 		expect(isPublicState({ windowKey: "w1" })).toBe(false);
+	});
+
+	it("closes the normalized side panel on Chromium", async () => {
+		const closed: Array<number | undefined> = [];
+		const fake = new FakeBrowser();
+		fake.panel = {
+			kind: "side-panel",
+			open: async () => undefined,
+			close: async (windowId?: number) => {
+				closed.push(windowId);
+			},
+		};
+		fake.capabilities = CHROMIUM_CAPABILITIES;
+		const api = createApi(fake);
+
+		await api.closeSidebar(7);
+
+		expect(api.capabilities.panel).toBe("side-panel");
+		expect(closed).toEqual([7]);
 	});
 });

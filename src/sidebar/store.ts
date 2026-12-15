@@ -837,7 +837,7 @@ export function createSidebarStore(api: SidebarApi) {
 	}
 
 	function closeSidebar(): void {
-		void api.closeSidebar().catch((error) => {
+		void api.closeSidebar(boundWindowId ?? undefined).catch((error) => {
 			setError(error instanceof Error ? error.message : String(error));
 		});
 	}
@@ -1012,6 +1012,7 @@ export function createSidebarStore(api: SidebarApi) {
 
 	return {
 		api,
+		capabilities: api.capabilities,
 		publicState,
 		loading,
 		error,

@@ -70,10 +70,10 @@ export function packageExtension() {
 		stdio: "inherit",
 		env: process.env,
 	});
-	const zipPath = path.join(ARTIFACTS, `ac-grouptree-${VERSION}.zip`);
+	const zipPath = path.join(ARTIFACTS, `ac-grouptree-firefox-${VERSION}.zip`);
 	assert(
 		fs.existsSync(zipPath),
-		`web-ext did not produce ac-grouptree-${VERSION}.zip`,
+		`web-ext did not produce ac-grouptree-firefox-${VERSION}.zip`,
 	);
 	fs.copyFileSync(zipPath, XPI);
 }

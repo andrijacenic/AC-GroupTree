@@ -28,29 +28,41 @@ function sha256(file) {
 }
 
 try {
-	const hashes = [];
-	for (let attempt = 1; attempt <= 2; attempt += 1) {
-		const outputDir = fs.mkdtempSync(
-			path.join(os.tmpdir(), `acgrouptree-repro-${attempt}-`),
-		);
-		tempDirs.push(outputDir);
-		run(npm, ["run", "build"]);
-		const archive = path.join(outputDir, "package.zip");
-		run(process.execPath, ["scripts/package-extension.mjs", archive]);
-		const digest = sha256(archive);
-		hashes.push(digest);
-		console.log(`package-repro-check: build ${attempt} sha256 ${digest}`);
-		if (attempt === 1) {
-			await new Promise((resolve) => setTimeout(resolve, 1100));
+	for (const target of ["firefox", "chrome"]) {
+		const hashes = [];
+		for (let attempt = 1; attempt <= 2; attempt += 1) {
+			const outputDir = fs.mkdtempSync(
+				path.join(
+					os.tmpdir(),
+					`acgrouptree-${target}-repro-${attempt}-`,
+				),
+			);
+			tempDirs.push(outputDir);
+			run(npm, ["run", `build:${target}`]);
+			const archive = path.join(outputDir, "package.zip");
+			run(process.execPath, [
+				"scripts/package-extension.mjs",
+				"--target",
+				target,
+				archive,
+			]);
+			const digest = sha256(archive);
+			hashes.push(digest);
+			console.log(
+				`package-repro-check: ${target} build ${attempt} sha256 ${digest}`,
+			);
+			if (attempt === 1) {
+				await new Promise((resolve) => setTimeout(resolve, 1100));
+			}
 		}
-	}
 
-	if (hashes[0] !== hashes[1]) {
-		throw new Error(
-			"package-repro-check: hashes differ; packaging is not reproducible",
-		);
+		if (hashes[0] !== hashes[1]) {
+			throw new Error(
+				`package-repro-check: ${target} hashes differ; packaging is not reproducible`,
+			);
+		}
+		console.log(`package-repro-check: ${target} hashes match`);
 	}
-	console.log("package-repro-check: hashes match");
 } finally {
 	for (const dir of tempDirs) {
 		fs.rmSync(dir, { recursive: true, force: true });

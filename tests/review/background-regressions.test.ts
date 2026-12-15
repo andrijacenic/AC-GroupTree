@@ -399,10 +399,10 @@ describe("issue #6 background regressions", () => {
 		api.tabs.onUpdated.emit(1, { title: "trigger" }, {
 			windowId: 1,
 		} as never);
-		await windowStartedPromise;
 		releaseStorage();
-		await initialization;
+		await windowStartedPromise;
 		releaseWindow();
+		await initialization;
 
 		await vi.waitFor(() => {
 			expect(
@@ -438,10 +438,10 @@ describe("issue #6 background regressions", () => {
 		const initialization = controller.initialize();
 		await storage.wait;
 		api.windows.onFocusChanged.emit(1);
-		await windowGets.waitForCalls(1);
 		storage.release();
-		await initialization;
+		await windowGets.waitForCalls(1);
 		windowGets.release();
+		await initialization;
 
 		await vi.waitFor(() => {
 			const restored = controller.getState().windows[before.windowKey];
@@ -497,10 +497,13 @@ describe("issue #6 background regressions", () => {
 		api.tabs.onUpdated.emit(tab2.id, { title: "race" }, {
 			windowId: 2,
 		} as never);
-		await windowGets.waitForCalls(2);
 		storage.release();
-		await initialization;
+		await windowGets.waitForCalls(1);
 		windowGets.release();
+		await initialization;
+		await vi.waitFor(() => {
+			expect(windowGets.calls()).toBeGreaterThanOrEqual(2);
+		});
 
 		await vi.waitFor(() => {
 			const state = controller.getState();
@@ -554,10 +557,10 @@ describe("issue #6 background regressions", () => {
 		api.tabs.onUpdated.emit(tab.id, { title: "race" }, {
 			windowId: 1,
 		} as never);
-		await windowGets.waitForCalls(1);
 		storage.release();
-		await initialization;
+		await windowGets.waitForCalls(1);
 		windowGets.release();
+		await initialization;
 
 		await vi.waitFor(() => {
 			const restored = controller.getState().windows[before.windowKey];
@@ -605,12 +608,12 @@ describe("issue #6 background regressions", () => {
 		api.tabs.onUpdated.emit(1, { title: "race" }, {
 			windowId: 1,
 		} as never);
-		await windowGets.waitForCalls(1);
 		storage.release();
+		await windowGets.waitForCalls(1);
+		windowGets.release();
 		await initialization;
 
 		expect(persisted.some((value) => value.includes("docs"))).toBe(true);
-		windowGets.release();
 		await vi.waitFor(() => {
 			expect(windowGets.calls()).toBeGreaterThan(1);
 			const restored = controller.getState().windows[before.windowKey];
@@ -670,14 +673,20 @@ describe("issue #6 background regressions", () => {
 		try {
 			await storage.wait;
 			api.addWindow({ id: 2 });
-			await windowGets.waitForCalls(1);
 			storage.release();
 			await initialization;
+			await windowGets.waitForCalls(1);
+			windowGets.release();
 
-			const restored = controller.getState().windows[second.windowKey];
-			if (!restored) throw new Error("persisted window tree was dropped");
-			const restoredTab = Object.values(restored.nodes).find(isTab);
-			expect(restoredTab?.tags).toContain("two");
+			await vi.waitFor(() => {
+				const restored =
+					controller.getState().windows[second.windowKey];
+				if (!restored) {
+					throw new Error("persisted window tree was dropped");
+				}
+				const restoredTab = Object.values(restored.nodes).find(isTab);
+				expect(restoredTab?.tags).toContain("two");
+			});
 		} finally {
 			windowGets.release();
 		}

@@ -1,8 +1,27 @@
 # Architecture
 
-AC-GroupTree adds a recursive tree above Firefox's flat native tab groups. The
-design is driven by one hard constraint: WebExtensions cannot replace or draw
-inside Firefox's tab strip.
+AC-GroupTree adds a recursive tree above flat native tab groups. The design is
+driven by one hard constraint: WebExtensions cannot replace or draw inside a
+browser's tab strip.
+
+## Browser targets
+
+The extension ships one generated manifest per browser target:
+
+- **Firefox 161+** uses `sidebar_action`, a background page, `browser.*`, and
+  `sessions` values. An optional userChrome block replaces the native vertical
+  tab strip.
+- **Chrome and Edge 116+** use `side_panel`, a module service worker,
+  `chrome.*`, and `storage.session` backed identity. They keep the native tab
+  strip and run AC-GroupTree in the browser side panel.
+
+`src/browser/api.ts` defines the normalized `BrowserApi` and
+`BrowserCapabilities`. `src/browser/chromium.ts` wraps `chrome.*`, normalizes
+tab, window, and group return shapes, retries transient tab edit errors, exposes
+side-panel controls, and implements cold-session identity matching.
+`src/browser/index.ts` registers the Chromium adapter and is the entry point
+imported by the background, sidebar, options, and search pages. Firefox's
+`browser.*` namespace already matches the normalized shape.
 
 ## The core constraint
 
@@ -17,9 +36,9 @@ AC-GroupTree therefore has two surfaces:
 - **The AC-GroupTree sidebar.** The full recursive tree, tags, details, and
   search.
 
-The sidebar replaces Firefox's native vertical tab strip while it is open. This
-requires a one-time `userChrome.css` block because an extension cannot hide
-browser chrome itself. The block:
+In Firefox, the sidebar can replace the native vertical tab strip while it is
+open. This requires a one-time `userChrome.css` block because an extension
+cannot hide browser chrome itself. The block:
 
 - hides the native vertical strip while AC-GroupTree is open,
 - opens the AC-GroupTree panel at 200px,
@@ -33,7 +52,7 @@ steps.
 
 ## Native group model
 
-- Every synced top-level AC-GroupTree group maps to one real Firefox tab group.
+- Every synced top-level AC-GroupTree group maps to one real browser tab group.
 - Nested groups are sidebar-only. Their tabs are projected into the nearest
   top-level native group in tree order.
 - Reordering tabs in Firefox is adopted back into the tree.
@@ -54,7 +73,13 @@ The projection engine is in `src/core/projection.ts` and
 2. Sidebar commands move through the background controller and update the tree.
 3. Tree changes are projected back to native Firefox groups and tabs.
 4. Native changes are reconciled back into the tree with a full snapshot diff.
-5. State is persisted to `storage.local` and broadcast to sidebar views.
+5. State is persisted to `storage.local` before command responses and broadcast
+   to panel views.
+
+On a cold Chromium session, window and tab identities are restored from
+`storage.session` before reconciliation. Native group IDs are session-scoped, so
+persisted native group bindings are cleared and re-adopted from the live browser
+groups.
 
 Tab and group nodes carry stable IDs, parent relationships, order, tags, and
 native identifiers. The tree layer is framework-agnostic and lives under
@@ -96,8 +121,7 @@ sites, kind filters, state flags, exclusions, and quoted phrases.
 
 ## Stack
 
-- Manifest V3, Firefox 161+. Tested on Firefox 161 release and Firefox 162
-  Developer Edition.
+- Manifest V3, Firefox 161+ and Chrome/Edge 116+.
 - SolidJS, TypeScript 7, and Vite.
 - Vitest, `@solidjs/testing-library`, and fast-check.
 - Selenium WebDriver and geckodriver for real-Firefox tests.
@@ -110,12 +134,15 @@ sites, kind filters, state flags, exclusions, and quoted phrases.
 .
 ├── README.md
 ├── SPEC.md
+├── manifests/
+│   ├── base.json
+│   ├── firefox.json
+│   └── chrome.json
 ├── public/
-│   ├── manifest.json
 │   └── icons/
 ├── src/
-│   ├── background/   Firefox events, state, native sync, commands
-│   ├── browser/      Browser API wrapper and in-memory fake
+│   ├── background/   browser events, state, native sync, commands
+│   ├── browser/      normalized API, Chromium adapter, in-memory fake
 │   ├── core/         Tree, projection, tags, search, persistence
 │   ├── options/      Settings page
 │   ├── search/       Quick-search page
@@ -131,6 +158,8 @@ sites, kind filters, state flags, exclusions, and quoted phrases.
 ├── userChrome/
 └── docs/
 ```
+
+Build outputs go to `dist/firefox/` and `dist/chrome/`.
 
 ## What the live spike proved
 

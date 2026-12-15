@@ -1,12 +1,15 @@
 import {
+	getApiCapabilities,
 	isTabMuted,
 	type BrowserApi,
+	type BrowserCapabilities,
 	type BrowserTab,
 	type BrowserWindow,
 } from "@/browser/api";
 import { CommandError } from "@/core/errors";
 import { validateTree } from "@/core/invariants";
 import {
+	clearNativeGroupBindings,
 	hydrateTreeFromNative,
 	reconcileTree,
 	type ReconcileOptions,
@@ -265,9 +268,11 @@ export class ACGroupTreeController {
 	private readonly explicitNewTabIds = new Set<number>();
 	private lastAutoBackupAt = 0;
 	private sessionId = "";
+	private readonly capabilities: BrowserCapabilities;
 
 	constructor(options: ControllerOptions) {
 		this.api = options.api;
+		this.capabilities = getApiCapabilities(options.api);
 		this.storageKey = options.storageKey ?? "acgrouptree.state.v1";
 		this.refreshDelayMs = options.refreshDelayMs ?? 180;
 		this.persistDelayMs = options.persistDelayMs ?? 250;
@@ -289,6 +294,7 @@ export class ACGroupTreeController {
 
 	private async doInitialize(): Promise<void> {
 		this.registerListeners();
+		await this.configurePanelAction();
 		this.state = await this.loadState();
 		this.sessionId = await this.loadSessionId();
 		const privateTrees = await this.loadPrivateTrees();
@@ -300,6 +306,7 @@ export class ACGroupTreeController {
 		}
 		this.lastAutoBackupAt = await this.pruneAutoBackups();
 		await this.pruneRecoveryBackups();
+		await this.restoreIdentity();
 		await this.resolveSearchTab();
 		const windows = await this.api.windows.getAll({
 			windowTypes: ["normal"],
@@ -339,6 +346,55 @@ export class ACGroupTreeController {
 		await this.persistNow();
 		this.startupWindowIds.clear();
 		this.initialized = true;
+	}
+
+	private async restoreIdentity(): Promise<void> {
+		const identity = this.api.identity;
+		if (!identity) return;
+		const publicWindows: AppState["windows"] = {};
+		for (const [windowKey, tree] of Object.entries(this.state.windows)) {
+			if (!tree.isPrivate) publicWindows[windowKey] = tree;
+		}
+		const result = await identity.restore(publicWindows);
+		if (!result.cold) return;
+		for (const match of result.windowMatches ?? []) {
+			await this.api.sessions.setWindowValue(
+				match.windowId,
+				WINDOW_KEY,
+				match.windowKey,
+			);
+		}
+		for (const match of result.tabMatches ?? []) {
+			await this.api.sessions.setTabValue(
+				match.tabId,
+				TAB_IDENTITY_KEY,
+				tabIdentityValue(match.nodeId),
+			);
+		}
+		let changed = false;
+		const windows = { ...this.state.windows };
+		for (const [windowKey, tree] of Object.entries(windows)) {
+			if (tree.isPrivate) continue;
+			const cleared = clearNativeGroupBindings(tree);
+			if (cleared !== tree) {
+				windows[windowKey] = cleared;
+				changed = true;
+			}
+		}
+		if (changed) this.state = { ...this.state, windows };
+		await identity.completeRestore();
+	}
+
+	private async configurePanelAction(): Promise<void> {
+		if (!this.api.panel?.configureAction) return;
+		try {
+			await this.api.panel.configureAction();
+		} catch (error) {
+			console.warn(
+				"[AC-GroupTree] could not configure the panel action",
+				error,
+			);
+		}
 	}
 
 	async refreshWindow(
@@ -431,7 +487,10 @@ export class ACGroupTreeController {
 			revision: this.state.revision + 1,
 			windows: { ...this.state.windows, [windowKey]: tree },
 		};
-		if (this.state.settings.behavior.syncNativeGroups) {
+		if (
+			this.state.settings.behavior.syncNativeGroups &&
+			this.capabilities.nativeTabGroups
+		) {
 			const synced = await this.projectAndReconcile(tree, windowId, true);
 			if (this.state.windows[windowKey] !== tree) {
 				this.pendingWindows.add(windowId);
@@ -441,7 +500,7 @@ export class ACGroupTreeController {
 			this.state.windows[windowKey] = tree;
 		}
 		await this.persistTabStableIds(tree, snapshot);
-		if (options.persist !== false) this.schedulePersist();
+		if (options.persist !== false) await this.persistNow();
 		if (options.broadcast !== false) {
 			await this.broadcast(
 				await this.buildPublicState(windowKey, windowId),
@@ -1171,14 +1230,17 @@ export class ACGroupTreeController {
 			revision: this.state.revision + 1,
 			settings,
 		};
-		this.schedulePersist();
-		if (settings.behavior.syncNativeGroups) {
+		if (
+			settings.behavior.syncNativeGroups &&
+			this.capabilities.nativeTabGroups
+		) {
 			for (const windowKey of Object.keys(this.state.windows)) {
 				await this.withWindowMutation(windowKey, () =>
 					this.syncAfterTreeChangeLocked(windowKey),
 				);
 			}
 		}
+		await this.persistNow();
 		const windowKey = await this.currentWindowKey();
 		const publicState = await this.buildPublicStateForKey(windowKey);
 		await this.broadcast(publicState);
@@ -1258,8 +1320,8 @@ export class ACGroupTreeController {
 			revision: this.state.revision + 1,
 			windows: { ...this.state.windows, [windowKey]: tree },
 		};
-		this.schedulePersist();
 		await this.syncAfterTreeChangeLocked(windowKey);
+		await this.persistNow();
 		const publicState = await this.buildPublicStateForKey(windowKey);
 		await this.broadcast(publicState);
 		return { ok: true, data, publicState };
@@ -1268,7 +1330,7 @@ export class ACGroupTreeController {
 	private async finishStateMutation(
 		windowKey: WindowKey,
 	): Promise<CommandResponse> {
-		this.schedulePersist();
+		await this.persistNow();
 		const publicState = await this.buildPublicStateForKey(windowKey);
 		await this.broadcast(publicState);
 		return { ok: true, publicState };
@@ -1352,7 +1414,7 @@ export class ACGroupTreeController {
 			mode === "replace"
 				? { ...imported, revision: this.state.revision + 1 }
 				: this.mergeImportedState(imported, this.state);
-		this.schedulePersist();
+		await this.persistNow();
 		await this.broadcastAllWindows();
 		const data: DataImportResult = {
 			mode,
@@ -1392,7 +1454,7 @@ export class ACGroupTreeController {
 			...createInitialState(),
 			revision: this.state.revision + 1,
 		};
-		this.schedulePersist();
+		await this.persistNow();
 		await this.broadcastAllWindows();
 		return { ok: true };
 	}
@@ -1543,7 +1605,12 @@ export class ACGroupTreeController {
 	): Promise<void> {
 		const tree = this.state.windows[windowKey];
 		if (!tree || tree.windowId < 0) return;
-		if (!this.state.settings.behavior.syncNativeGroups) return;
+		if (
+			!this.state.settings.behavior.syncNativeGroups ||
+			!this.capabilities.nativeTabGroups
+		) {
+			return;
+		}
 		const next = await this.projectAndReconcile(tree, tree.windowId, false);
 		if (this.state.windows[windowKey] === tree) {
 			this.state.windows[windowKey] = next;
@@ -1866,6 +1933,25 @@ export class ACGroupTreeController {
 		);
 	}
 
+	private scheduleRefreshAfterReady(
+		windowId: number,
+		delay = this.refreshDelayMs,
+	): void {
+		if (windowId < 0) return;
+		if (this.initialized) {
+			this.scheduleRefresh(windowId, delay);
+			return;
+		}
+		void this.initialize()
+			.then(() => this.scheduleRefresh(windowId, delay))
+			.catch((error) => {
+				console.error(
+					"[AC-GroupTree] could not queue window refresh",
+					error,
+				);
+			});
+	}
+
 	private async ensureWindowKey(window: BrowserWindow): Promise<WindowKey> {
 		const cached = this.windowKeys.get(window.id);
 		if (cached) return cached;
@@ -1967,7 +2053,11 @@ export class ACGroupTreeController {
 			publicState,
 		};
 		try {
-			await this.api.runtime.sendMessage(message);
+			if (this.api.runtime.notify) {
+				await this.api.runtime.notify(message);
+			} else {
+				await this.api.runtime.sendMessage(message);
+			}
 		} catch (error) {
 			console.warn("[AC-GroupTree] state broadcast failed", error);
 		}
@@ -2179,7 +2269,7 @@ export class ACGroupTreeController {
 	private readonly handleWindowCreated = (window: BrowserWindow): void => {
 		if (window.type !== "normal") return;
 		if (!this.initialized) this.startupWindowIds.add(window.id);
-		this.scheduleRefresh(window.id);
+		this.scheduleRefreshAfterReady(window.id);
 	};
 
 	private readonly handleWindowRemoved = (windowId: number): void => {
@@ -2190,12 +2280,12 @@ export class ACGroupTreeController {
 
 	private readonly handleWindowFocus = (windowId: number): void => {
 		this.focusedWindowId = windowId;
-		if (windowId >= 0) this.scheduleRefresh(windowId, 0);
+		if (windowId >= 0) this.scheduleRefreshAfterReady(windowId, 0);
 	};
 
 	private readonly handleTabCreated = (tab: BrowserTab): void => {
 		if (this.explicitNewTabIds.has(tab.id)) {
-			this.scheduleRefresh(tab.windowId);
+			this.scheduleRefreshAfterReady(tab.windowId);
 			return;
 		}
 		if (!this.isSearchTab(tab)) {
@@ -2223,7 +2313,7 @@ export class ACGroupTreeController {
 				this.pendingNewTabOpeners.set(tab.id, opener);
 			}
 		}
-		this.scheduleRefresh(tab.windowId);
+		this.scheduleRefreshAfterReady(tab.windowId);
 	};
 
 	private readonly handleTabUpdated = (
@@ -2231,7 +2321,7 @@ export class ACGroupTreeController {
 		_changeInfo: Record<string, unknown>,
 		tab: { windowId: number },
 	): void => {
-		this.scheduleRefresh(tab.windowId);
+		this.scheduleRefreshAfterReady(tab.windowId);
 	};
 
 	private readonly handleTabRemoved = (
@@ -2245,14 +2335,14 @@ export class ACGroupTreeController {
 			this.searchTabWindowId = null;
 			void this.clearSearchTab();
 		}
-		this.scheduleRefresh(info.windowId);
+		this.scheduleRefreshAfterReady(info.windowId);
 	};
 
 	private readonly handleTabMoved = (
 		_tabId: number,
 		info: { windowId: number },
 	): void => {
-		this.scheduleRefresh(info.windowId);
+		this.scheduleRefreshAfterReady(info.windowId);
 	};
 
 	private readonly handleTabActivated = (info: {
@@ -2260,14 +2350,14 @@ export class ACGroupTreeController {
 		tabId: number;
 	}): void => {
 		this.lastActiveTabByWindow.set(info.windowId, info.tabId);
-		this.scheduleRefresh(info.windowId, 0);
+		this.scheduleRefreshAfterReady(info.windowId, 0);
 	};
 
 	private readonly handleTabAttached = (
 		_tabId: number,
 		info: { newWindowId: number },
 	): void => {
-		this.scheduleRefresh(info.newWindowId, 0);
+		this.scheduleRefreshAfterReady(info.newWindowId, 0);
 	};
 
 	private readonly handleTabDetached = (
@@ -2282,13 +2372,13 @@ export class ACGroupTreeController {
 			);
 			if (node && isTab(node)) this.cacheMovedTab(node);
 		}
-		this.scheduleRefresh(info.oldWindowId, 0);
+		this.scheduleRefreshAfterReady(info.oldWindowId, 0);
 	};
 
 	private readonly handleTabGroupChanged = (group: {
 		windowId: number;
 	}): void => {
-		this.scheduleRefresh(group.windowId);
+		this.scheduleRefreshAfterReady(group.windowId);
 	};
 
 	private readonly handleRuntimeSuspend = (): void => {
@@ -2306,12 +2396,45 @@ export class ACGroupTreeController {
 		});
 	};
 
-	private readonly handleCommandShortcut = (command: string): void => {
-		if (command !== "search-tabs") return;
-		void this.openSearch().catch((error) => {
-			console.warn("[AC-GroupTree] could not open quick search", error);
-		});
+	private readonly handleCommandShortcut = (
+		command: string,
+		tab?: BrowserTab,
+	): void => {
+		if (command === "search-tabs") {
+			void this.openSearch().catch((error) => {
+				console.warn(
+					"[AC-GroupTree] could not open quick search",
+					error,
+				);
+			});
+			return;
+		}
+		if (
+			command === this.capabilities.panelCommand &&
+			command !== "_execute_sidebar_action"
+		) {
+			void this.openPanel(tab?.windowId).catch((error) => {
+				console.warn("[AC-GroupTree] could not open panel", error);
+			});
+		}
 	};
+
+	private async openPanel(windowId?: number): Promise<void> {
+		let target = windowId;
+		if (target === undefined && this.focusedWindowId >= 0) {
+			target = this.focusedWindowId;
+		}
+		if (this.api.panel) {
+			await this.api.panel.open(target);
+			return;
+		}
+		if (!this.api.sidebarAction) return;
+		if (this.api.sidebarAction.toggle) {
+			await this.api.sidebarAction.toggle();
+		} else {
+			await this.api.sidebarAction.open();
+		}
+	}
 
 	private async openSearch(): Promise<void> {
 		if (this.searchOpenPromise) return this.searchOpenPromise;
@@ -2449,6 +2572,12 @@ export class ACGroupTreeController {
 		const currentWindow = await this.api.windows.getLastFocused({
 			windowTypes: ["normal"],
 		});
+		if (currentWindow.incognito && !this.capabilities.incognitoSearchTab) {
+			throw new CommandError(
+				"Quick search is not available in private windows in this browser.",
+				"incognito_search_unavailable",
+			);
+		}
 		const remembered = await this.resolveSearchTab();
 		if (remembered) {
 			if (remembered.windowId === currentWindow.id) {

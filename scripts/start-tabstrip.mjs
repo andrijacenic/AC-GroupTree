@@ -57,7 +57,7 @@ const args = [
 	"web-ext",
 	"run",
 	"--source-dir",
-	"dist",
+	"dist/firefox",
 	"--firefox",
 	FIREFOX,
 	"--firefox-profile",

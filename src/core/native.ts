@@ -362,6 +362,40 @@ function rebuildNativeGroupMap(tree: WindowTree): boolean {
 	return changed || before !== after;
 }
 
+/**
+ * Drops session-scoped native group IDs so a cold browser session cannot rebind
+ * a persisted group to an unrelated native group that reused the same ID.
+ * Reconciliation re-adopts live groups by member tabs and title afterward.
+ */
+export function clearNativeGroupBindings(tree: WindowTree): WindowTree {
+	let hasBinding = Object.keys(tree.nativeGroupMap).length > 0;
+	if (!hasBinding) {
+		for (const node of Object.values(tree.nodes)) {
+			if (isGroup(node) && node.nativeGroupId !== null) {
+				hasBinding = true;
+				break;
+			}
+		}
+	}
+	if (!hasBinding) return tree;
+	const next = cloneWindowTree(tree);
+	let changed = Object.keys(next.nativeGroupMap).length > 0;
+	next.nativeGroupMap = {};
+	for (const node of Object.values(next.nodes)) {
+		if (!isGroup(node) || node.nativeGroupId === null) continue;
+		next.nodes[node.id] = {
+			...node,
+			nativeGroupId: null,
+			updatedAt: Date.now(),
+			revision: node.revision + 1,
+		};
+		changed = true;
+	}
+	if (!changed) return tree;
+	next.revision += 1;
+	return next;
+}
+
 export function hydrateTreeFromNative(
 	windowKey: WindowKey,
 	snapshot: NativeSnapshot,

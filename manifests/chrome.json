@@ -1,0 +1,31 @@
+{
+	"minimum_chrome_version": "116",
+	"permissions": [
+		"tabs",
+		"tabGroups",
+		"storage",
+		"unlimitedStorage",
+		"sidePanel"
+	],
+	"background": {
+		"service_worker": "background.js",
+		"type": "module"
+	},
+	"side_panel": {
+		"default_path": "sidebar.html"
+	},
+	"commands": {
+		"search-tabs": {
+			"suggested_key": {
+				"default": "Ctrl+Shift+F",
+				"mac": "Command+Shift+F"
+			}
+		},
+		"open-panel": {
+			"suggested_key": {
+				"default": "Alt+Shift+T"
+			},
+			"description": "__MSG_commandOpenStrip__"
+		}
+	}
+}

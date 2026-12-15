@@ -1,10 +1,14 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
+import { CHROMIUM_CAPABILITIES } from "@/browser/api";
 import Header from "@/sidebar/components/Header";
 import type { SidebarStore } from "@/sidebar/store";
 import { DEFAULT_SETTINGS, type Settings } from "@/core/types";
 
-function headerStore(setupComplete: boolean) {
+function headerStore(
+	setupComplete: boolean,
+	capabilities?: typeof CHROMIUM_CAPABILITIES,
+) {
 	const settings: Settings = {
 		...DEFAULT_SETTINGS,
 		onboarding: { setupComplete },
@@ -14,6 +18,7 @@ function headerStore(setupComplete: boolean) {
 	const createGroup = vi.fn();
 	const store = {
 		settings: () => settings,
+		capabilities,
 		openOptions,
 		createTab,
 		createGroup,
@@ -40,6 +45,30 @@ describe("Header", () => {
 
 		expect(
 			screen.queryByRole("button", { name: "Setup incomplete" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("hides the Firefox setup warning and uses a panel label on Chromium", () => {
+		const { store } = headerStore(false, CHROMIUM_CAPABILITIES);
+		render(() => <Header store={store} />);
+
+		expect(
+			screen.queryByRole("button", { name: "Setup incomplete" }),
+		).not.toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "Close side panel" }),
+		).toBeInTheDocument();
+	});
+
+	it("hides the close button when the browser cannot close the panel", () => {
+		const { store } = headerStore(false, {
+			...CHROMIUM_CAPABILITIES,
+			panelClose: false,
+		});
+		render(() => <Header store={store} />);
+
+		expect(
+			screen.queryByRole("button", { name: "Close side panel" }),
 		).not.toBeInTheDocument();
 	});
 

@@ -1,19 +1,21 @@
 # <img src="public/icons/icon-128.png" alt="AC-GroupTree icon" width="44" height="44"> AC-GroupTree
 
-Recursive tab groups, tags, and search for Firefox's vertical tab strip.
+Recursive tab groups, tags, and search for Firefox, Chrome, and Edge.
 
 <p align="center">
   <img src="docs/assets/tabs.gif" alt="AC-GroupTree replacing the Firefox vertical tab strip" width="920">
 </p>
 
-AC-GroupTree replaces Firefox's native vertical tab strip with a
-repository-style tree. Groups can contain tabs and other groups. Top-level
-groups are synced to real Firefox tab groups, while nested groups, tags, and
-search live in the sidebar.
+AC-GroupTree is a repository-style tab tree. Groups can contain tabs and other
+groups. In Firefox it can replace the native vertical tab strip with optional
+userChrome styling. In Chrome and Edge it runs in the browser side panel
+alongside the native tab strip. Top-level groups sync to real browser tab
+groups, while nested groups, tags, and search live in the panel.
 
 [![CI](https://github.com/andrijacenic/AC-GroupTree/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/andrijacenic/AC-GroupTree/actions/workflows/ci.yml)
 [![Release](https://github.com/andrijacenic/AC-GroupTree/actions/workflows/release.yml/badge.svg)](https://github.com/andrijacenic/AC-GroupTree/actions/workflows/release.yml)
 ![Firefox 161+](https://img.shields.io/badge/Firefox-161%2B-ff7139)
+![Chrome and Edge 116+](https://img.shields.io/badge/Chrome%20%2F%20Edge-116%2B-4285f4)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-7c3aed)
 ![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 [![Status](https://img.shields.io/badge/status-released-brightgreen)](https://github.com/andrijacenic/AC-GroupTree/releases/latest)
@@ -22,8 +24,8 @@ search live in the sidebar.
 
 - **Recursive groups.** Drag tabs and groups into other groups to build a tree
   of any depth. Collapse branches and keep the active tab in view.
-- **Real native groups.** Every synced top-level group maps to a Firefox tab
-  group. Changes in Firefox flow back into the tree.
+- **Real native groups.** Every synced top-level group maps to a Firefox,
+  Chrome, or Edge tab group. Changes in the browser flow back into the tree.
 - **Group tags that travel.** Tag a group once and every descendant group and
   tab inherits the tag in search. Tab-scoped and URL-scoped tags are still
   available for exceptions.
@@ -31,9 +33,9 @@ search live in the sidebar.
   paths, pinned tabs, and unloaded tabs across every window.
 - **Purpose-built menus.** Right-click tabs and groups for custom in-panel
   actions such as pin, mute, group, collapse, edit, and close.
-- **A real vertical tab strip.** A small userChrome block hides Firefox's
-  native vertical strip while AC-GroupTree is open. Horizontal-tabs mode leaves
-  the native tab bar alone.
+- **A real Firefox vertical tab strip.** A small userChrome block hides
+  Firefox's native vertical strip while AC-GroupTree is open. Chrome and Edge
+  use the browser side panel.
 
 ## Install
 
@@ -56,6 +58,20 @@ VERTICAL_TABS=0 npm run start:tabstrip   # verify horizontal-tabs mode
 NATIVE_TABS=show npm run start:tabstrip  # keep native tabs beside AC-GroupTree
 ```
 
+For a Chrome or Edge demo profile:
+
+```bash
+npm run start:tabstrip:chrome
+```
+
+This builds the Chrome demo bundle and launches Chrome with a dedicated profile
+and AC-GroupTree loaded. Chrome keeps its native tab strip, so open the side
+panel from the toolbar action or with `Alt+Shift+T`. Set `CHROME_BIN` to use
+another Chrome, Chromium, or Chrome for Testing executable, and `HEADLESS=1`
+for a headless session. Google Chrome ignores `--load-extension`; on first run
+the script opens `chrome://extensions`, where you enable Developer mode and
+load `dist/chrome` once. Later launches reuse the profile.
+
 ### Install in your Firefox
 
 1. Install Node.js 22 or later, then run:
@@ -66,7 +82,7 @@ NATIVE_TABS=show npm run start:tabstrip  # keep native tabs beside AC-GroupTree
     ```
 
 2. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary
-   Add-on**, and select `dist/manifest.json`.
+   Add-on**, and select `dist/firefox/manifest.json`.
 
 3. Apply the vertical tab strip stylesheet:
 
@@ -91,6 +107,29 @@ See the
 [installation guide](docs/INSTALL.md) for profile options, native-tab mode,
 updates, undo steps, and troubleshooting.
 
+### Install in Chrome or Edge
+
+1. Build the Chromium target:
+
+    ```bash
+    npm ci
+    npm run build:chrome
+    ```
+
+2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge, enable
+   **Developer mode**, choose **Load unpacked**, and select `dist/chrome`.
+3. Pin AC-GroupTree, then click its toolbar button or press `Alt+Shift+T` to
+   open the side panel.
+4. Optional: open the extension details and enable **Allow in Incognito** to
+   use AC-GroupTree in private windows. Incognito quick search tabs are not
+   supported by Chromium, so quick search is disabled there.
+
+For a disposable Chrome demo profile instead of loading unpacked yourself, run
+`npm run start:tabstrip:chrome`.
+
+Chrome and Edge 116 or later are supported. See the
+[installation guide](docs/INSTALL.md) for details and updates.
+
 ## Use it
 
 - Click a tab row to select it. With the default compact tab-strip layout, a
@@ -99,7 +138,8 @@ updates, undo steps, and troubleshooting.
 - Right-click a tab for pin, mute, group assignment, details, and close.
 - Right-click a group for edit, new tab, new subgroup, collapse, native sync,
   and delete actions.
-- Open quick search with `Ctrl+Alt+F` (`Command+Alt+F` on macOS).
+- Open quick search with `Ctrl+Alt+F` in Firefox (`Command+Alt+F` on macOS) or
+  `Ctrl+Shift+F` in Chrome and Edge (`Command+Shift+F` on macOS).
 - Tag groups broadly, tag tabs or URLs for exceptions, then search with
   `@tagname`.
 
@@ -124,11 +164,11 @@ and keyboard shortcut.
 ## Project status
 
 AC-GroupTree 1.0.3 is released on GitHub. The public addons.mozilla.org listing
-is pending review. It targets Firefox 161+ and is built with SolidJS,
-TypeScript 7, and Vite.
+is pending review. It targets Firefox 161+ and Chrome/Edge 116+ with a shared
+SolidJS and TypeScript codebase built with Vite.
 `npm run verify` covers typechecking, the full unit and integration suite, and
-a production build. GitHub Actions also runs the full Selenium suite in real
-Firefox.
+a production build for both targets. GitHub Actions also runs the full Selenium
+suite in real Firefox.
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) to build, test, or package it.
 

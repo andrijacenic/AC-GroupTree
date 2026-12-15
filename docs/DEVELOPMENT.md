@@ -7,9 +7,11 @@ manual QA for AC-GroupTree.
 
 - Node.js 22 LTS or later.
 - npm 10 or later.
-- Firefox 161 or later for manual testing.
+- Firefox 161 or later for manual Firefox testing.
+- Chrome or Edge 116 or later for manual Chromium testing.
 - `web-ext` for temporary runs and packaging.
-- geckodriver and Selenium for end-to-end tests.
+- geckodriver and Selenium for Firefox end-to-end tests.
+- ChromeDriver and Selenium for Chrome end-to-end tests.
 - 7-Zip for creating the AMO source review archive.
 
 ## Setup
@@ -32,28 +34,41 @@ and custom Firefox binary support, use `npm run start:tabstrip` instead.
 
 ## Commands
 
-| Command                       | Purpose                                                       |
-| ----------------------------- | ------------------------------------------------------------- |
-| `npm run dev`                 | Rebuild the extension on changes with Vite watch mode         |
-| `npm run build`               | Typecheck and build the production extension into `dist/`     |
-| `npm run build:demo`          | Build the demo seed used by the tab-strip launcher            |
-| `npm run package`             | Build and create a zip package under `artifacts/`             |
-| `npm run package:repro-check` | Build and package twice and compare archive hashes            |
-| `npm run package:source`      | Create the source review archive under `artifacts/`           |
-| `npm run release:metadata`    | Write release checksums and notes after packaging             |
-| `npm run lint`                | Run `web-ext lint` against the built extension                |
-| `npm start`                   | Launch a temporary extension session with `web-ext`           |
-| `npm run start:tabstrip`      | Launch the demo profile with userChrome and vertical tabs     |
-| `npm run install:userchrome`  | Install or update the userChrome block                        |
-| `npm run typecheck`           | Run TypeScript without emitting files                         |
-| `npm test`                    | Run the Vitest suite once                                     |
-| `npm run test:watch`          | Run Vitest in watch mode                                      |
-| `npm run test:coverage`       | Run Vitest with V8 coverage                                   |
-| `npm run test:e2e`            | Run the Selenium suite in real Firefox                        |
-| `npm run test:e2e:restart`    | Reload the extension and restart Firefox with session restore |
-| `npm run verify`              | Typecheck, format, tests, build, demo check, lint, repro      |
+| Command                         | Purpose                                                       |
+| ------------------------------- | ------------------------------------------------------------- |
+| `npm run dev`                   | Rebuild the extension on changes with Vite watch mode         |
+| `npm run build`                 | Typecheck and build both target extensions into `dist/`       |
+| `npm run build:firefox`         | Build the Firefox extension into `dist/firefox/`              |
+| `npm run build:chrome`          | Build the Chrome/Edge extension into `dist/chrome/`           |
+| `npm run build:all`             | Build both targets                                            |
+| `npm run build:demo`            | Build the demo seed used by the tab-strip launcher            |
+| `npm run build:demo:chrome`     | Build the Chrome demo bundle used by the Chrome launcher      |
+| `npm run package`               | Build and create both target zips under `artifacts/`          |
+| `npm run package:firefox`       | Package `dist/firefox/` only                                  |
+| `npm run package:chrome`        | Package `dist/chrome/` only                                   |
+| `npm run package:repro-check`   | Build and package twice and compare archive hashes            |
+| `npm run package:source`        | Create the source review archive under `artifacts/`           |
+| `npm run release:metadata`      | Write release checksums and notes after packaging             |
+| `npm run lint`                  | Run `web-ext lint` against the built extension                |
+| `npm start`                     | Launch a temporary extension session with `web-ext`           |
+| `npm run start:tabstrip`        | Launch the demo profile with userChrome and vertical tabs     |
+| `npm run start:tabstrip:chrome` | Launch the Chrome demo profile with the side panel            |
+| `npm run install:userchrome`    | Install or update the userChrome block                        |
+| `npm run typecheck`             | Run TypeScript without emitting files                         |
+| `npm test`                      | Run the Vitest suite once                                     |
+| `npm run test:watch`            | Run Vitest in watch mode                                      |
+| `npm run test:coverage`         | Run Vitest with V8 coverage                                   |
+| `npm run test:e2e`              | Run the Selenium suite in real Firefox                        |
+| `npm run test:e2e:chrome`       | Run the Selenium suite in real Chrome                         |
+| `npm run test:e2e:restart`      | Reload the extension and restart Firefox with session restore |
+| `npm run verify`                | Typecheck, format, tests, build, demo check, lint, repro      |
 
-`start:tabstrip` environment options are documented in [INSTALL.md](INSTALL.md).
+`start:tabstrip` and `start:tabstrip:chrome` environment options are documented
+in [INSTALL.md](INSTALL.md). The Chrome E2E suite needs a Chrome or Chromium
+binary and a matching ChromeDriver. It uses `CHROME_BIN` and `CHROMEDRIVER` when
+set, otherwise common paths and `PATH`; it builds `dist/chrome` before launching.
+Set `E2E_HEADLESS=1` to run Chrome headless. CI runs the suite headless against
+Chrome for Testing and its matching ChromeDriver.
 
 ## Test suite
 
@@ -62,10 +77,10 @@ and custom Firefox binary support, use `npm run start:tabstrip` instead.
 - TypeScript 7 typechecking.
 - Prettier formatting.
 - The unit and integration test suite.
-- A production Vite build.
+- Production Vite builds for Firefox and Chromium.
 - A production bundle check that rejects demo seed data.
 - `web-ext lint` against the built extension.
-- A two-build reproducible package hash check.
+- A reproducible package hash check for both targets.
 
 The tests are split by responsibility:
 
@@ -73,13 +88,14 @@ The tests are split by responsibility:
 | ------------------- | ------------------------------------------------------------------------------------------------------- |
 | `tests/core/`       | Tree mutations, invariants, projection, native reconciliation, tags, search, persistence, query parsing |
 | `tests/background/` | Controller commands, refresh races, native group behavior, pin/mute, persistence                        |
-| `tests/browser/`    | Browser API normalization helpers                                                                       |
+| `tests/browser/`    | Browser API normalization, Chromium adapter, and side-panel coverage                                    |
 | `tests/ui/`         | Sidebar store, tree flattening, group and tab context menus, API client                                 |
-| `tests/e2e/`        | Real Firefox packaged-extension flows through Selenium                                                  |
+| `tests/e2e/`        | Real Firefox and Chrome extension flows through Selenium                                                |
 
-The unit and integration suite uses an in-memory Firefox API fake at
-`src/browser/fake/FakeBrowser.ts`, plus `@solidjs/testing-library` for
-components and fast-check for property-style checks.
+The unit and integration suite uses an in-memory API fake at
+`src/browser/fake/FakeBrowser.ts` with Firefox and Chromium profiles, plus
+`@solidjs/testing-library` for components and fast-check for property-style
+checks.
 
 ## End-to-end tests
 
@@ -87,7 +103,7 @@ components and fast-check for property-style checks.
 npm run test:e2e
 ```
 
-The E2E runner:
+The Firefox E2E runner:
 
 - packages the extension,
 - creates a temporary Firefox profile,
@@ -147,17 +163,24 @@ it.
 npm run package
 ```
 
-The package script builds the production bundle and runs
-`scripts/package-extension.mjs`. That script writes a byte-reproducible zip with
-sorted entries, fixed timestamps and permissions, and a fixed compression
-level. It writes `artifacts/ac-grouptree-<version>.zip`, using the version from
-`package.json`. The E2E runner copies that zip to an `.xpi` for Selenium; copy
-it yourself when using the AddonManager install flow. Run
-`npm run package:repro-check` to build and package twice and compare hashes.
+The package script builds both production bundles and runs
+`scripts/package-extension.mjs` per target. That script writes byte-reproducible
+zips with sorted entries, fixed timestamps and permissions, and a fixed
+compression level. It writes
+`artifacts/ac-grouptree-firefox-<version>.zip` and
+`artifacts/ac-grouptree-chrome-<version>.zip`, using the version from
+`package.json`. The E2E runner copies the Firefox zip to an `.xpi` for Selenium;
+copy it yourself when using the AddonManager install flow. Run
+`npm run package:repro-check` to build and package both targets twice and
+compare hashes.
 
 After creating both archives, `npm run release:metadata` validates the version
-fields, writes `SHA256SUMS.txt`, and generates the release notes used by the
-manual Release workflow.
+fields in the generated manifests, writes `SHA256SUMS.txt`, and generates the
+release notes used by the manual Release workflow.
+
+The manifests are generated from `manifests/base.json` plus
+`manifests/firefox.json` or `manifests/chrome.json`. Do not add a shared
+manifest with both sidebar and side_panel keys.
 
 Solid's compiler normally generates templates that assign to `innerHTML`, which
 `web-ext lint` reports as an unsafe dynamic assignment even though every
@@ -174,6 +197,8 @@ npm run lint
 
 - Use `npm run start:tabstrip` for the fastest visual loop with the userChrome
   block already installed.
+- Load `dist/chrome` as an unpacked extension in Chrome or Edge for Chromium
+  manual checks. Chrome 116 or later is required for `sidePanel.open()`.
 - Use `about:debugging#/runtime/this-firefox` to inspect the temporary add-on,
   reload it, or open its console.
 - The background console contains controller and native sync warnings.

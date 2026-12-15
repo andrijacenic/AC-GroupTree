@@ -193,7 +193,8 @@ from search automatically.
 
 ## Search
 
-Open quick search with `Ctrl+Alt+F` (`Command+Alt+F` on macOS) or the search
+Open quick search with `Ctrl+Alt+F` in Firefox (`Command+Alt+F` on macOS),
+`Ctrl+Shift+F` in Chrome and Edge (`Command+Shift+F` on macOS), or the search
 button in the sidebar header. Search opens in a temporary tab and covers open
 tabs across all windows. Group rows are not listed; group filters match a tab
 through its group path.
@@ -238,16 +239,17 @@ group:research @frontend
 
 ## Keyboard shortcuts
 
-| Shortcut                                 | Action                                                 |
-| ---------------------------------------- | ------------------------------------------------------ |
-| `Alt+Shift+T`                            | Open the AC-GroupTree sidebar                          |
-| `Ctrl+Alt+F` / `Command+Alt+F`           | Open quick search                                      |
-| `ArrowDown` / `ArrowUp`                  | Move selection in the sidebar                          |
-| `Home` / `End`                           | Jump to the first or last visible row                  |
-| `Enter`                                  | Activate the selected tab or toggle the selected group |
-| `Escape`                                 | Clear the sidebar selection or close a menu            |
-| `ArrowUp` / `ArrowDown` / `Home` / `End` | Navigate an open context menu                          |
-| `Enter`                                  | Run the focused context menu item                      |
+| Shortcut                                        | Action                                                 |
+| ----------------------------------------------- | ------------------------------------------------------ |
+| `Alt+Shift+T`                                   | Open the AC-GroupTree sidebar or side panel            |
+| Firefox: `Ctrl+Alt+F` / `Command+Alt+F`         | Open quick search                                      |
+| Chrome/Edge: `Ctrl+Shift+F` / `Command+Shift+F` | Open quick search                                      |
+| `ArrowDown` / `ArrowUp`                         | Move selection in the sidebar                          |
+| `Home` / `End`                                  | Jump to the first or last visible row                  |
+| `Enter`                                         | Activate the selected tab or toggle the selected group |
+| `Escape`                                        | Clear the sidebar selection or close a menu            |
+| `ArrowUp` / `ArrowDown` / `Home` / `End`        | Navigate an open context menu                          |
+| `Enter`                                         | Run the focused context menu item                      |
 
 ## Native group behavior
 

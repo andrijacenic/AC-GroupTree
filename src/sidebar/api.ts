@@ -1,3 +1,9 @@
+import {
+	FIREFOX_CAPABILITIES,
+	getBrowserApi,
+	type BrowserCapabilities,
+	type BrowserPanelKind,
+} from "@/browser";
 import type {
 	CommandMessage,
 	CommandName,
@@ -6,7 +12,7 @@ import type {
 import { t } from "@/shared/i18n";
 
 /**
- * The subset of the Firefox `browser` namespace the sidebar needs. Keeping a
+ * The subset of the normalized browser API the panel pages need. Keeping a
  * local structural type makes the API client easy to exercise with a fake in
  * happy-dom tests without pulling in the whole WebExtension type package.
  */
@@ -21,8 +27,15 @@ export interface SidebarBrowser {
 	windows: {
 		getCurrent(): Promise<{ id: number }>;
 	};
+	panel?: {
+		kind: BrowserPanelKind;
+		open(windowId?: number): Promise<void>;
+		close(windowId?: number): Promise<void>;
+	};
+	capabilities?: BrowserCapabilities;
 	sidebarAction?: {
-		close(): Promise<void>;
+		open(windowId?: number): Promise<void>;
+		close(windowId?: number): Promise<void>;
 	};
 }
 
@@ -77,23 +90,27 @@ function normalizeResponse<T>(raw: unknown): CommandOutcome<T> {
 }
 
 export function resolveBrowser(): SidebarBrowser | null {
-	const candidate = (globalThis as { browser?: Partial<SidebarBrowser> })
-		.browser;
-	if (
-		!candidate ||
-		!candidate.runtime ||
-		typeof candidate.runtime.sendMessage !== "function" ||
-		!candidate.runtime.onMessage ||
-		!candidate.windows ||
-		typeof candidate.windows.getCurrent !== "function"
-	) {
+	try {
+		const candidate = getBrowserApi() as unknown as Partial<SidebarBrowser>;
+		if (
+			!candidate ||
+			!candidate.runtime ||
+			typeof candidate.runtime.sendMessage !== "function" ||
+			!candidate.runtime.onMessage ||
+			!candidate.windows ||
+			typeof candidate.windows.getCurrent !== "function"
+		) {
+			return null;
+		}
+		return candidate as SidebarBrowser;
+	} catch {
 		return null;
 	}
-	return candidate as SidebarBrowser;
 }
 
 export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
 	const available = browser !== null;
+	const capabilities = browser?.capabilities ?? FIREFOX_CAPABILITIES;
 
 	async function send<T = unknown>(
 		command: CommandName,
@@ -132,7 +149,8 @@ export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
 		}
 	}
 
-	function closeSidebar(): Promise<void> {
+	function closeSidebar(windowId?: number): Promise<void> {
+		if (browser?.panel) return browser.panel.close(windowId);
 		if (!browser?.sidebarAction) {
 			return Promise.reject(new Error(t("errorCloseSidebar")));
 		}
@@ -168,6 +186,7 @@ export function createApi(browser: SidebarBrowser | null = resolveBrowser()) {
 
 	return {
 		available,
+		capabilities,
 		send,
 		currentWindowId,
 		closeSidebar,

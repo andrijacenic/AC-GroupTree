@@ -1,3 +1,5 @@
+import type { WindowTree } from "@/core/types";
+
 export interface BrowserEvent<T extends (...args: never[]) => unknown> {
 	addListener(listener: T): void;
 	removeListener(listener: T): void;
@@ -48,6 +50,72 @@ export interface BrowserCommand {
 	name: string;
 	description?: string;
 	shortcut?: string | null;
+}
+
+export type BrowserTarget = "firefox" | "chromium";
+export type BrowserPanelKind = "sidebar" | "side-panel";
+
+export interface BrowserCapabilities {
+	target: BrowserTarget;
+	nativeTabGroups: boolean;
+	panel: BrowserPanelKind;
+	panelCommand: string;
+	panelClose: boolean;
+	userChrome: boolean;
+	containers: boolean;
+	persistentTabIdentity: boolean;
+	serviceWorkerBackground: boolean;
+	shortcutSettingsPage: boolean;
+	incognitoSearchTab: boolean;
+}
+
+export const FIREFOX_CAPABILITIES: BrowserCapabilities = {
+	target: "firefox",
+	nativeTabGroups: true,
+	panel: "sidebar",
+	panelCommand: "_execute_sidebar_action",
+	panelClose: true,
+	userChrome: true,
+	containers: true,
+	persistentTabIdentity: true,
+	serviceWorkerBackground: false,
+	shortcutSettingsPage: true,
+	incognitoSearchTab: true,
+};
+
+export const CHROMIUM_CAPABILITIES: BrowserCapabilities = {
+	target: "chromium",
+	nativeTabGroups: true,
+	panel: "side-panel",
+	panelCommand: "open-panel",
+	panelClose: true,
+	userChrome: false,
+	containers: false,
+	persistentTabIdentity: false,
+	serviceWorkerBackground: true,
+	shortcutSettingsPage: true,
+	incognitoSearchTab: false,
+};
+
+export interface BrowserPanelControl {
+	kind: BrowserPanelKind;
+	commandName: string;
+	open(windowId?: number): Promise<void>;
+	close(windowId?: number): Promise<void>;
+	configureAction?(): Promise<void>;
+}
+
+export interface BrowserIdentityRestoreResult {
+	cold: boolean;
+	windowMatches?: Array<{ windowId: number; windowKey: string }>;
+	tabMatches?: Array<{ tabId: number; nodeId: string }>;
+}
+
+export interface BrowserIdentityAdapter {
+	restore(
+		windows: Record<string, WindowTree>,
+	): Promise<BrowserIdentityRestoreResult>;
+	completeRestore(): Promise<void>;
 }
 
 export interface BrowserMessageSender {
@@ -200,8 +268,13 @@ export interface BrowserApi {
 		getWindowValue(windowId: number, key: string): Promise<unknown>;
 		removeWindowValue(windowId: number, key: string): Promise<void>;
 	};
+	target?: BrowserTarget;
+	capabilities?: BrowserCapabilities;
+	panel?: BrowserPanelControl;
+	identity?: BrowserIdentityAdapter;
 	runtime: {
 		sendMessage(message: unknown): Promise<unknown>;
+		notify?(message: unknown): Promise<void>;
 		onMessage: BrowserEvent<BrowserMessageListener>;
 		onSuspend: BrowserEvent<() => void>;
 		getURL(path: string): string;
@@ -212,8 +285,8 @@ export interface BrowserApi {
 		onClicked: BrowserEvent<(tab: BrowserTab) => void>;
 	};
 	sidebarAction?: {
-		open(): Promise<void>;
-		close(): Promise<void>;
+		open(windowId?: number): Promise<void>;
+		close(windowId?: number): Promise<void>;
 		toggle?(): Promise<void>;
 	};
 	commands: {
@@ -223,12 +296,65 @@ export interface BrowserApi {
 	};
 }
 
+export function getApiTarget(api: BrowserApi): BrowserTarget {
+	return api.target ?? "firefox";
+}
+
+export function getApiCapabilities(api: BrowserApi): BrowserCapabilities {
+	return api.capabilities ?? FIREFOX_CAPABILITIES;
+}
+
+export function getApiPanel(api: BrowserApi): BrowserPanelControl | null {
+	if (api.panel) return api.panel;
+	if (!api.sidebarAction) return null;
+	return {
+		kind: "sidebar",
+		commandName: "_execute_sidebar_action",
+		open: () => api.sidebarAction!.open(),
+		close: () => api.sidebarAction!.close(),
+	};
+}
+
 export function getBrowserApi(): BrowserApi {
-	const api = (globalThis as { browser?: BrowserApi }).browser;
-	if (!api) {
-		throw new Error(
-			"Firefox browser API is unavailable. This build must run as an extension.",
-		);
+	return getBrowserApiInternal();
+}
+
+let chromiumApiFactory: ((raw: unknown) => BrowserApi) | null = null;
+
+export function registerChromiumApiFactory(
+	factory: (raw: unknown) => BrowserApi,
+): void {
+	chromiumApiFactory = factory;
+}
+
+type BrowserGlobal = {
+	browser?: BrowserApi;
+	chrome?: {
+		runtime?: unknown;
+		sidePanel?: unknown;
+		browserAction?: unknown;
+	};
+};
+
+function getBrowserApiInternal(): BrowserApi {
+	const globals = globalThis as unknown as BrowserGlobal;
+	const rawBrowser = globals.browser;
+	const rawChrome = globals.chrome;
+	if (rawBrowser?.sidebarAction) return rawBrowser;
+	if (
+		rawChrome?.runtime &&
+		(rawChrome.sidePanel || !rawBrowser?.sidebarAction)
+	) {
+		const factory = chromiumApiFactory;
+		if (!factory) {
+			throw new Error(
+				"Chromium browser API adapter is not initialized. Import the background entry or browser adapter first.",
+			);
+		}
+		return factory(rawChrome);
 	}
-	return api;
+	if (rawBrowser) return rawBrowser;
+	throw new Error(
+		"Browser extension API is unavailable. This build must run as an extension.",
+	);
 }

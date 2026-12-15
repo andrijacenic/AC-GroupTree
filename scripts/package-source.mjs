@@ -21,6 +21,7 @@ const entries = [
 	".github",
 	"src",
 	"public",
+	"manifests",
 	"tests",
 	"scripts",
 	"userChrome",

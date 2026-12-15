@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Create a byte-reproducible extension zip from dist. */
+/* Create a byte-reproducible extension zip from a target dist directory. */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -10,10 +10,34 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const version = JSON.parse(
 	fs.readFileSync(path.join(ROOT, "package.json"), "utf8"),
 ).version;
-const sourceDir = path.join(ROOT, "dist");
-const target = process.argv[2]
-	? path.resolve(process.argv[2])
-	: path.join(ROOT, "artifacts", `ac-grouptree-${version}.zip`);
+const args = process.argv.slice(2);
+let browserTarget = "firefox";
+let outputArg = "";
+for (let index = 0; index < args.length; index += 1) {
+	const arg = args[index];
+	if (arg === "--target") {
+		browserTarget = args[index + 1] ?? "";
+		index += 1;
+	} else if (arg.startsWith("--target=")) {
+		browserTarget = arg.slice("--target=".length);
+	} else if (!outputArg) {
+		outputArg = arg;
+	}
+}
+if (browserTarget !== "firefox" && browserTarget !== "chrome") {
+	console.error(
+		`package-extension: unknown target "${browserTarget}" (use firefox or chrome)`,
+	);
+	process.exit(1);
+}
+const sourceDir = path.join(ROOT, "dist", browserTarget);
+const target = outputArg
+	? path.resolve(outputArg)
+	: path.join(
+			ROOT,
+			"artifacts",
+			`ac-grouptree-${browserTarget}-${version}.zip`,
+		);
 
 // Fixed 1980-01-01 00:00:00 DOS timestamp and 0644 permissions keep entry
 // metadata identical across runs.
@@ -135,6 +159,28 @@ function buildArchive(files) {
 
 if (!fs.existsSync(path.join(sourceDir, "manifest.json"))) {
 	console.error(`package-extension: missing build output at ${sourceDir}`);
+	process.exit(1);
+}
+const manifest = JSON.parse(
+	fs.readFileSync(path.join(sourceDir, "manifest.json"), "utf8"),
+);
+if (browserTarget === "chrome") {
+	if (manifest.background?.service_worker !== "background.js") {
+		console.error(
+			"package-extension: Chromium manifest is missing the module service worker",
+		);
+		process.exit(1);
+	}
+	if (fs.existsSync(path.join(sourceDir, "background.html"))) {
+		console.error(
+			"package-extension: Chromium package must not contain background.html",
+		);
+		process.exit(1);
+	}
+} else if (manifest.background?.page !== "background.html") {
+	console.error(
+		"package-extension: Firefox manifest is missing its background page",
+	);
 	process.exit(1);
 }
 
