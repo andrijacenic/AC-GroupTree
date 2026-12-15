@@ -111,6 +111,43 @@ describe("TreeView tab rows", () => {
 			cleanup();
 		}
 	});
+
+	it("cancels middle-button mousedown so autoscroll cannot block tab close", async () => {
+		const { store, sent, cleanup } = createTestStore(tabFixture());
+		try {
+			await vi.waitFor(() => expect(store.rows()).toHaveLength(1));
+			render(() => <TreeView store={store} />);
+
+			const row = document.getElementById("tn-node-t0");
+			if (!row) throw new Error("tab row not found");
+			const mousedown = new MouseEvent("mousedown", {
+				bubbles: true,
+				cancelable: true,
+				button: 1,
+			});
+			row.dispatchEvent(mousedown);
+			expect(mousedown.defaultPrevented).toBe(true);
+
+			fireEvent(
+				row,
+				new MouseEvent("auxclick", {
+					bubbles: true,
+					cancelable: true,
+					button: 1,
+				}),
+			);
+
+			expect(
+				sent.some(
+					(entry) =>
+						entry.command === "tab:close" &&
+						entry.args.nodeId === "t0",
+				),
+			).toBe(true);
+		} finally {
+			cleanup();
+		}
+	});
 });
 
 describe("TreeView root drop", () => {
