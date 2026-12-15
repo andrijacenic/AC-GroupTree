@@ -44,6 +44,12 @@ function dropPositionFor(event: RowDragEvent, node: TreeNode): DropPosition {
 	return ratio < 0.5 ? "before" : "after";
 }
 
+// Firefox starts autoscroll from an uncanceled middle-button mousedown in a
+// scrollable container and then suppresses auxclick, so cancel it here.
+function preventMiddleClickAutoscroll(event: MouseEvent): void {
+	if (event.button === 1) event.preventDefault();
+}
+
 export default function TreeView(props: TreeViewProps) {
 	const store = props.store;
 	let dragId: string | null = null;
@@ -590,6 +596,7 @@ export default function TreeView(props: TreeViewProps) {
 			tabIndex={0}
 			onFocusIn={handleFocusIn}
 			onFocusOut={handleFocusOut}
+			onMouseDown={preventMiddleClickAutoscroll}
 			onDragOver={handleTreeDragOver}
 			onDragLeave={handleTreeDragLeave}
 			onDrop={handleTreeDrop}
